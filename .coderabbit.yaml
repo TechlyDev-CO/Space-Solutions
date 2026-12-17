@@ -1,0 +1,7 @@
+# CodeRabbit reviews pull requests into dev (the merge target) and main.
+reviews:
+  auto_review:
+    enabled: true
+    base_branches:
+      - dev
+      - main

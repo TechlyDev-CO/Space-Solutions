@@ -1,0 +1,25 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "useDefineForClassFields": true,
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "skipLibCheck": true,
+    "moduleResolution": "bundler",
+    "isolatedModules": true,
+    "noEmit": true,
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["./src/*"],
+      "lucide-react": ["./src/lib/icons.ts"],
+      "@cabinet-studio/settings": ["../../packages/settings/src/index.ts"],
+      "@cabinet-studio/cutlist": ["../../packages/cutlist/src/index.ts"],
+      "@cabinet-studio/shop": ["../../packages/shop/src/index.ts"]
+    }
+  },
+  "include": ["src"]
+}

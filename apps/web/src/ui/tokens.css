@@ -1,0 +1,74 @@
+/* Cabinet Studio design tokens.
+   Names follow the spec. Two are renamed so existing shadcn tokens keep their values:
+   spec --card is --panel here, spec --r / --sh stay --r / --sh (shadcn uses --radius).
+   color-scheme lives on :root so light-dark() resolves for the whole page, including
+   custom properties defined here. Dark borders are lighter than the prototype's
+   #3d3427 / #2f2a22, which sit under 1.5:1 on the dark page and hide controls. */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f6f8f6, #121b19);
+  --ink: light-dark(#172f29, #f0f5f1);
+  --mute: light-dark(#536960, #b4c7bf);
+  --ply: light-dark(#e9f0eb, #23362f);
+  --ply2: light-dark(#d6e5db, #365047);
+  --edge: light-dark(#bdcdc4, #647c71);
+  --line: light-dark(#dbe4de, #496158);
+  --panel: light-dark(#ffffff, #1b2a25);
+  --saw: #19604e;
+  --saw-ink: light-dark(#185440, #94dfc0);
+  --saw-soft: light-dark(#dcefe5, #27473b);
+  --good: light-dark(#1f7a4d, #5fd39a);
+  --good-soft: light-dark(#e2f4ea, #173025);
+  --warn: light-dark(#8a5a00, #f3c26b);
+  --warn-soft: light-dark(#fff2d6, #33280f);
+  --r: 12px;
+  --sh: 0 1px 2px rgb(0 0 0 / 0.06), 0 8px 24px -12px rgb(60 40 10 / 0.25);
+}
+
+/* The plywood shadow disappears on the dark page. light-dark() only accepts colors. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --sh: 0 1px 2px rgb(0 0 0 / 0.55), 0 14px 32px -8px rgb(0 0 0 / 0.8);
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-ink: var(--ink);
+  --color-mute: var(--mute);
+  --color-ply: var(--ply);
+  --color-ply2: var(--ply2);
+  --color-edge: var(--edge);
+  --color-line: var(--line);
+  --color-panel: var(--panel);
+  --color-saw: var(--saw);
+  --color-saw-ink: var(--saw-ink);
+  --color-saw-soft: var(--saw-soft);
+  --color-good: var(--good);
+  --color-good-soft: var(--good-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --radius-card: var(--r);
+  --shadow-card: var(--sh);
+}
+
+.ss-ui {
+  color-scheme: light dark;
+  background: var(--bg);
+  color: var(--ink);
+}
+.ss-ui[data-theme="light"] { color-scheme: light; }
+.ss-ui[data-theme="dark"] { color-scheme: dark; }
+
+@keyframes ss-fade-up { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes ss-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(1.35); } }
+@keyframes ss-draw { from { stroke-dashoffset: var(--ss-len, 100); } to { stroke-dashoffset: 0; } }
+.ss-fade-up { animation: ss-fade-up 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.ss-pulse { animation: ss-pulse 1.2s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ss-ui *, .ss-ui *::before, .ss-ui *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
