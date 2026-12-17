@@ -1,19 +1,19 @@
+import { sampleToken, sampleView, threadKey, withViews } from "./sample-view";
 import { useEffect, useRef, useState } from "react";
 import { getBackend } from "../backend";
 import { btnPrimary, btnQuiet } from "../ui/cls";
 
 type Message = { author: string; team: boolean; body: string; sent: string };
-type Waiting = { id: string; name: string; body: string };
-const key = (tok: string) => "cabinet-studio-thread-" + tok;
-const enabled = (tok: string) => JSON.parse(localStorage.getItem("cabinet-studio-view-" + tok) ?? "null")?.feedback === true;
-const localMessages = (tok: string): Message[] => JSON.parse(localStorage.getItem(key(tok)) ?? "[]");
+type Waiting = { token: string; id: string; name: string; body: string };
+const enabled = (tok: string) => sampleView(tok)?.feedback === true;
+const localMessages = (tok: string): Message[] => JSON.parse(localStorage.getItem(threadKey(tok)) ?? "[]");
 
 export function WaitingForReply({
   projects,
   onOpen,
 }: {
   projects: { id: string; name: string }[];
-  onOpen: (id: string) => void;
+  onOpen: (id: string, token: string) => void;
 }) {
   const [rows, setRows] = useState<Waiting[]>([]);
   const [error, setError] = useState(false);
@@ -27,14 +27,17 @@ export function WaitingForReply({
         return (data as Waiting[]).filter((row) => projects.some((p) => p.id === row.id));
       }
       return projects.flatMap(({ id, name }) => {
-        const tok = localStorage.getItem("cabinet-studio-project-view-" + id);
+        const tok = sampleToken(id);
         const last = tok && enabled(tok) ? localMessages(tok).at(-1) : null;
-        return last && !last.team ? [{ id, name, body: last.body.slice(0, 140) }] : [];
+        return last && !last.team ? [{ id, name, token: tok, body: last.body.slice(0, 140) }] : [];
       });
     }
     read()
       .then((result) => {
-        if (active) setRows(result);
+        if (active) {
+          setRows(result);
+          setError(false);
+        }
       })
       .catch(() => {
         if (active) setError(true);
@@ -52,7 +55,7 @@ export function WaitingForReply({
         <button
           className="flex w-full flex-wrap items-center justify-between gap-2 py-3 text-left"
           key={row.id}
-          onClick={() => onOpen(row.id)}
+          onClick={() => onOpen(row.id, row.token)}
         >
           <span className="min-w-0 [overflow-wrap:anywhere]">
             <strong>{row.name}</strong> · {row.body}
@@ -65,7 +68,7 @@ export function WaitingForReply({
 }
 
 export function Discussion({ token, team = false, focus = false }: { token: string; team?: boolean; focus?: boolean }) {
-  const [messages, setMessages] = useState<Message[] | null>(null);
+  const [messages, setMessages] = useState<Message[] | null>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const counter = useRef(0);
@@ -99,7 +102,9 @@ export function Discussion({ token, team = false, focus = false }: { token: stri
       counter.current++;
     };
   }, [token]);
-  if (!messages && !error) return team ? null : <p>Discussion unavailable or link expired.</p>;
+  if (messages === undefined && !error) return null;
+  if (messages === null && !error)
+    return team && !focus ? null : <p role="alert">Discussion unavailable or link expired.</p>;
   return (
     <section ref={target} id="discussion" className="scroll-mt-24 studio-panel space-y-4 [overflow-wrap:anywhere]">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -146,12 +151,14 @@ export function Discussion({ token, team = false, focus = false }: { token: stri
                   const { error, data } = await backend.rpc("reply_view", { tok: token, sender, message, as_team: team });
                   if (error || data !== true) throw Error();
                 } else {
-                  const current = localMessages(token);
-                  if (!enabled(token) || current.length >= 100) throw Error();
-                  localStorage.setItem(
-                    key(token),
-                    JSON.stringify([...current, { author: sender, team, body: message, sent: new Date().toISOString() }]),
-                  );
+                  await withViews(() => {
+                    const current = localMessages(token);
+                    if (!enabled(token) || current.length >= 100) throw Error();
+                    localStorage.setItem(
+                      threadKey(token),
+                      JSON.stringify([...current, { author: sender, team, body: message, sent: new Date().toISOString() }]),
+                    );
+                  });
                 }
                 form.reset();
                 await refresh();

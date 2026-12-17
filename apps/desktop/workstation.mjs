@@ -20,7 +20,13 @@ export async function readJSON(file) {
   return JSON.parse(await readFile(file, "utf8"));
 }
 
-export async function render(scene, blender, root, script = fileURLToPath(new URL("render_cabinets.py", import.meta.url))) {
+export async function render(
+  scene,
+  blender,
+  root,
+  script = fileURLToPath(new URL("render_cabinets.py", import.meta.url)),
+  signal,
+) {
   if (
     scene?.version !== 1 ||
     scene.units !== "in" ||
@@ -35,18 +41,38 @@ export async function render(scene, blender, root, script = fileURLToPath(new UR
   const source = join(folder, "scene.json"),
     output = join(folder, "preview.png");
   await writeFile(source, JSON.stringify(scene));
+  const cancelled = () => Error("Render cancelled. No preview was sent.");
+  if (signal?.aborted) throw cancelled();
   await new Promise((resolve, reject) => {
     const task = spawn(
       blender,
       ["--background", "--factory-startup", "--python-exit-code", "1", "--python", script, "--", source, output],
       { shell: false, stdio: "ignore", windowsHide: true },
     );
-    task.once("error", () => reject(Error("Could not start Blender. Choose its executable under Local tools.")));
-    task.once("close", (code) =>
-      code === 0 ? resolve() : reject(Error("Blender stopped. Check the scene and your Blender installation.")),
-    );
+    let timer;
+    let failed = false;
+    function stop() {
+      task.kill("SIGTERM");
+      timer = setTimeout(() => {
+        if (task.exitCode === null && task.signalCode === null) task.kill("SIGKILL");
+      }, 2000);
+    }
+    signal?.addEventListener("abort", stop, { once: true });
+    // A kill request may emit an error while the process is still alive. Only close unlocks the workstation.
+    task.on("error", () => {
+      failed = true;
+    });
+    task.once("close", (code) => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", stop);
+      if (signal?.aborted) reject(cancelled());
+      else if (failed) reject(Error("Could not start Blender. Choose its executable under Local tools."));
+      else if (code !== 0) reject(Error("Blender stopped. Check the scene and your Blender installation."));
+      else resolve();
+    });
   });
   const result = await stat(output).catch(() => null);
+  if (signal?.aborted) throw cancelled();
   if (!result?.isFile() || !result.size) throw Error("Blender produced no image. The task is still open.");
   return output;
 }

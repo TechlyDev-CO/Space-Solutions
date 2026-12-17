@@ -6,11 +6,11 @@ create table public.work_items (
   brief text not null check (length(brief) <= 1500),
   kind text not null check (kind in ('design','render','plan','build','install','other')),
   due date,
-  assignee text references auth."user"(id) on delete cascade,
+  assignee text references auth."user"(id) on delete set null,
   scene jsonb,
   created_at timestamptz not null default now(),
   state text not null default 'queued' check (state in ('queued','working','done')),
-  taken_by text,
+  taken_by text references auth."user"(id) on delete set null,
   ticket uuid,
   result text not null default '' check (length(result) <= 500),
   document_id bigint references public.documents(id) on delete set null
@@ -19,6 +19,19 @@ create index work_project on public.work_items(project_id);
 create index work_assignee on public.work_items(assignee);
 alter table public.work_items enable row level security;
 revoke all on public.work_items from public, anon, authenticated;
+
+-- Auth retirement must release a live claim without deleting project history.
+create function public.retire_work_claim() returns trigger language plpgsql set search_path = '' as $$
+begin
+  if new.state='working' and new.taken_by is null then
+    new.state:='queued';
+    new.ticket:=null;
+  end if;
+  return new;
+end $$;
+revoke all on function public.retire_work_claim() from public,anon,authenticated;
+create trigger retire_work_claim before update of taken_by on public.work_items
+  for each row execute function public.retire_work_claim();
 
 create function public.request_work(pid bigint, task_kind text, heading text, instructions text,
   deadline date, recipient text, drawing jsonb)
@@ -97,6 +110,19 @@ revoke all on function public.request_work(bigint,text,text,text,date,text,jsonb
 grant execute on function public.request_work(bigint,text,text,text,date,text,jsonb),public.work_inbox(),
   public.work_scene(uuid,uuid),public.change_work(uuid,text,uuid,text,text) to authenticated;
 
+-- A tab can only replace or revoke the exact publication it saw. NULL means first publication.
+create function public.publish_view(pid bigint, expected uuid, replacement uuid, snapshot jsonb)
+returns boolean language plpgsql security invoker set search_path = '' as $$
+begin
+  if (replacement is null) <> (snapshot is null)
+    or (replacement is not null and replacement=expected) then raise exception 'Invalid publication'; end if;
+  update public.projects set view_token=replacement,presentation=snapshot
+    where id=pid and view_token is not distinct from expected;
+  return found;
+end $$;
+revoke all on function public.publish_view(bigint,uuid,uuid,jsonb) from public,anon;
+grant execute on function public.publish_view(bigint,uuid,uuid,jsonb) to authenticated;
+
 -- One opt-in discussion for each published snapshot. Replacing the token retires the discussion.
 create table public.view_messages (
   id bigint generated always as identity primary key,
@@ -134,7 +160,7 @@ grant execute on function public.view_thread(uuid),public.reply_view(uuid,text,t
 
 -- Only active conversations whose most recent message came from a guest need a reply.
 create function public.awaiting_reply() returns jsonb language sql stable security definer set search_path = '' as $$
-  select coalesce(jsonb_agg(jsonb_build_object('id',p.id::text,'name',p.name,'body',left(last_msg.body,140))
+  select coalesce(jsonb_agg(jsonb_build_object('id',p.id::text,'token',p.view_token,'name',p.name,'body',left(last_msg.body,140))
     order by last_msg.id desc),'[]'::jsonb)
   from public.projects p cross join lateral (
     select m.id,m.body,m.team from public.view_messages m

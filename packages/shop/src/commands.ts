@@ -81,6 +81,7 @@ export interface ActivityEntry {
 }
 
 export interface QueuedWork {
+  jobId: string;
   id: string;
   command: string;
   status: "queued" | "cancelled";
@@ -408,7 +409,10 @@ function apply(session: ShopSession, name: CommandName, args: Record<string, unk
     return done(next, who, name, { status: "sent" });
   }
   if (QUEUED.has(name)) {
+    const target = job();
+    if (!target) return fail(next, "That job was not found.");
     const queued: QueuedWork = {
+      jobId: target.id,
       id: `q-${next.queue.length + 1}`,
       command: name,
       status: "queued",

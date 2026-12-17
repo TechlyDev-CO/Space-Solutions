@@ -4,7 +4,7 @@ import { panels, type Scene } from "./job/design";
 export const kinds = {
   design: "Design",
   render: "Render",
-  plan: "Floor plan",
+  plan: "Plan or CAD preview",
   build: "Fabrication",
   install: "Installation",
   other: "Other",

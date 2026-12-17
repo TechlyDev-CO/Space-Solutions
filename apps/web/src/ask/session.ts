@@ -19,7 +19,7 @@ export interface ShopWriteback {
   locksAdded: string[];
   locksRemoved: string[];
   quotesSent: string[];
-  queued: string[];
+  queued: ShopSession["queue"];
   boxMaterial: Record<string, string>;
   files: Array<{ jobId: string; title: string }>;
   renames: Array<{ id: string; name: string }>;
@@ -121,7 +121,7 @@ export function writeback(before: ShopSession, after: ShopSession, materials: Ma
     locksAdded: after.locks.filter((key) => !before.locks.includes(key)),
     locksRemoved: before.locks.filter((key) => !after.locks.includes(key)),
     quotesSent: after.quotes.filter((quote) => quote.status === "sent" && !before.quotes.some((item) => item.jobId === quote.jobId && item.status === "sent")).map((quote) => quote.jobId),
-    queued: after.queue.filter((item) => !before.queue.some((prev) => prev.id === item.id)).map((item) => item.command),
+    queued: after.queue.filter((item) => item.status==="queued" && !before.queue.some((prev) => prev.id === item.id)),
     boxMaterial: Object.fromEntries(
       after.jobs
         .filter((job) => before.jobs.some((prev) => prev.id === job.id && prev.boxMaterialId !== job.boxMaterialId))

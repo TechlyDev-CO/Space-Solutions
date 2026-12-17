@@ -47,10 +47,12 @@ app
       if ((await stat(file)).size > 50000000) throw Error("Choose an image under 50 MB.");
       return compress(nativeImage.createFromPath(file));
     }
-    let running = false;
+    let running;
+    win.on("closed", () => running?.abort());
     async function localRender(scene) {
       if (running) throw Error("Wait for the current render to finish.");
-      running = true;
+      running = new AbortController();
+      win.webContents.send("rendering", true);
       try {
         const configured = settings.paths.Blender;
         const blender =
@@ -58,14 +60,22 @@ app
             ? join(configured, "Contents", "MacOS", "Blender")
             : configured;
         const script = app.isPackaged ? join(process.resourcesPath, "render_cabinets.py") : local("render_cabinets.py");
-        const output = await render(scene, blender || "blender", join(app.getPath("documents"), "Cabinet Studio"), script);
+        const output = await render(
+          scene,
+          blender || "blender",
+          join(app.getPath("documents"), "Cabinet Studio"),
+          script,
+          running.signal,
+        );
         shell.showItemInFolder(output);
         return output;
       } finally {
-        running = false;
+        running = undefined;
+        if (!win.isDestroyed()) win.webContents.send("rendering", false);
       }
     }
     const handlers = {
+      cancelRender: () => running?.abort(),
       info: () => ({ url: settings.config?.url, tools, paths: settings.paths, signedIn: !!client }),
       connect: async () => {
         if (client) throw Error("Sign out before switching shops.");

@@ -194,14 +194,36 @@ await assert.rejects(reply(true));
 assert.deepEqual(await value("awaiting_reply()"), []);
 await db.exec("set app.who='a'");
 assert.equal((await value("awaiting_reply()"))[0].body, "Hello");
+assert.equal((await value("awaiting_reply()"))[0].token, token);
+assert.equal(await value("publish_view(1,null,gen_random_uuid(),'{}')"), false);
 await reply(true);
 assert.deepEqual(await value("awaiting_reply()"), []);
 assert.deepEqual(
   (await messages()).map((m) => m.team),
   [false, true],
 );
-await db.exec("update projects set view_token=gen_random_uuid();set role anon");
+const successor = "00000000-0000-4000-8000-000000000003";
+assert.equal(await value("publish_view(1,$1,$2,$3)", [token, successor, JSON.stringify({ feedback: true })]), true);
+assert.equal(await value("publish_view(1,$1,null,null)", [token]), false);
+assert.equal(await value("publish_view(1,$1,gen_random_uuid(),'{}')", [token]), false);
+assert.deepEqual(await value("view_thread($1)", [successor]), []);
+await db.exec("set app.who='b'");
+assert.equal(await value("publish_view(1,$1,null,null)", [successor]), false);
+await db.exec("set role anon");
+await assert.rejects(value("publish_view(1,$1,null,null)", [successor]));
 assert.equal(await messages(), null);
 await assert.rejects(reply(false));
 console.log("View-only links, guest and team attribution and revocation passed");
+await db.exec("set role authenticated;set app.who='a'");
+const unfinished = await value("request_work(1,'install','Measure doorway','',null,'b',null)");
+await db.exec("set app.who='b'");
+await act(unfinished, "take");
+await db.exec(`reset role; delete from auth."user" where id='b';set role authenticated;set app.who='a'`);
+const history = await inbox();
+assert.equal(history.find((t) => t.id === task).state, "done");
+assert.equal(history.find((t) => t.id === task).result, "OK");
+assert.equal(history.find((t) => t.id === unfinished).state, "queued");
+await act(unfinished, "take");
+assert.equal(await value("publish_view(1,$1,null,null)", [successor]), true);
+console.log("Stale publications rejected, task history retained and abandoned claims released");
 await db.close();

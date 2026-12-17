@@ -1,5 +1,5 @@
 import { WaitingForReply } from "./job/Discussion";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { backendConfig, getBackend } from "./backend";
 import { kinds, listWork, requestWork, changeWork, type Kind, type Task, type Action } from "./work";
 import { Dialog } from "./ui/Dialog";
@@ -16,7 +16,7 @@ type Props = {
   project?: Project;
   scene?: Scene;
   initialRender?: boolean;
-  onOpen?: (id: string, discussion?: boolean) => void;
+  onOpen?: (id: string, discussion?: string) => void;
   onPreview: (doc: DocNote) => void;
   onDesign?: () => void;
 };
@@ -64,12 +64,16 @@ export function Work({ projects, project, scene, initialRender, onOpen, onPrevie
       active = false;
     };
   }, [backend, revision]);
+  const dialogSaving = useRef(false);
   function close() {
+    dialogSaving.current = false;
     create(false);
     complete(undefined);
     showError("");
   }
   async function save(fn: () => Promise<void>, dialog = false) {
+    if (busy) return;
+    dialogSaving.current = dialog;
     setBusy(true);
     setError("");
     showError("");
@@ -78,7 +82,7 @@ export function Work({ projects, project, scene, initialRender, onOpen, onPrevie
       close();
       reload((n) => n + 1);
     } catch (e) {
-      (dialog ? showError : setError)(e instanceof Error ? e.message : "Could not save your changes.");
+      (dialogSaving.current ? showError : setError)(e instanceof Error ? e.message : "Could not save your changes.");
     } finally {
       setBusy(false);
     }
@@ -117,6 +121,7 @@ export function Work({ projects, project, scene, initialRender, onOpen, onPrevie
           {canCreate && (
             <button
               className={btnPrimary}
+              disabled={busy}
               onClick={() => {
                 setKind("design");
                 create(true);
@@ -127,7 +132,7 @@ export function Work({ projects, project, scene, initialRender, onOpen, onPrevie
           )}
         </div>
       </div>
-      {onOpen && <WaitingForReply key={revision} projects={projects} onOpen={(id) => onOpen(id, true)} />}
+      {onOpen && <WaitingForReply key={revision} projects={projects} onOpen={onOpen} />}
       <div className="work-stages" role="group" aria-label="Task status">
         {(Object.keys(stages) as (keyof typeof stages)[]).map((key) => (
           <button key={key} aria-pressed={key === stage} onClick={() => filter(key)}>
@@ -144,6 +149,7 @@ export function Work({ projects, project, scene, initialRender, onOpen, onPrevie
         {project && backend && (
           <button
             className="studio-action"
+            disabled={busy}
             onClick={() => {
               setKind("render");
               create(true);

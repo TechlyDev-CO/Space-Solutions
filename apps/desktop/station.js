@@ -66,6 +66,20 @@ async function refresh() {
     $("items").append(card);
   }
 }
+onRendering((active) => {
+  $("cancel").hidden = !active;
+  $("cancel").disabled = !active;
+});
+$("cancel").onclick = async () => {
+  $("cancel").disabled = true;
+  $("status").textContent = "Stopping Blender…";
+  try {
+    await station("cancelRender");
+  } catch (error) {
+    $("status").textContent = error.message;
+    $("cancel").disabled = false;
+  }
+};
 let busy = false;
 async function run(key, payload) {
   if (busy) return;

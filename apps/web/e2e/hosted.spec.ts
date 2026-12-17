@@ -147,6 +147,10 @@ test("hosted render handoff returns a new desktop preview to the open project", 
     state: "queued",
     ticket: null,
   };
+  let resume!: () => void;
+  const saving = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
   let created = false;
   let completed = false;
   await page.route("**/auth/**", (r) =>
@@ -173,6 +177,7 @@ test("hosted render handoff returns a new desktop preview to the open project", 
         recipient: "",
         drawing: null,
       });
+      await saving;
       created = true;
       return route.fulfill({ json: "work-id" });
     }
@@ -193,6 +198,10 @@ test("hosted render handoff returns a new desktop preview to the open project", 
   await page.getByLabel("Task title").fill("Oak option");
   await page.getByLabel("Instructions").fill("Use oak");
   await page.getByRole("button", { name: "Create task" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+  await expect(page.getByRole("button", { name: "New task" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Request render" })).toBeDisabled();
+  resume();
   await expect(page.getByText("Use oak")).toBeVisible();
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download connection" }).click();

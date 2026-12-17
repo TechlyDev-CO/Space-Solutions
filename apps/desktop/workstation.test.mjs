@@ -56,3 +56,41 @@ test("only fixed arguments and generated paths reach the renderer", { skip: proc
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test(
+  "cancel waits for the renderer to exit, even if it writes a partial image",
+  { skip: process.platform === "win32", timeout: 10000 },
+  async () => {
+    const dir = await mkdtemp(join(tmpdir(), "studio-stop-"));
+    const exe = join(dir, "renderer");
+    const abort = new AbortController();
+    try {
+      await writeFile(
+        exe,
+        `#!/bin/sh
+trap 'exit 0' TERM
+echo partial > "$9"
+echo $$ > "$0.pid"
+while true; do sleep 0.1; done
+`,
+        { mode: 0o700 },
+      );
+      const result = assert.rejects(
+        render({ version: 1, units: "in", panels: [{}] }, exe, dir, undefined, abort.signal),
+        /cancelled/,
+      );
+      let pid;
+      for (let i = 0; i < 100 && !pid; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        pid = Number(await readFile(exe + ".pid", "utf8").catch(() => ""));
+      }
+      assert.ok(pid);
+      abort.abort();
+      await result;
+      assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
+    } finally {
+      abort.abort();
+      await rm(dir, { recursive: true, force: true });
+    }
+  },
+);

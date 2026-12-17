@@ -73,7 +73,7 @@ interface JobFlowProps {
   surface: ProjectSurface;
   onSurface: (surface: ProjectSurface) => void;
   renderRequest: boolean;
-  focusDiscussion: boolean;
+  focusDiscussion: string;
   onPreview: (doc: DocNote) => void;
   design: ReactNode;
   files: ReactNode;

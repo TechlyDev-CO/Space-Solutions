@@ -110,7 +110,7 @@ export function App() {
   const [expert, setExpert] = useState(false);
   const [start, setStart] = useState<Start | null>(null);
   const [renderRequest,setRenderRequest]=useState(false);
-  const [focusDiscussion,setFocusDiscussion]=useState(false);
+  const [focusDiscussion,setFocusDiscussion]=useState("");
   const [surface, setSurface] = useState<ProjectSurface>("cabinets");
   const resetToken = new URLSearchParams(window.location.search).get("token");
   const quoteToken = new URLSearchParams(window.location.search).get("quote");
@@ -548,7 +548,7 @@ export function App() {
       const created = remote ? await addProject(shopId, clientId, name) : { id: crypto.randomUUID(), clientId, name, layer: { values: {} } };
       setState(current => ({ ...current, projects: [...current.projects, created], clientId, projectId: created.id }));
       setRenderRequest(false);
-      setFocusDiscussion(false);
+      setFocusDiscussion("");
       setSurface(mode==="tasks"?"tasks":mode==="present"?"design":"cabinets");
       setStart(mode==="tasks"||mode==="present"?null:mode);
       setPlace({ id: "project" });
@@ -640,30 +640,16 @@ export function App() {
     setBook(current=>({...current,documents:[...current.documents,note]}));
   }
 
-  async function queuePicture(fromAssistant=false, cad=false) {
+  function queuePicture() {
     if (!project) return;
     if (!remote) {
       const job = { id: crypto.randomUUID(), projectId: project.id, status: "queued" as const, picture: "" };
       setBook((current) => ({ ...current, pictures: [...current.pictures, job] }));
       return;
     }
-    if (!fromAssistant) {
-      setRenderRequest(true);
-      setSurface("tasks");
-      setPlace({id:"project"});
-      return;
-    }
-    try {
-      const details=jobDetails(project.id);
-      const settings=effectiveOf("project");
-      const scene=settings && !runJob(jobParts,details,jobMaterials(),settings).layoutChanged
-        ? sceneFor(details,jobMaterials()) : undefined;
-      await requestWork(project,cad?"design":"render",cad?"Export CAD drawing":"Render cabinet layout",
-        "",null,"",cad?undefined:scene);
-      setNotice({tone:"info",text:"Task added to Work."});
-    } catch {
-      setNotice({tone:"error",text:"The task could not be saved. Try again in Work."});
-    }
+    setRenderRequest(true);
+    setSurface("tasks");
+    setPlace({ id: "project" });
   }
 
   function coerceSetting(key: SettingPath, raw: unknown): unknown {
@@ -718,6 +704,33 @@ export function App() {
         });
       }
     }
+    // A command can target any job, including one created in this batch.
+    for (const { jobId, command } of change.queued) {
+      const id = linked.get(jobId) ?? mcpShopIds.current.get(jobId) ?? jobId;
+      const target = liveState.projects.find(item => item.id === id);
+      const customer = liveState.clients.find(item => item.id === target?.clientId);
+      if (!target || !customer) {
+        setNotice({tone:"error",text:"The requested project is no longer available."});
+        continue;
+      }
+      try {
+        if (command === "cad.export") {
+          await requestWork(target, "plan", "Export CAD drawing", "Return a PNG or JPEG preview of the exported drawing.");
+        } else {
+          const materials = owner ? change.materials : jobMaterials();
+          const details = jobDetails(id);
+          const parts = change.parts[jobId] ?? liveBook.parts[id] ?? [];
+          const settings = resolveSettings({
+            defaults: APP_DEFAULTS, global: liveState.global, client: customer.layer, project: target.layer,
+          }).settings;
+          const scene = runJob(parts, details, materials, settings).layoutChanged ? undefined : sceneFor(details, materials);
+          await requestWork(target, "render", "Render cabinet layout", "", null, "", scene);
+        }
+        setNotice({tone:"info",text:"Task added to Work for " + target.name + "."});
+      } catch {
+        setNotice({tone:"error",text:"The task could not be saved for " + target.name + ". Try again in Work."});
+      }
+    }
     if (!project) return linked;
     let layer = project.layer;
     for (const [key, raw] of Object.entries(change.settingsChanged)) {
@@ -756,11 +769,6 @@ export function App() {
       if (file.jobId === project.id) void fileNote("plan", file.title);
     }
     if (change.quotesSent.includes(project.id)) void sendQuote();
-    if (change.queued.includes("render.scene") || change.queued.includes("design.run_step")) void queuePicture(true);
-    if (change.queued.includes("cad.export")) {
-      if(remote) void queuePicture(true,true);
-      else void fileNote("plan","CAD export requested");
-    }
     return linked;
   }
   applyRef.current = applyClaude;
@@ -980,7 +988,7 @@ export function App() {
         if(!target)return;
         setState(current=>({...current,clientId:target.clientId,projectId:id}));
         setStart(null);
-        setFocusDiscussion(!!discussion);
+        setFocusDiscussion(discussion??"");
         setSurface(discussion?"design":"cabinets");
         setPlace({id:"project"});
       }}/>}
@@ -1009,7 +1017,7 @@ export function App() {
           onOpen={(clientId, projectId) => {
             setStart(null);
             setState((current) => ({ ...current, clientId, projectId }));
-            setFocusDiscussion(false);
+            setFocusDiscussion("");
             setSurface("cabinets");
             setPlace({ id: "project" });
           }}
@@ -1063,7 +1071,7 @@ export function App() {
           onPreview={appendPreview}
           renderRequest={renderRequest}
           focusDiscussion={focusDiscussion}
-          onSurface={next=>{setFocusDiscussion(false);setRenderRequest(false);setSurface(next);}}
+          onSurface={next=>{setFocusDiscussion("");setRenderRequest(false);setSurface(next);}}
           design={
             <DesignScreen
               documents={book.documents.filter((note) => note.projectId === project.id)}
