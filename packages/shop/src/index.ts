@@ -1,5 +1,4 @@
 export { decide, propose, type AskAction, type Proposal } from "./assistant.js";
-export { runConnectorStub, type ConnectorJob, type ConnectorResult } from "./connector.js";
 export {
   SAMPLE_RATES,
   customerQuote,

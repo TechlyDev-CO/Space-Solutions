@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { decide, propose } from "./assistant.js";
-import { runConnectorStub } from "./connector.js";
 import { customerQuote, edgeBandInches, estimateJob } from "./estimate.js";
 import { layoutCsv, partLabels, shopReportPdf, textPdf } from "./output.js";
 import { parseParts, parseShorthand, synthParts } from "./parts.js";
@@ -178,13 +177,7 @@ describe("cut output", () => {
   });
 });
 
-describe("connector and assistant", () => {
-  it("finishes a preview job in the stub", () => {
-    const result = runConnectorStub({ kind: "render-preview", projectName: "Kitchen" });
-    expect(result.status).toBe("done");
-    expect(result.picture).toContain("Kitchen");
-  });
-
+describe("assistant", () => {
   it("does nothing until the proposal is approved", () => {
     const pending = propose("optimize", "Cut 12 parts");
     expect(pending.status).toBe("pending");

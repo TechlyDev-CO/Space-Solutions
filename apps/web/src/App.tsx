@@ -1,3 +1,5 @@
+import { Work } from "./Work";
+import { requestWork } from "./work";
 import { shopSaves, type SaveStatus } from "./shop-saves";
 import { Team } from "./Team";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -17,7 +19,7 @@ import { getBackend, hasBackend, sampleSeedEnabled } from "./backend";
 import { emptyBook, emptyDetails, loadBook, saveBook, type DocNote, type JobBook, type JobDetails, type SentQuote } from "./book";
 import { ensureSample } from "./job/sample";
 import { ProjectsScreen, type Start } from "./Projects";
-import { sampleCover } from "./job/sample";
+import { WelcomeArt } from "./WelcomeArt";
 import { jobLine } from "./copy";
 import { Cutlist } from "./Cutlist";
 import { ExpertSettings } from "./expert";
@@ -33,7 +35,6 @@ import {
 import { Guide, type Change, type Scope } from "./guide";
 import {
   addDocument,
-  addPicture,
   addQuote,
   finishPicture,
   loadRemoteBook,
@@ -54,7 +55,7 @@ import { AgentsPanel, ClientScreen, ClientsScreen, ShopPrices, ShopScreen, type 
 
 type Notice = { tone: "info" | "error"; text: string };
 type Place =
-  | { id: "projects" | "clients" | "project" | "client" | "cutlist" | "import" | "estimate" | "quote" | "design" | "ask" | "members" | "materials" }
+  | { id: "projects" | "work" | "clients" | "project" | "client" | "cutlist" | "import" | "estimate" | "quote" | "design" | "ask" | "members" | "materials" }
   | { id: "shop"; tab?: ShopTab; step?: number }
   | { id: "guide"; scope: Scope; step: number }
   | { id: "expert"; scope: Scope };
@@ -64,6 +65,7 @@ function emptyState(): WorkspaceState {
 }
 
 function navOf(place: Place): NavId {
+  if(place.id==="work")return "work";
   if (place.id === "clients" || place.id === "client") return "clients";
   if (place.id === "shop" || place.id === "members" || place.id === "materials") return "shop";
   if ((place.id === "guide" || place.id === "expert") && place.scope === "shop") return "shop";
@@ -107,6 +109,8 @@ export function App() {
   const [askOpen, setAskOpen] = useState(false);
   const [expert, setExpert] = useState(false);
   const [start, setStart] = useState<Start | null>(null);
+  const [renderRequest,setRenderRequest]=useState(false);
+  const [focusDiscussion,setFocusDiscussion]=useState(false);
   const [surface, setSurface] = useState<ProjectSurface>("cabinets");
   const resetToken = new URLSearchParams(window.location.search).get("token");
   const quoteToken = new URLSearchParams(window.location.search).get("quote");
@@ -254,20 +258,23 @@ export function App() {
 
   const openProjectId = place.id === "project" || place.id === "design" ? project?.id : undefined;
   useEffect(() => {
-    if (!remote || !shopId || !openProjectId) return;
+    if (!remote || !shopId || !openProjectId || surface==="tasks") return;
     let cancelled = false;
     projectImages(shopId, openProjectId).then(images => {
-      if (cancelled || !images.size) return;
+      if (cancelled || !images.length) return;
+      const received=new Map(images.map(doc=>[doc.id,doc]));
       setBook(current => ({
         ...current,
-        documents: current.documents.map(note => note.projectId === openProjectId && images.has(note.id)
-          ? { ...note, image: images.get(note.id) } : note),
+        documents: [
+          ...current.documents.map(note => note.projectId === openProjectId ? received.get(note.id) ?? note : note),
+          ...images.filter(doc=>!current.documents.some(note=>note.id===doc.id)),
+        ],
       }));
     }).catch(error => {
       if (!cancelled) setNotice({tone:"error",text:error instanceof Error ? error.message : "Project images could not be loaded."});
     });
     return () => { cancelled = true; };
-  }, [remote, shopId, openProjectId]);
+  }, [remote, shopId, openProjectId, surface==="tasks"]);
 
   function patch(which: "global" | "client" | "project", id: string, layer: SettingsLayer) {
     if (which === "global" && !owner) {
@@ -540,8 +547,10 @@ export function App() {
       }
       const created = remote ? await addProject(shopId, clientId, name) : { id: crypto.randomUUID(), clientId, name, layer: { values: {} } };
       setState(current => ({ ...current, projects: [...current.projects, created], clientId, projectId: created.id }));
-      setSurface("cabinets");
-      setStart(mode);
+      setRenderRequest(false);
+      setFocusDiscussion(false);
+      setSurface(mode==="tasks"?"tasks":mode==="present"?"design":"cabinets");
+      setStart(mode==="tasks"||mode==="present"?null:mode);
       setPlace({ id: "project" });
     } catch (error) {
       setNotice({ tone: "error", text: error instanceof Error ? error.message : "The project could not be created." });
@@ -627,19 +636,33 @@ export function App() {
     }
   }
 
-  async function queuePicture() {
+  function appendPreview(note:DocNote) {
+    setBook(current=>({...current,documents:[...current.documents,note]}));
+  }
+
+  async function queuePicture(fromAssistant=false, cad=false) {
     if (!project) return;
-    const job = { id: crypto.randomUUID(), projectId: project.id, status: "queued" as const, picture: "" };
-    setBook((current) => ({ ...current, pictures: [...current.pictures, job] }));
-    if (!remote || !shopId) return;
+    if (!remote) {
+      const job = { id: crypto.randomUUID(), projectId: project.id, status: "queued" as const, picture: "" };
+      setBook((current) => ({ ...current, pictures: [...current.pictures, job] }));
+      return;
+    }
+    if (!fromAssistant) {
+      setRenderRequest(true);
+      setSurface("tasks");
+      setPlace({id:"project"});
+      return;
+    }
     try {
-      const id = await addPicture(shopId, job);
-      setBook((current) => ({
-        ...current,
-        pictures: current.pictures.map((item) => (item.id === job.id ? { ...item, id } : item)),
-      }));
-    } catch (error) {
-      setNotice({ tone: "error", text: error instanceof Error ? error.message : "The picture was not queued." });
+      const details=jobDetails(project.id);
+      const settings=effectiveOf("project");
+      const scene=settings && !runJob(jobParts,details,jobMaterials(),settings).layoutChanged
+        ? sceneFor(details,jobMaterials()) : undefined;
+      await requestWork(project,cad?"design":"render",cad?"Export CAD drawing":"Render cabinet layout",
+        "",null,"",cad?undefined:scene);
+      setNotice({tone:"info",text:"Task added to Work."});
+    } catch {
+      setNotice({tone:"error",text:"The task could not be saved. Try again in Work."});
     }
   }
 
@@ -733,8 +756,11 @@ export function App() {
       if (file.jobId === project.id) void fileNote("plan", file.title);
     }
     if (change.quotesSent.includes(project.id)) void sendQuote();
-    if (change.queued.includes("render.scene") || change.queued.includes("design.run_step")) void queuePicture();
-    if (change.queued.includes("cad.export")) void fileNote("plan", "CAD export queued for the paired PC");
+    if (change.queued.includes("render.scene") || change.queued.includes("design.run_step")) void queuePicture(true);
+    if (change.queued.includes("cad.export")) {
+      if(remote) void queuePicture(true,true);
+      else void fileNote("plan","CAD export requested");
+    }
     return linked;
   }
   applyRef.current = applyClaude;
@@ -863,9 +889,7 @@ export function App() {
   if (remote && auth !== "in") {
     return (
       <div className="welcome">
-        <div className="welcome-art" style={{ backgroundImage: "url(" + sampleCover + ")" }}>
-          <strong>Cabinet Studio</strong><span>Sample kitchen · Kitchen</span>
-        </div>
+        <WelcomeArt />
         <div className="mx-auto flex w-full max-w-sm flex-col gap-5 p-6">
         <div className="flex flex-col gap-1">
           <h1 id="signin-title" className="text-2xl font-semibold tracking-tight">
@@ -951,6 +975,15 @@ export function App() {
         </div>
       ) : sync.pending && <span className="saving" role="status">Saving…</span>}
       {notice ? <Notice notice={notice} /> : null}
+      {place.id === "work" && <Work projects={state.projects} onPreview={appendPreview} onOpen={(id,discussion)=>{
+        const target=state.projects.find(p=>p.id===id);
+        if(!target)return;
+        setState(current=>({...current,clientId:target.clientId,projectId:id}));
+        setStart(null);
+        setFocusDiscussion(!!discussion);
+        setSurface(discussion?"design":"cabinets");
+        setPlace({id:"project"});
+      }}/>}
       {place.id === "projects" ? (
         <ProjectsScreen
           sample={!remote}
@@ -976,6 +1009,7 @@ export function App() {
           onOpen={(clientId, projectId) => {
             setStart(null);
             setState((current) => ({ ...current, clientId, projectId }));
+            setFocusDiscussion(false);
             setSurface("cabinets");
             setPlace({ id: "project" });
           }}
@@ -1026,7 +1060,10 @@ export function App() {
           onProjects={() => setPlace({ id: "projects" })}
           expert={expert}
           surface={surface}
-          onSurface={setSurface}
+          onPreview={appendPreview}
+          renderRequest={renderRequest}
+          focusDiscussion={focusDiscussion}
+          onSurface={next=>{setFocusDiscussion(false);setRenderRequest(false);setSurface(next);}}
           design={
             <DesignScreen
               documents={book.documents.filter((note) => note.projectId === project.id)}

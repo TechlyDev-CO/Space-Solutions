@@ -104,10 +104,12 @@ export async function loadRemoteBook(businessId: string): Promise<JobBook> {
 
 // Quote snapshots are fetched by token. Images are only needed in the open project.
 export async function projectImages(shopId: string, projectId: string) {
-  const { data, error } = await client().from("documents").select("id,image")
+  const { data, error } = await client().from("documents").select("id,kind,title,image")
     .eq("business_id", Number(shopId)).eq("project_id", Number(projectId)).not("image", "is", null);
   if (error) fail("Project images could not be loaded. Reopen this project to retry.");
-  return new Map((data ?? []).map(row => [String(row.id), String(row.image)]));
+  return (data ?? []).map((row):DocNote=>({
+    id:String(row.id), projectId, kind:row.kind as DocNote["kind"], title:String(row.title),image:String(row.image)
+  }));
 }
 
 export async function replaceParts(businessId: string, projectId: string, parts: JobPart[] | null, details?:JobDetails) {
@@ -147,20 +149,6 @@ export async function addQuote(businessId: string, quote: SentQuote) {
     snapshot: { quote: quote.quote, documents: quote.documents, scene: quote.scene },
   });
   if (error) fail("The quote could not be sent.");
-}
-
-export async function addPicture(businessId: string, job: PictureJob) {
-  const { data, error } = await client()
-    .from("picture_jobs")
-    .insert({
-      business_id: Number(businessId),
-      project_id: Number(job.projectId),
-      status: job.status,
-      picture: job.picture,
-    })
-    .select("id");
-  if (error || !data?.[0]) fail("The picture job could not be saved.");
-  return String((data[0] as { id: number }).id);
 }
 
 export async function finishPicture(id: string, picture: string) {

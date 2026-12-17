@@ -5,10 +5,12 @@ import { Dialog } from "./ui/Dialog";
 import { btnPrimary, btnQuiet } from "./ui/cls";
 import { FolderIcon } from "./lib/icons";
 
-export type Start = "import" | "design" | "manual";
+export type Start = "import" | "design" | "manual" | "tasks" | "present";
 const choices = {
   import: ["Import Cabinet Vision", "Bring in a CUT, Collada or CSV export."],
   design: ["Design with AI", "Turn wall measurements into a cabinet run."],
+  tasks: ["Plan team work","Start with a task list."],
+  present: ["Share an existing design","Start with images from your own tools."],
   manual: ["Enter pieces manually", "Start with a blank cut list."],
 };
 
@@ -82,6 +84,7 @@ export function ProjectsScreen({
           Quick cut list
         </button>
       </div>
+      <p className="mt-2 text-mute">Start with a design, a few measurements or a task for your team.</p>
       <div className="launchers">
         {(["import", "design"] as const).map((mode) => (
           <button key={mode} onClick={() => choose(mode)}>
@@ -94,11 +97,13 @@ export function ProjectsScreen({
           </button>
         ))}
       </div>
-      <div className="flex flex-wrap gap-5 text-sm font-medium">
-        <button className="underline underline-offset-4" onClick={() => choose("manual")}>
+      <div className="project-shortcuts">
+        <button onClick={()=>choose("tasks")}>Plan team work</button>
+        <button onClick={()=>choose("present")}>Share an existing design</button>
+        <button onClick={() => choose("manual")}>
           Enter pieces manually
         </button>
-        <button className="underline underline-offset-4" onClick={onMaterials}>
+        <button onClick={onMaterials}>
           Manage materials
         </button>
       </div>

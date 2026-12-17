@@ -68,7 +68,7 @@ test("hosted edits survive a failed save and reload", async ({ page }) => {
   await expect(open).toBeVisible({ timeout: 15000 });
   expect(queries.some((q) => q.includes("image") || q.includes("snapshot"))).toBe(false);
   await open.click();
-  await expect.poll(() => queries.includes("documents id,image")).toBe(true);
+  await expect.poll(() => queries.includes("documents id,kind,title,image")).toBe(true);
   await page.getByRole("button", { name: "Next: Pieces" }).click();
   await page.getByRole("button", { name: "Type them" }).click();
   await page.getByPlaceholder("6 shelves 14 x 36").fill("6 shelves 14 x 36");
@@ -124,4 +124,84 @@ test("hosted edits survive a failed save and reload", async ({ page }) => {
     expect.objectContaining({ materialId: "melamine-34", colorId: "white" }),
   );
   expect(catalogWrites).toEqual([]);
+});
+
+test("hosted render handoff returns a new desktop preview to the open project", async ({ page }) => {
+  const jwt = ["{}", JSON.stringify({ sub: "designer", exp: Math.floor(Date.now() / 1000) + 3600 }), "test"]
+    .map((text) => Buffer.from(text).toString("base64url"))
+    .join(".");
+  const preview = "data:image/jpeg;base64," + (await page.screenshot({ type: "jpeg" })).toString("base64");
+  const task = {
+    id: "work-id",
+    projectId: "42",
+    shopId: "1",
+    shop: "Workshop",
+    project: "Office",
+    title: "Oak option",
+    kind: "render",
+    brief: "Use oak",
+    member: true,
+    assigned: false,
+    hasScene: false,
+    forMe: false,
+    state: "queued",
+    ticket: null,
+  };
+  let created = false;
+  let completed = false;
+  await page.route("**/auth/**", (r) =>
+    r.fulfill({
+      json: r.request().url().includes("/auth/token")
+        ? { token: jwt }
+        : {
+            user: { id: "designer", name: "Designer", email: "user@example.test" },
+            session: { id: "test", userId: "designer", expiresAt: new Date(Date.now() + 3600000).toISOString() },
+          },
+    }),
+  );
+  await page.route("**/rest/**", async (route) => {
+    const req = route.request(),
+      name = new URL(req.url()).pathname.split("/").at(-1)!;
+    const base = { id: 1, business_id: 1, settings: {}, locks: [] };
+    if (name === "request_work") {
+      expect(req.postDataJSON()).toEqual({
+        pid: 42,
+        task_kind: "render",
+        heading: "Oak option",
+        instructions: "Use oak",
+        deadline: null,
+        recipient: "",
+        drawing: null,
+      });
+      created = true;
+      return route.fulfill({ json: "work-id" });
+    }
+    const rows: Record<string, unknown[]> = {
+      businesses: [{ ...base, name: "Workshop", owner_id: "designer" }],
+      clients: [{ ...base, name: "Private contact" }],
+      projects: [{ ...base, id: 42, name: "Office", client_id: 1 }],
+      memberships: [{ user_id: "designer", role: "owner" }],
+      work_inbox: created ? [{ ...task, state: completed ? "done" : "queued" }] : [],
+      documents: completed ? [{ id: 73, project_id: 42, kind: "render", title: "Oak option", image: preview }] : [],
+    };
+    return route.fulfill({ json: rows[name] ?? [] });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: /Open Office/ }).click();
+  await page.getByRole("tab", { name: "Design" }).click();
+  await page.getByRole("button", { name: "Request a render" }).click();
+  await page.getByLabel("Task title").fill("Oak option");
+  await page.getByLabel("Instructions").fill("Use oak");
+  await page.getByRole("button", { name: "Create task" }).click();
+  await expect(page.getByText("Use oak")).toBeVisible();
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download connection" }).click();
+  const contents = await (await download).createReadStream();
+  let config = "";
+  for await (const chunk of contents) config += chunk;
+  expect(JSON.parse(config)).toEqual({ url: "http://127.0.0.1:4175", key: "test-only" });
+  completed = true;
+  await page.getByRole("button", { name: "Refresh", exact: true }).click();
+  await page.getByRole("button", { name: "View project images" }).click();
+  await expect(page.getByRole("checkbox", { name: "Oak option" })).toBeVisible();
 });

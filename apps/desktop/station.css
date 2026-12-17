@@ -1,0 +1,189 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  color: #153a30;
+  background: #f3f6f3;
+  font: 15px/1.5 system-ui;
+}
+header,
+.top,
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+header {
+  background: #fff;
+  border-bottom: 1px solid #d5e0d9;
+  padding: 16px 4%;
+  font-size: 19px;
+  letter-spacing: -0.4px;
+}
+small {
+  font-size: 12px;
+  background: #e6efe7;
+  padding: 3px 9px;
+  border-radius: 20px;
+  letter-spacing: 0.2px;
+}
+#host {
+  margin-left: auto;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+main {
+  max-width: 1280px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 325px;
+  gap: 28px;
+  padding: 32px 4%;
+  margin: auto;
+}
+h1,
+h2 {
+  margin: 0;
+  letter-spacing: -0.04em;
+}
+h2 {
+  font-size: 20px;
+}
+p {
+  color: #4b625b;
+  margin: 8px 0 18px;
+  white-space: pre-wrap;
+}
+article,
+#status {
+  overflow-wrap: anywhere;
+}
+article {
+  border-radius: 16px;
+  border: 1px solid #d5e0d9;
+  background: white;
+  margin-bottom: 16px;
+  padding: 22px;
+}
+.feature {
+  background: #134a3c;
+  color: white;
+  border: 0;
+}
+.feature p {
+  color: #e0ede7;
+}
+.feature svg {
+  width: 85%;
+  margin: 0 auto 13px;
+  display: block;
+}
+button,
+input {
+  font: inherit;
+  border: 1px solid #c1d0c8;
+  padding: 9px 14px;
+  border-radius: 9px;
+  background: white;
+  color: #163f34;
+}
+button {
+  font-weight: 600;
+  cursor: pointer;
+  font-size: 14px;
+}
+button:hover {
+  background: #e8f4eb;
+}
+button.primary {
+  color: white;
+  background: #19604e;
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: progress;
+}
+button.primary:hover {
+  background: #124539;
+}
+button:focus-visible,
+input:focus-visible {
+  outline: 3px solid #d89c42;
+}
+input {
+  display: block;
+  width: 100%;
+  margin: 4px 0 14px;
+}
+form {
+  margin-top: 20px;
+  border-top: 1px solid #e6eee8;
+  padding-top: 16px;
+}
+label {
+  font-weight: 600;
+  font-size: 14px;
+}
+.row {
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.row strong,
+.top h1 {
+  margin-right: auto;
+}
+#tools .row {
+  padding-block: 8px;
+  border-top: 1px solid #edf2ee;
+}
+#tools button {
+  padding: 7px 10px;
+}
+#status {
+  font-weight: 500;
+  color: #80520e;
+}
+#items h2 {
+  margin-top: 8px;
+}
+@media (max-width: 850px) {
+  main {
+    grid-template-columns: 1fr;
+  }
+  aside {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+  }
+}
+
+#guide {
+  padding: 18px 22px;
+}
+#guide ol {
+  list-style: none;
+  padding: 0;
+  counter-reset: guide;
+}
+#guide li {
+  position: relative;
+  padding-left: 44px;
+  margin: 20px 0;
+  counter-increment: guide;
+}
+#guide li:before {
+  content: counter(guide);
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 30px;
+  text-align: center;
+  line-height: 30px;
+  border-radius: 50%;
+  background: #dfebe2;
+  font-weight: 600;
+}
+#guide p {
+  margin: 4px 0;
+  font-size: 14px;
+}

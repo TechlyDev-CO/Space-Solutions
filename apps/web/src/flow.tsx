@@ -1,3 +1,4 @@
+import { hasBackend } from "./backend";
 import { useEffect, useState } from "react";
 import {
   SAMPLE_RATES,
@@ -265,7 +266,7 @@ function pictureSummary(pictures: PictureJob[]): Array<{ key: string; title: str
   return rows;
 }
 
-async function imagePreview(file: File) {
+export async function imagePreview(file: File) {
   const bitmap = await createImageBitmap(file);
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d")!;
@@ -353,7 +354,7 @@ export function DesignScreen({
       </form>
       <div className="flex flex-wrap items-start gap-2">
         <Button type="button" onClick={onQueue}>
-          New picture
+          {hasBackend() ? "Request a render" : "New picture"}
         </Button>
         {onBack ? (
           <Button type="button" variant="ghost" onClick={onBack}>
@@ -361,7 +362,7 @@ export function DesignScreen({
           </Button>
         ) : null}
       </div>
-      <p className="text-sm text-mute">New picture adds a request to this list. Render it in Cabinet Studio Desktop, then upload the result to complete a request.</p>
+      <p className="text-sm text-mute">{hasBackend() ? "Assign a render to a workstation or upload a preview from your own design tool." : "New picture adds a request in this browser. Upload a render to complete a request."}</p>
     </div>
   );
 }

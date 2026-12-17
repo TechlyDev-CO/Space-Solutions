@@ -1,0 +1,19 @@
+{
+  "name": "cabinet-studio-desktop",
+  "productName": "Cabinet Studio Desktop",
+  "version": "0.1.0",
+  "private": true,
+  "main": "main.mjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test *.test.mjs",
+    "package": "electron-packager . --out=dist --overwrite --prune=true --extra-resource=render_cabinets.py"
+  },
+  "dependencies": {
+    "@aws-amplifygen3/backend-client-js": "1.0.0"
+  },
+  "devDependencies": {
+    "@electron/packager": "20.3.1",
+    "electron": "41.10.7"
+  }
+}

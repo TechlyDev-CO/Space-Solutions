@@ -126,6 +126,47 @@ await db.exec("select save_cabinet_parts(1,1,null,'{}')");
 assert.equal((await db.query("update businesses set name='Not allowed' returning id")).rows.length, 0);
 await db.exec("set app.who='a'; delete from memberships where user_id='b'; set app.who='b'");
 assert.equal((await db.query("select * from projects")).rows.length, 0);
+const value = async (sql, args = []) => (await db.query("select " + sql + " as result", args)).rows[0].result;
+const inbox = () => value("work_inbox()");
+const request =
+  "request_work(1,'render','Door study','Check tone',null,'b','{\"version\":1,\"units\":\"in\",\"panels\":[{}]}')";
+await assert.rejects(value(request));
+await db.exec("set app.who='a'");
+const task = await value(request);
+const general = await value("request_work(1,'install','Measure','',null,null,null)");
+const act = (id, action, claim = null, preview = null) =>
+  value("change_work($1,$2,$3,'OK',$4)", [id, action, claim, preview]);
+await assert.rejects(act(task, "take"));
+await act(general, "take");
+await assert.rejects(act(general, "take"));
+const firstTicket = (await inbox()).find((w) => w.id === general).ticket;
+await act(general, "release", firstTicket);
+await act(general, "take");
+await assert.rejects(act(general, "finish", firstTicket));
+await act(general, "finish", (await inbox()).find((w) => w.id === general).ticket);
+await db.exec("set app.who='b'");
+assert.equal((await inbox()).length, 1);
+await assert.rejects(db.exec("select * from work_items"));
+await assert.rejects(act(task, "cancel"));
+await act(task, "take");
+const [job] = await inbox();
+assert.equal(job.member, false);
+assert.ok(job.ticket);
+assert.equal(job.scene, undefined);
+assert.equal((await value("work_scene($1,$2)", [task, job.ticket])).units, "in");
+await assert.rejects(act(task, "finish", job.ticket));
+await assert.rejects(act(task, "finish", job.ticket, "data:image/jpeg;base64,abc"));
+assert.equal((await inbox())[0].state, "working");
+await db.exec("set app.who='a'");
+assert.equal(await value("work_scene($1,$2)", [task, job.ticket]), null);
+await db.exec("set app.who='b'");
+const jpeg = "data:image/jpeg;base64,/9j/" + "A".repeat(100) + "/9k=";
+await act(task, "finish", job.ticket, jpeg);
+await assert.rejects(act(task, "finish", job.ticket, jpeg));
+assert.equal((await db.query("select * from documents")).rows.length, 0);
+await db.exec("set app.who='a'");
+assert.equal(await value("(select image from documents where title='Door study')"), jpeg);
+console.log("Assignments, claims, scoped drawings and atomic preview publication passed");
 await db.exec("set role anon");
 await assert.rejects(db.exec("select * from projects"));
 assert.deepEqual((await db.query("select cabinet_view('00000000-0000-4000-8000-000000000001') as v")).rows[0].v, {
@@ -138,4 +179,29 @@ assert.equal(
 );
 assert.equal((await db.query("select respond_quote('secret','declined','') as result")).rows[0].result.status, "accepted");
 console.log("SQL migrations, role isolation, atomic rollback and quote response passed");
+const token = "00000000-0000-4000-8000-000000000001";
+const messages = () => value("view_thread($1)", [token]);
+const reply = (team) => value("reply_view($1,'Visitor','Hello',$2)", [token, team]);
+await assert.rejects(inbox());
+await assert.rejects(reply(false));
+await db.exec(
+  `set role authenticated;set app.who='a';update projects set presentation='{"feedback":true}' where id=1;set app.who='';set role anon`,
+);
+await assert.rejects(reply(true));
+await reply(false);
+await db.exec("set role authenticated;set app.who='b'");
+await assert.rejects(reply(true));
+assert.deepEqual(await value("awaiting_reply()"), []);
+await db.exec("set app.who='a'");
+assert.equal((await value("awaiting_reply()"))[0].body, "Hello");
+await reply(true);
+assert.deepEqual(await value("awaiting_reply()"), []);
+assert.deepEqual(
+  (await messages()).map((m) => m.team),
+  [false, true],
+);
+await db.exec("update projects set view_token=gen_random_uuid();set role anon");
+assert.equal(await messages(), null);
+await assert.rejects(reply(false));
+console.log("View-only links, guest and team attribution and revocation passed");
 await db.close();

@@ -1,3 +1,4 @@
+import { Discussion } from "./Discussion";
 import { useEffect, useState } from "react";
 import { getBackend } from "../backend";
 import type { DocNote } from "../book";
@@ -6,6 +7,7 @@ import { Presentation } from "./Presentation";
 import type { Scene } from "./design";
 
 interface View {
+  feedback?: boolean;
   name: string;
   scene?: Scene;
   images: { title: string; image: string }[];
@@ -14,11 +16,13 @@ interface View {
 const key = (token: string) => "cabinet-studio-view-" + token;
 
 export function ShareView({
+  focusDiscussion,
   projectId,
   projectName,
   scene,
   documents,
 }: {
+  focusDiscussion: boolean;
   projectId: string;
   projectName: string;
   scene?: Scene;
@@ -26,6 +30,8 @@ export function ShareView({
 }) {
   const backend = getBackend();
   const projectKey = "cabinet-studio-project-view-" + projectId;
+  const [feedback, allowFeedback] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [token, setToken] = useState("");
   const [included, select] = useState<string[]>([]);
   const [busy, setBusy] = useState(true);
@@ -55,6 +61,7 @@ export function ShareView({
     const next = publish ? crypto.randomUUID() : "";
     const view: View = {
       name: projectName,
+      feedback,
       scene,
       images: documents
         .filter((doc) => included.includes(doc.id) && doc.image)
@@ -71,9 +78,13 @@ export function ShareView({
       } else {
         if (publish) localStorage.setItem(key(next), JSON.stringify(view));
         localStorage.setItem(projectKey, next);
-        if (token) localStorage.removeItem(key(token));
+        if (token) {
+          localStorage.removeItem(key(token));
+          localStorage.removeItem("cabinet-studio-thread-" + token);
+        }
       }
       setToken(next);
+      setCopied(false);
     } catch {
       setError("Could not change the link. Check your connection or try fewer images.");
     } finally {
@@ -87,7 +98,7 @@ export function ShareView({
       <h2 className="font-semibold text-lg">Share with a client or installer</h2>
       <p className="text-sm text-mute">
         Anyone with this link can see the saved layout, finishes and selected images. It contains no prices or contact
-        details. Replace it after revisions.
+        details. Replacing the link closes its discussion and starts a new one.
       </p>
       {!backend && <p className="text-sm text-warn">Sample mode · This link works in this browser only.</p>}
       {documents.map((doc) => (
@@ -101,15 +112,34 @@ export function ShareView({
           {doc.title}
         </label>
       ))}
+      <label className="flex items-center gap-2">
+        <input type="checkbox" checked={feedback} onChange={(event) => allowFeedback(event.target.checked)} />
+        Allow anyone with the {token ? "new " : ""}link to read and post comments
+      </label>
       {token && (
         <a className="block break-all underline" href={link} target="_blank" rel="noreferrer">
           {link}
         </a>
       )}
+      {token && (
+        <button
+          className={btnQuiet}
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(link);
+              setCopied(true);
+            } catch {
+              setError("Select the link above to copy it.");
+            }
+          }}
+        >
+          {copied ? "Copied" : "Copy link"}
+        </button>
+      )}
       {error && <p role="alert">{error}</p>}
       <div className="flex flex-wrap gap-3">
         <button className={btnPrimary} disabled={busy || (!scene && !included.length)} onClick={() => void save(true)}>
-          {token ? "Replace view link" : "Create view-only link"}
+          {token ? "Replace view link" : feedback ? "Create feedback link" : "Create view-only link"}
         </button>
         {token && (
           <button className={btnQuiet} disabled={busy} onClick={() => void save(false)}>
@@ -117,6 +147,7 @@ export function ShareView({
           </button>
         )}
       </div>
+      {token && <Discussion key={token} token={token} team focus={focusDiscussion} />}
     </section>
   );
 }
@@ -152,6 +183,7 @@ export function SharedView({ token }: { token: string }) {
               <figcaption>{item.title}</figcaption>
             </figure>
           ))}
+          {view.feedback && <Discussion token={token} />}
         </>
       ) : (
         <p>{view === undefined ? "Opening design…" : "This view is unavailable. Ask the designer for a current link."}</p>
