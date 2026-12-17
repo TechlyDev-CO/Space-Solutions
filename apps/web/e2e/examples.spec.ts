@@ -78,8 +78,15 @@ test("hosted practice tasks and discussion stay out of real workspaces", async (
   await page.getByRole("link", { name: /All examples/ }).click();
   await page.getByRole("link", { name: /Open client example/ }).click();
   await page.getByLabel("Your name").fill("Reader");
-  await page.getByLabel("Comment", { exact: true }).fill("Can you show taller shelves?");
-  await page.getByRole("button", { name: "Post comment" }).click();
+  const comment = page.getByLabel("Comment", { exact: true });
+  const post = page.getByRole("button", { name: "Post comment" });
+  await comment.fill("   ");
+  await post.click();
+  await expect(page.getByRole("alert")).toHaveText("Complete all fields before sending.");
+  await comment.fill("Can you show taller shelves?");
+  await post.click();
+  await expect(page.getByText("Can you show taller shelves?")).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
   await page.getByRole("button", { name: "Team reply" }).click();
   await expect(page.getByText("Can you show taller shelves?")).toBeVisible();
   await page.getByLabel(/Reply to everyone/).fill("We can try three shelves per bay.");

@@ -165,6 +165,7 @@ export function Discussion({
               try {
                 if (example) {
                   example.post({ author: sender, team, body: message, sent: new Date().toISOString() });
+                  setError("");
                 } else if (backend) {
                   const { error, data } = await backend.rpc("reply_view", { tok: token, sender, message, as_team: team });
                   if (error || data !== true) throw Error();
