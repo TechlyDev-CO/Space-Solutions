@@ -1,3 +1,4 @@
+import { Work } from "../Work";
 import { useMemo, useState, useEffect, type ReactNode } from "react";
 import { ShareView } from "./ShareView";
 import type { Start } from "../Projects";
@@ -5,7 +6,16 @@ import { Designer } from "./Designer";
 import { Presentation, sceneFor } from "./Presentation";
 import type { Material, Settings, SettingPath } from "@cabinet-studio/settings";
 import { checkCommand, type JobPart } from "@cabinet-studio/shop";
-import { BoxIcon, CircleDashedIcon, CuboidIcon, DollarSignIcon, ImageIcon, SendIcon, UserIcon } from "../lib/icons";
+import {
+  BoxIcon,
+  ListChecksIcon,
+  CircleDashedIcon,
+  CuboidIcon,
+  DollarSignIcon,
+  ImageIcon,
+  SendIcon,
+  UserIcon,
+} from "../lib/icons";
 import { emptyDetails, type DocNote, type JobDetails } from "../book";
 import { StepNav } from "../ui/StepNav";
 import { TotalBar } from "../ui/TotalBar";
@@ -29,6 +39,7 @@ const STEPS = [
 const SURFACES = [
   { id: "cabinets", label: "Cabinets", icon: BoxIcon },
   { id: "design", label: "Design", icon: CuboidIcon },
+  { id: "tasks", label: "Tasks", icon: ListChecksIcon },
   { id: "files", label: "Files", icon: ImageIcon },
 ] as const;
 
@@ -61,6 +72,9 @@ interface JobFlowProps {
   expert: boolean;
   surface: ProjectSurface;
   onSurface: (surface: ProjectSurface) => void;
+  renderRequest: boolean;
+  focusDiscussion: string;
+  onPreview: (doc: DocNote) => void;
   design: ReactNode;
   files: ReactNode;
 }
@@ -173,6 +187,7 @@ export function JobFlow(props: JobFlowProps) {
             </button>
             {props.design}
             <ShareView
+              focusDiscussion={props.focusDiscussion}
               scene={scene}
               documents={props.documents}
               projectId={props.projectId}
@@ -180,6 +195,16 @@ export function JobFlow(props: JobFlowProps) {
             />
           </>
         ) : null}
+        {props.surface === "tasks" && (
+          <Work
+            project={{ id: props.projectId, name: props.projectName }}
+            projects={[{ id: props.projectId, name: props.projectName }]}
+            scene={scene}
+            initialRender={props.renderRequest}
+            onPreview={props.onPreview}
+            onDesign={() => props.onSurface("design")}
+          />
+        )}
         {props.surface === "files" ? props.files : null}
         {props.surface === "cabinets" && step === "designer" && (
           <Designer

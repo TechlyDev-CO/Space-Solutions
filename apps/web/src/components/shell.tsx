@@ -1,11 +1,12 @@
 import { useLayoutEffect, useRef, type ComponentType, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import { BotIcon, FolderIcon, StoreIcon, UsersIcon } from "../lib/icons";
+import { BotIcon, FolderIcon, ListChecksIcon, StoreIcon, UsersIcon } from "../lib/icons";
 
-export type NavId = "projects" | "clients" | "shop";
+export type NavId = "projects" | "work" | "clients" | "shop";
 
 const NAV: Array<{ id: NavId; label: string; icon: ComponentType<{ className?: string; "aria-hidden"?: boolean }> }> = [
   { id: "projects", label: "Projects", icon: FolderIcon },
+  { id:"work", label:"Work", icon:ListChecksIcon },
   { id: "clients", label: "Clients", icon: UsersIcon },
   { id: "shop", label: "Shop", icon: StoreIcon },
 ];

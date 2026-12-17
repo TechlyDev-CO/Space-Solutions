@@ -81,7 +81,8 @@ export function Team({ shopId, saving }: { shopId: string; saving: boolean }) {
       {me && <p className="break-all">Your account ID · {me}</p>}
       <p>
         Owners manage shop settings, materials and membership. Designers can edit all clients and projects and see internal
-        costs. Give clients and installers a view-only link from Present.
+        costs. Use Work to assign a specific task to a worker or installer without adding them here.
+        Share a view or invite feedback from Design.
       </p>
       {owner && (
         <>

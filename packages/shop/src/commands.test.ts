@@ -53,6 +53,8 @@ describe("commands", () => {
     session = callCommand(session, "jobs.create", { id: "k" }, "you").session;
     const render = callCommand(session, "render.scene", { jobId: "k" }, "you");
     expect(render.ok).toBe(true);
+    expect(render.session.queue[0].jobId).toBe("k");
+    expect(callCommand(session, "cad.export", { jobId: "unknown" }, "you").ok).toBe(false);
     expect(render.session.queue[0].note).toMatch(/paired/);
     const cvj = callCommand(session, "import.cabinet_vision", { jobId: "k", filename: "job.cvj", text: "" }, "you");
     expect(cvj.ok).toBe(false);
