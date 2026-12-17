@@ -1,0 +1,218 @@
+import { useState } from "react";
+import type { GroupResult, GroupSize } from "@cabinet-studio/cutlist";
+import type { Material, Settings } from "@cabinet-studio/settings";
+import { checkCommand, layoutCsv } from "@cabinet-studio/shop";
+import type { JobDetails } from "../book";
+import { displaySize } from "../copy";
+import { PriceNeeded } from "../ui/PriceNeeded";
+import { SizeField } from "../ui/SizeField";
+import { UnitSystem } from "../ui/UnitSystem";
+import { SheetPlayer } from "../ui/SheetPlayer";
+import { SourceChip } from "../ui/SourceChip";
+import { downloadText, usd } from "./money";
+
+interface CutStepProps {
+  groups: GroupResult[];
+  chosen: Record<string, GroupSize | null>;
+  materials: Material[];
+  details: JobDetails;
+  settings: Settings;
+  kerfLabel: string;
+  onDetails: (details: JobDetails) => void;
+  onUnits: (units: Settings["units"]) => void;
+}
+
+export function CutStep({ groups, chosen, materials, details, settings, kerfLabel, onDetails, onUnits }: CutStepProps) {
+  checkCommand("cutlist.run", { groups: groups.length });
+  const [key, setKey] = useState(groups[0]?.key ?? "");
+  const active = groups.find((group) => group.key === key) ?? groups[0];
+  const size = active ? chosen[active.key] : null;
+  const [page, setPage] = useState(0);
+  const sheets = active?.result.sheets ?? [];
+  const sheet = sheets[page] ?? sheets[0];
+  const material = materials.find((item) => item.id === active?.key.split(":")[0]);
+
+  function pick(sizeId: string) {
+    if (!active) return;
+    setPage(0);
+    onDetails({ ...details, sheetPick: { ...details.sheetPick, [active.key]: sizeId } });
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-2xl font-semibold">Cut list</h2>
+        <SourceChip source={kerfLabel} />
+      </div>
+      {groups.length === 0 ? <p className="text-mute">Add pieces to see a cut list.</p> : null}
+      <div className="flex flex-wrap gap-2" role="tablist">
+        {groups.map((group) => (
+          <button
+            key={group.key}
+            type="button"
+            role="tab"
+            aria-selected={group.key === active?.key}
+            className={`min-h-11 rounded-full border px-3 ${group.key === active?.key ? "border-saw bg-saw-soft" : "border-edge"}`}
+            onClick={() => {
+              setKey(group.key);
+              setPage(0);
+            }}
+          >
+            {group.label} · {group.sheetCount} sheet{group.sheetCount === 1 ? "" : "s"}
+          </button>
+        ))}
+      </div>
+      <details>
+        <summary>Sheet size and measurement settings</summary>
+        <UnitSystem name="cut-units" units={settings.units} onChange={onUnits} />
+        {material && active ? (
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="studio-action" onClick={() => pick("")}>
+              Choose automatically
+            </button>
+            {material.sheets.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={`min-h-11 rounded-full border px-3 ${size?.id === item.id ? "border-saw bg-saw-soft" : "border-edge"}`}
+                onClick={() => pick(item.id)}
+              >
+                {displaySize(item.lengthIn, settings.units)} × {displaySize(item.widthIn, settings.units)}
+              </button>
+            ))}
+            <form
+              className="flex flex-wrap items-center gap-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const data = new FormData(event.currentTarget);
+                const lengthIn = Number(data.get("length"));
+                const widthIn = Number(data.get("width"));
+                if (lengthIn <= 0 || widthIn <= 0) return;
+                const costText = String(data.get("cost") ?? "");
+                const trim = Number(data.get("trim") || 0);
+                if (trim < 0 || 2 * trim >= Math.min(lengthIn, widthIn)) return;
+                const prices = { ...details.prices };
+                delete prices[active.key + ":custom"];
+                setPage(0);
+                onDetails({
+                  ...details,
+                  prices,
+                  customSheets: {
+                    ...details.customSheets,
+                    [active.key]: {
+                      lengthIn,
+                      widthIn,
+                      trimIn: Number(data.get("trim") || 0),
+                      cost: costText === "" ? null : Number(costText),
+                    },
+                  },
+                  sheetPick: { ...details.sheetPick, [active.key]: "custom" },
+                });
+              }}
+            >
+              <SizeField label="Your sheet length" name="length" units={settings.units} />
+              <SizeField label="Your sheet width" name="width" units={settings.units} />
+              <SizeField label="Trim per side" name="trim" units={settings.units} />
+              <label className="flex flex-col gap-1 text-sm font-medium">
+                Price per sheet ($)
+                <input
+                  name="cost"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  inputMode="decimal"
+                  placeholder="Blank if not set"
+                  className="min-h-11 w-40 rounded-card border border-edge bg-panel px-2 font-normal"
+                />
+              </label>
+              <button type="submit" className="min-h-11 rounded-full border border-edge px-3">
+                Your own size
+              </button>
+            </form>
+          </div>
+        ) : null}
+      </details>
+      {active ? (
+        <p className="text-sm text-mute">
+          {active.sheetCount} sheet{active.sheetCount === 1 ? "" : "s"}, {active.result.cutCount} cuts,{" "}
+          {displaySize(active.result.cutLengthIn, settings.units)} of cutting.
+          <span className="print:hidden">
+            {size?.cost == null ? (
+              <>
+                {" "}
+                Sheet price <PriceNeeded />.
+              </>
+            ) : (
+              <> {usd.format(size.cost)} per sheet.</>
+            )}
+          </span>
+          {active.unplaced.length
+            ? ` Does not fit: ${active.unplaced.map((part) => `${part.label} (${part.reason})`).join("; ")}.`
+            : ""}
+        </p>
+      ) : null}
+      {sheet && size ? (
+        <div className="space-y-3">
+          <h3 className="font-semibold">
+            {active.label} · {displaySize(sheet.lengthIn, settings.units)} × {displaySize(sheet.widthIn, settings.units)}
+          </h3>
+          <div className="flex flex-wrap gap-3 items-center justify-between">
+            <label className="font-semibold print:hidden">
+              Sheet{" "}
+              <select
+                className="studio-input"
+                aria-label="Sheet number"
+                value={sheet.index - 1}
+                onChange={(e) => setPage(+e.target.value)}
+              >
+                {sheets.map((_, i) => (
+                  <option value={i} key={i}>
+                    {i + 1} of {sheets.length}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <span className="hidden print:block">
+              Sheet {sheet.index} of {sheets.length}
+            </span>
+            <span>
+              {sheet.placements.length} pieces · {((100 * sheet.partSqIn) / (sheet.lengthIn * sheet.widthIn)).toFixed(1)}%
+              used
+            </span>
+            <span>
+              Kerf {displaySize(settings.stock.kerfIn, settings.units)} · Trim {displaySize(size.trimIn, settings.units)}
+            </span>
+          </div>
+          <SheetPlayer
+            key={active.key + ":" + sheet.index}
+            kerf={settings.stock.kerfIn}
+            metric={settings.units.display === "mm"}
+            name={active?.label}
+            sheet={{
+              lengthIn: sheet.lengthIn,
+              widthIn: sheet.widthIn,
+              trimIn: size.trimIn,
+              placements: sheet.placements,
+              cuts: sheet.cuts,
+            }}
+          />
+        </div>
+      ) : null}
+      {active?.result.estimateOnly ? <p>Someone else cuts this job. No sheet drawing.</p> : null}
+      {active && sheet && !active.unplaced.length ? (
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            className="min-h-11 rounded-full border border-edge px-4"
+            onClick={() => downloadText("cut-list.csv", layoutCsv(active.result.sheets), "text/csv")}
+          >
+            CSV
+          </button>
+          <button type="button" className="min-h-11 rounded-full border border-edge px-4" onClick={() => window.print()}>
+            Print this sheet / PDF
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
