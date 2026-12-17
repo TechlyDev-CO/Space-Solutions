@@ -1,0 +1,34 @@
+{
+  // name is required. It must match the app name in the Amplify console.
+  "name": "cabinet-studio",
+  "deploy": {
+    "install": "pnpm install --frozen-lockfile",
+    "build": "ulimit -n \"$(ulimit -Hn)\"; pnpm --filter @cabinet-studio/settings test && pnpm --filter @cabinet-studio/cutlist test && pnpm --filter @cabinet-studio/shop test && pnpm --filter @cabinet-studio/web build",
+    "output_directory": "apps/web/dist"
+  },
+  "env": {
+    "preview": {
+      "CABINET_SAMPLE_SEED": "1"
+    },
+    "production": {}
+  },
+  "backend": {
+    "database": {
+      "maxBackendCapacityUnits": 1,
+      "backupRetentionDays": 1
+    },
+    "auth": {
+      "appName": "Cabinet Studio",
+      "emailAndPassword": {
+        "enabled": true,
+        "disableSignUp": true,
+        "minPasswordLength": 12
+      },
+      "platform": {
+        "hostedUi": {
+          "enabled": true
+        }
+      }
+    }
+  }
+}

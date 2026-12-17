@@ -1,0 +1,8 @@
+packages:
+  - "apps/web"
+  - "packages/settings"
+  - "packages/cutlist"
+  - "packages/shop"
+
+allowBuilds:
+  esbuild: true

@@ -1,0 +1,8 @@
+# CodeRabbit reviews pull requests into dev (the merge target), main, and stacked cabinet-studio-* branches.
+reviews:
+  auto_review:
+    enabled: true
+    base_branches:
+      - dev
+      - main
+      - cabinet-studio-.*

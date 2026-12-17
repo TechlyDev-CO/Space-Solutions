@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @cabinet-studio/settings test
+      - run: pnpm --filter @cabinet-studio/cutlist test
+      - run: pnpm --filter @cabinet-studio/shop test
+      - run: pnpm --filter @cabinet-studio/web build
+        if: hashFiles('apps/web/package.json') != ''
+      - run: pnpm --filter @cabinet-studio/web exec playwright install --with-deps chromium
+        if: hashFiles('apps/web/package.json') != ''
+      - run: pnpm --filter @cabinet-studio/web e2e
+        if: hashFiles('apps/web/package.json') != ''
