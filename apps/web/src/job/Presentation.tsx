@@ -147,8 +147,7 @@ export function Presentation({ scene, desktop = false }: { scene: Scene; desktop
       </div>
       {desktop && (
         <p className="text-sm text-mute">
-          For a Blender render, open Cabinet Studio Desktop on your desktop and choose Render a web design. Add the finished image
-          below.
+          In Cabinet Studio Desktop, select Choose scene &amp; render and open the downloaded JSON file. Blender saves the PNG on your computer.
         </p>
       )}
     </section>

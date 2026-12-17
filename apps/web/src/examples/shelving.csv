@@ -1,0 +1,5 @@
+part,length,width,qty,grain,band long,band short
+Tall side,72,15,4,yes,1,0
+Top and bottom,28.5,15,4,yes,1,0
+Shelf,28.5,14.5,8,yes,1,0
+Back,72,30,2,yes,0,0

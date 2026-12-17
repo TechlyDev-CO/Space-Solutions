@@ -2,6 +2,7 @@ import { breakdownCsv, shopReportPdf, spreadsheetXml, textPdf, type MaterialEsti
 import { downloadText, usd } from "./money";
 
 interface SendStepProps {
+  example?: boolean;
   projectName: string;
   quoteName: string;
   link: string;
@@ -14,6 +15,7 @@ interface SendStepProps {
 }
 
 export function SendStep({
+  example,
   projectName,
   quoteName,
   link,
@@ -35,11 +37,17 @@ export function SendStep({
   return (
     <div className="flex flex-col gap-4">
       <h2 className="text-2xl font-semibold">Client quote</h2>
-      <p>
-        Anyone with the link can view this quote, the saved layout and the images you select. Shop costs stay private.
-        Creating a link does not send an email.
-      </p>
-      {!remote && <p className="text-warn">Sample mode · Links only work in this browser.</p>}
+      {example ? (
+        <p>The quote PDF shows the client price. Keep the shop report and cost breakdown with your team.</p>
+      ) : (
+        <>
+          <p>
+            Anyone with the link can view this quote, the saved layout and the images you select. Shop costs stay private.
+            Creating a link does not send an email.
+          </p>
+          {!remote && <p className="text-warn">Sample mode · Links only work in this browser.</p>}
+        </>
+      )}
       {estimate.total == null ? (
         <p className="text-warn">Return to Price to resolve missing items before sharing.</p>
       ) : (

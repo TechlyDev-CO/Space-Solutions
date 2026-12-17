@@ -1,7 +1,17 @@
 import { WaitingForReply } from "./job/Discussion";
 import { useEffect, useRef, useState } from "react";
-import { backendConfig, getBackend } from "./backend";
-import { kinds, listWork, requestWork, changeWork, type Kind, type Task, type Action } from "./work";
+import { backendConfig } from "./backend";
+import {
+  workspace,
+  type WorkSource,
+  kinds,
+  listWork,
+  requestWork,
+  changeWork,
+  type Kind,
+  type Task,
+  type Action,
+} from "./work";
 import { Dialog } from "./ui/Dialog";
 import { btnPrimary, btnQuiet } from "./ui/cls";
 import { downloadText } from "./job/money";
@@ -12,6 +22,7 @@ import { ListChecksIcon } from "./lib/icons";
 
 type Project = { id: string; name: string };
 type Props = {
+  example?: WorkSource;
   projects: Project[];
   project?: Project;
   scene?: Scene;
@@ -23,8 +34,9 @@ type Props = {
 const stages = { all: "All tasks", queued: "To do", working: "In progress", done: "Completed" };
 const isImage = (task: Task) => task.kind === "plan" || task.kind === "render";
 
-export function Work({ projects, project, scene, initialRender, onOpen, onPreview, onDesign }: Props) {
-  const backend = getBackend();
+export function Work({ example, projects, project, scene, initialRender, onOpen, onPreview, onDesign }: Props) {
+  const [source] = useState(() => example ?? workspace());
+  const backend = source.db;
   const [tasks, setTasks] = useState<Task[]>([]);
   const [stage, filter] = useState<keyof typeof stages>("all");
   const [mine, setMine] = useState(false);
@@ -40,7 +52,7 @@ export function Work({ projects, project, scene, initialRender, onOpen, onPrevie
   useEffect(() => {
     let active = true;
     setLoading(true);
-    listWork()
+    listWork(source)
       .then((rows) => {
         if (active) {
           setTasks(rows);
@@ -63,7 +75,7 @@ export function Work({ projects, project, scene, initialRender, onOpen, onPrevie
     return () => {
       active = false;
     };
-  }, [backend, revision]);
+  }, [backend, source, revision]);
   const dialogSaving = useRef(false);
   function close() {
     dialogSaving.current = false;
@@ -89,7 +101,7 @@ export function Work({ projects, project, scene, initialRender, onOpen, onPrevie
   }
   function update(task: Task, action: Action) {
     if (action === "cancel" && !confirm("Cancel this task for everyone? Any work in progress will no longer sync.")) return;
-    void save(() => changeWork(task, action));
+    void save(() => changeWork(task, action, "", null, source));
   }
   const visible = tasks.filter(
     (t) =>
@@ -274,7 +286,9 @@ export function Work({ projects, project, scene, initialRender, onOpen, onPrevie
         </aside>
       ) : (
         <p className="text-sm text-mute">
-          Sample mode · Tasks stay in this browser. Sign in to assign work and connect a workstation.
+          {example
+            ? "Practice tasks reset when you leave this example."
+            : "Sample mode · Tasks stay in this browser. Sign in to assign work and connect a workstation."}
         </p>
       )}
       <Dialog open={creating} title="New task" onClose={close}>
@@ -295,6 +309,7 @@ export function Work({ projects, project, scene, initialRender, onOpen, onPrevie
                   String(form.get("due")) || null,
                   String(form.get("recipient") ?? "").trim(),
                   form.has("drawing") ? scene : undefined,
+                  source,
                 );
                 filter("all");
                 setMine(false);
@@ -392,7 +407,7 @@ export function Work({ projects, project, scene, initialRender, onOpen, onPrevie
                 )
                   throw Error("Choose a PNG, JPEG or WebP under 20 MB.");
                 const preview = file ? await imagePreview(file) : null;
-                await changeWork(finish, "finish", String(form.get("result")).trim(), preview);
+                await changeWork(finish, "finish", String(form.get("result")).trim(), preview, source);
                 if (preview && !backend)
                   onPreview({
                     id: crypto.randomUUID(),

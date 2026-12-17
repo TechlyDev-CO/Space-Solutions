@@ -31,12 +31,22 @@ export type Task = {
 };
 export type Action = "take" | "release" | "finish" | "cancel";
 const localKey = "cabinet-studio-sample-work";
-const sample = (): Task[] => JSON.parse(localStorage.getItem(localKey) ?? "[]");
-const store = (items: Task[]) => localStorage.setItem(localKey, JSON.stringify(items));
+export type WorkSource = {
+  db: ReturnType<typeof getBackend>;
+  read: () => Task[];
+  write: (items: Task[]) => void;
+};
+export function workspace(): WorkSource {
+  return {
+    db: getBackend(),
+    read: () => JSON.parse(localStorage.getItem(localKey) ?? "[]"),
+    write: (items) => localStorage.setItem(localKey, JSON.stringify(items)),
+  };
+}
 
-export async function listWork(): Promise<Task[]> {
-  const db = getBackend();
-  if (!db) return sample();
+export async function listWork(source = workspace()): Promise<Task[]> {
+  const { db } = source;
+  if (!db) return source.read();
   const response = await db.rpc("work_inbox", {});
   if (response.error || !Array.isArray(response.data))
     throw Error("Could not load tasks. Check your connection and refresh.");
@@ -50,10 +60,11 @@ export async function requestWork(
   due: string | null = null,
   recipient = "",
   scene?: Scene,
+  source = workspace(),
 ) {
-  const db = getBackend();
+  const { db } = source;
   if (!db) {
-    store([
+    source.write([
       {
         id: crypto.randomUUID(),
         title,
@@ -73,7 +84,7 @@ export async function requestWork(
         hasScene: false,
         result: "",
       },
-      ...sample(),
+      ...source.read(),
     ]);
     return;
   }
@@ -90,21 +101,27 @@ export async function requestWork(
   if (error) throw Error("Could not create the task. Check the account ID and connection, then try again.");
 }
 
-export async function changeWork(task: Task, action: Action, note = "", preview: string | null = null) {
-  const db = getBackend();
+export async function changeWork(
+  task: Task,
+  action: Action,
+  note = "",
+  preview: string | null = null,
+  source = workspace(),
+) {
+  const { db } = source;
   if (db) {
     const { data, error } = await db.rpc("change_work", { item: task.id, action, claim: task.ticket, note, preview });
     if (error || data !== true) throw Error("Could not update this task. Refresh to check if someone else changed it.");
     return;
   }
-  const items = sample();
+  const items = source.read();
   const current = items.find((item) => item.id === task.id);
   if (!current || current.state !== task.state || current.ticket !== task.ticket)
     throw Error("Refresh to see the latest tasks.");
-  if (action === "cancel") return store(items.filter((item) => item !== current));
+  if (action === "cancel") return source.write(items.filter((item) => item !== current));
   current.state = action === "take" ? "working" : action === "release" ? "queued" : "done";
   current.ticket = action === "take" ? crypto.randomUUID() : null;
   current.startedByMe = action !== "release";
   current.result = note;
-  store(items);
+  source.write(items);
 }

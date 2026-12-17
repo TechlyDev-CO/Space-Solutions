@@ -1,0 +1,236 @@
+.examples {
+  min-height: 100svh;
+  color: var(--ink);
+  background: var(--bg);
+}
+.examples > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px max(16px, calc((100% - 1024px) / 2));
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+.examples > header a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  font-weight: 550;
+}
+.examples > header a:first-child {
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: -0.04em;
+}
+.examples main {
+  width: min(1024px, 100% - 32px);
+  margin: auto;
+  padding: clamp(24px, 4vw, 48px) 0 80px;
+}
+.examples h1 {
+  font-size: clamp(30px, 4vw, 43px);
+  font-weight: 630;
+  line-height: 1.15;
+  margin-bottom: 10px;
+}
+.examples main > p {
+  max-width: 76ch;
+}
+.example-feature {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  overflow: hidden;
+  background: #17493e;
+  border-radius: 20px;
+  margin: 28px 0 18px;
+  color: white;
+}
+.example-feature div {
+  align-self: center;
+  padding: clamp(22px, 3vw, 40px);
+}
+.example-feature h2 {
+  font-size: clamp(25px, 3vw, 34px);
+  font-weight: 600;
+  line-height: 1.15;
+  margin: 14px 0;
+}
+.example-feature p {
+  color: #e0eee9;
+  max-width: 38ch;
+}
+.example-feature img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.example-feature span {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  background: #fcf5e6;
+  border-radius: 24px;
+  min-height: 44px;
+  margin-top: 24px;
+  color: #163930;
+  padding: 10px 20px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.example-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.example-grid a {
+  padding: 22px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  transition:
+    box-shadow 0.2s,
+    border-color 0.2s;
+}
+.example-grid a:hover,
+.example-feature:hover {
+  border-color: var(--saw-ink);
+  box-shadow: var(--sh);
+}
+.example-grid a > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--saw-ink);
+}
+.example-grid span {
+  margin-left: auto;
+  font-size: 20px;
+}
+.example-feature small,
+.example-grid small {
+  letter-spacing: 0.085em;
+  text-transform: uppercase;
+  font-weight: 600;
+  font-size: 12px;
+}
+.example-feature small {
+  color: #baddcf;
+}
+.example-grid h2 {
+  font-size: 20px;
+  line-height: 1.2;
+  margin: 16px 0 8px;
+  font-weight: 610;
+}
+.example-grid p {
+  color: var(--mute);
+  font-size: 15px;
+}
+.example-heading {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 18px;
+  font-size: 14px;
+  color: var(--saw-ink);
+  font-weight: 600;
+}
+.example-heading a {
+  padding-block: 8px;
+}
+.example-heading a:hover,
+.examples > header a:hover {
+  text-decoration: underline;
+}
+.example-notice {
+  font-size: 14px;
+  margin: 16px 0 24px;
+  padding-left: 12px;
+  border-left: 3px solid #cd9c50;
+  color: var(--mute);
+}
+.example-stats,
+.example-steps {
+  display: flex;
+  gap: 10px 18px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.example-stats {
+  background: var(--ply);
+  border-radius: 12px;
+  padding: 16px 18px;
+  font-size: 15px;
+}
+.example-stats button {
+  font-weight: 550;
+  margin-left: auto;
+}
+.example-steps {
+  gap: 8px;
+  margin: 18px 0 24px;
+}
+.example-steps button {
+  border-radius: 24px;
+  min-height: 44px;
+  padding: 9px 18px;
+  font-weight: 550;
+  font-size: 15px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.example-steps button[aria-pressed="true"] {
+  color: var(--bg);
+  background: var(--ink);
+}
+.example-parts {
+  width: 100%;
+  text-align: left;
+  font-size: 15px;
+}
+.example-parts :is(th, td) {
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--line);
+}
+.example-parts td:nth-child(2) {
+  white-space: nowrap;
+}
+@media (max-width: 850px) {
+  .example-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 620px) {
+  .example-feature,
+  .example-grid {
+    grid-template-columns: 1fr;
+  }
+  .example-feature img {
+    grid-row: 1;
+    height: auto;
+  }
+  .example-stats button {
+    margin-left: 0;
+  }
+  .example-grid {
+    gap: 10px;
+  }
+  .example-grid a {
+    padding: 16px;
+  }
+  .example-grid h2 {
+    margin-top: 10px;
+  }
+  .example-parts {
+    font-size: 13px;
+  }
+  .example-parts :is(th, td) {
+    padding: 10px 3px;
+  }
+}
+@media print {
+  .example-stats button,
+  .example-steps {
+    display: none;
+  }
+}

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { getBackend } from "../backend";
 import { btnPrimary, btnQuiet } from "../ui/cls";
 
-type Message = { author: string; team: boolean; body: string; sent: string };
+export type Message = { author: string; team: boolean; body: string; sent: string };
 type Waiting = { token: string; id: string; name: string; body: string };
 const enabled = (tok: string) => sampleView(tok)?.feedback === true;
 const localMessages = (tok: string): Message[] => JSON.parse(localStorage.getItem(threadKey(tok)) ?? "[]");
@@ -67,8 +67,19 @@ export function WaitingForReply({
   );
 }
 
-export function Discussion({ token, team = false, focus = false }: { token: string; team?: boolean; focus?: boolean }) {
-  const [messages, setMessages] = useState<Message[] | null>();
+export function Discussion({
+  token,
+  team = false,
+  focus = false,
+  example,
+}: {
+  token: string;
+  team?: boolean;
+  focus?: boolean;
+  example?: { messages: Message[]; post: (message: Message) => void };
+}) {
+  const [saved, setMessages] = useState<Message[] | null>();
+  const messages = example?.messages ?? saved;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const counter = useRef(0);
@@ -80,8 +91,9 @@ export function Discussion({ token, team = false, focus = false }: { token: stri
       focused.current = true;
     }
   }, [focus, messages]);
-  const backend = getBackend();
+  const backend = example ? null : getBackend();
   async function refresh() {
+    if (example) return;
     const current = ++counter.current;
     try {
       const response = backend
@@ -109,12 +121,16 @@ export function Discussion({ token, team = false, focus = false }: { token: stri
     <section ref={target} id="discussion" className="scroll-mt-24 studio-panel space-y-4 [overflow-wrap:anywhere]">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-xl font-semibold">Design discussion</h2>
-        <button className={btnQuiet} disabled={busy} onClick={() => void refresh()}>
-          Refresh messages
-        </button>
+        {!example && (
+          <button className={btnQuiet} disabled={busy} onClick={() => void refresh()}>
+            Refresh messages
+          </button>
+        )}
       </div>
       <p className="text-sm text-mute">
-        Anyone with this link can read and post. Guest names are unverified. Keep private details out of the conversation.
+        {example
+          ? "Practice conversation · Only you can see these messages."
+          : "Anyone with this link can read and post. Guest names are unverified. Keep private details out of the conversation."}
       </p>
       {messages?.length === 0 && <p>No comments yet. Ask a question or suggest a change.</p>}
       <ol className="space-y-3">
@@ -147,7 +163,9 @@ export function Discussion({ token, team = false, focus = false }: { token: stri
               }
               setBusy(true);
               try {
-                if (backend) {
+                if (example) {
+                  example.post({ author: sender, team, body: message, sent: new Date().toISOString() });
+                } else if (backend) {
                   const { error, data } = await backend.rpc("reply_view", { tok: token, sender, message, as_team: team });
                   if (error || data !== true) throw Error();
                 } else {
