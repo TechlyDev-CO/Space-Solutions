@@ -1,0 +1,141 @@
+import { PGlite } from "@electric-sql/pglite";
+import { readFileSync, readdirSync } from "node:fs";
+import assert from "node:assert/strict";
+import { register } from "node:module";
+import { shopSaves } from "../apps/web/src/shop-saves.ts";
+import { emptyBook, emptyDetails } from "../apps/web/src/book.ts";
+register("./ts-shop-loader.mjs", import.meta.url);
+const { callCommand, emptySession } = await import("../packages/shop/src/commands.ts");
+const db = new PGlite();
+await db.exec(`create role authenticated; create role anon; create schema auth; create table auth."user"(id text primary key);
+create function auth.uid() returns text language sql as $$select current_setting('app.who')$$;
+grant usage on schema auth to authenticated;
+insert into auth."user" values ('a'),('b');`);
+const migrations = new URL("../migrations/", import.meta.url);
+for (const f of readdirSync(migrations)
+  .filter((name) => name.endsWith(".sql"))
+  .sort())
+  await db.exec(readFileSync(new URL(f, migrations), "utf8"));
+await db.exec(`set role authenticated; set app.who='a';
+insert into businesses(name) values('A');
+insert into clients(business_id,name) values(1,'X');
+insert into projects(business_id,client_id,name) values(1,1,'Run');
+update projects set view_token='00000000-0000-4000-8000-000000000001',presentation='{"name":"Library"}' where id=1;
+insert into quotes(business_id,project_id,token,snapshot) values (1,1,'secret','{"quote":{"totalCents":15000}}');
+select save_cabinet_parts(1,1,'[{"id":"abc","label":"A","lengthIn":34,"widthIn":14,"qty":2,"grain":true,"bandLong":0,"bandShort":0}]','{"boxColorId":"white"}');
+insert into documents(business_id,project_id,kind,title,image) values(1,1,'render','View','data:image/jpeg;base64,abc');`);
+assert.equal((await db.query("select piece_key from parts")).rows[0].piece_key, "abc");
+await assert.rejects(db.exec("select save_cabinet_parts(1,1,'[{}]',null)"));
+assert.equal((await db.query("select count(*) from parts")).rows[0].count, 1);
+// Exercise the command and web save paths together, using the same SQL as the hosted shop.
+let session = callCommand(emptySession(), "jobs.create", { id: "1" }, "you").session;
+const command = (name, args) => {
+  const outcome = callCommand(session, name, { jobId: "1", ...args }, "you");
+  assert.ok(outcome.ok);
+  session = outcome.session;
+};
+for (let i = 0; i < 3; i++) command("pieces.add", { lengthIn: 34, widthIn: 14, qty: 1 });
+command("pieces.remove", { partId: session.jobs[0].parts[0].id });
+command("pieces.add", { lengthIn: 32, widthIn: 12, qty: 2 });
+const file = { text: "part,length,width,qty\nShelf,22,12,1\nDoor,24,16,2" };
+command("import.file", file);
+command("import.file", file);
+const parts = session.jobs[0].parts;
+assert.equal(new Set(parts.map((p) => p.id)).size, 7);
+let offline = true;
+let status;
+const writes = [];
+const initial = emptyBook();
+const queue = shopSaves(
+  initial,
+  {
+    async project(id, pieces, details) {
+      writes.push(pieces);
+      if (offline) throw Error("offline");
+      await db.query("select save_cabinet_parts(1,$1,$2,$3)", [
+        id,
+        pieces === null ? null : JSON.stringify(pieces),
+        JSON.stringify(details),
+      ]);
+    },
+    async catalog() {
+      throw Error("unexpected catalog change");
+    },
+  },
+  (next) => {
+    status = next;
+  },
+);
+let book = { ...initial, parts: { 1: parts } };
+queue.update(book);
+assert.equal(await queue.flush(), false);
+assert.deepEqual(status, { pending: true, error: "offline" });
+assert.equal((await db.query("select piece_key from parts")).rows[0].piece_key, "abc");
+offline = false;
+book = { ...book, details: { 1: { ...emptyDetails(), phone: "555" } } };
+queue.update(book);
+assert.ok(await queue.flush());
+assert.equal(writes[1], parts);
+assert.deepEqual(
+  (await db.query("select piece_key from parts order by id")).rows.map((r) => r.piece_key),
+  parts.map((p) => p.id),
+);
+assert.equal((await db.query("select job_details->>'phone' as phone from projects")).rows[0].phone, "555");
+offline = true;
+queue.update({ ...book, details: { 1: { ...book.details[1], phone: "556" } } });
+assert.equal(await queue.flush(), false);
+assert.equal(writes.at(-1), null);
+offline = false;
+queue.retry();
+assert.ok(await queue.flush());
+assert.equal(status.pending, false);
+assert.equal((await db.query("select job_details->>'phone' as phone from projects")).rows[0].phone, "556");
+
+// A details edit can arrive during an in-flight parts write. The newer snapshot must win.
+let rejectFirst;
+const delayed = new Promise((_, reject) => {
+  rejectFirst = reject;
+});
+const sent = [];
+const blocked = shopSaves(
+  initial,
+  {
+    async project(id, pieces, details) {
+      sent.push({ id, pieces, details });
+      if (sent.length === 1) await delayed;
+    },
+    async catalog() {},
+  },
+  () => {},
+);
+blocked.update({ ...initial, parts: book.parts });
+await Promise.resolve();
+blocked.update(book);
+rejectFirst(Error("timeout"));
+assert.ok(await blocked.flush());
+assert.equal(sent.length, 2);
+assert.equal(sent[1].pieces, parts);
+assert.equal(sent[1].details.phone, "555");
+console.log("Repeated imports, failed writes, retry and concurrent edits passed");
+await db.exec("set app.who='b'");
+await assert.rejects(db.exec("select save_cabinet_parts(1,1,'[]',null)"));
+assert.equal((await db.query("select * from documents")).rows.length, 0);
+await db.exec("set app.who='a'; insert into memberships(business_id,user_id,role) values(1,'b','member'); set app.who='b'");
+assert.equal((await db.query("select * from documents")).rows.length, 1);
+await db.exec("select save_cabinet_parts(1,1,null,'{}')");
+assert.equal((await db.query("update businesses set name='Not allowed' returning id")).rows.length, 0);
+await db.exec("set app.who='a'; delete from memberships where user_id='b'; set app.who='b'");
+assert.equal((await db.query("select * from projects")).rows.length, 0);
+await db.exec("set role anon");
+await assert.rejects(db.exec("select * from projects"));
+assert.deepEqual((await db.query("select cabinet_view('00000000-0000-4000-8000-000000000001') as v")).rows[0].v, {
+  name: "Library",
+});
+assert.equal((await db.query("select cabinet_view('00000000-0000-4000-8000-000000000002') as v")).rows[0].v, null);
+assert.equal(
+  (await db.query("select respond_quote('secret','accepted','Client') as result")).rows[0].result.status,
+  "accepted",
+);
+assert.equal((await db.query("select respond_quote('secret','declined','') as result")).rows[0].result.status, "accepted");
+console.log("SQL migrations, role isolation, atomic rollback and quote response passed");
+await db.close();
