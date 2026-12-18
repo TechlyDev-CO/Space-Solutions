@@ -16,8 +16,10 @@ for (const f of readdirSync(migrations)
   .filter((name) => name.endsWith(".sql"))
   .sort())
   await db.exec(readFileSync(new URL(f, migrations), "utf8"));
-await db.exec(`set role authenticated; set app.who='a';
-insert into businesses(name) values('A');
+await db.exec("set role authenticated; set app.who='a'");
+// The web app creates a new account's first shop with insert ... returning.
+assert.equal((await db.query("insert into businesses(name) values('A') returning id,name")).rows[0].name, "A");
+await db.exec(`
 insert into clients(business_id,name) values(1,'X');
 insert into projects(business_id,client_id,name) values(1,1,'Run');
 update projects set view_token='00000000-0000-4000-8000-000000000001',presentation='{"name":"Library"}' where id=1;
