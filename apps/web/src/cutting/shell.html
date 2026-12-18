@@ -1,0 +1,47 @@
+<main>
+  <header>
+    <div>
+      <div class="kicker">Cabinet Studio</div>
+      <h1 id="title"></h1>
+    </div>
+    <div class="links"><a id="pdf" hidden>PDF ↓</a><a id="excel" hidden download>Excel ↓</a></div>
+  </header>
+  <div class="meta">
+    <div><b id="stock"></b><small>Usable sheet</small></div>
+    <div><b id="sheetCount"></b><small>Sheets</small></div>
+    <div><b id="pieceCount"></b><small>Panels</small></div>
+    <div><b id="cutCount"></b><small>Cuts</small></div>
+    <div><b id="yield"></b><small>Yield</small></div>
+  </div>
+  <div class="notice" id="notice"></div>
+  <nav class="seg">
+    <button id="sheets">All sheets</button><button id="guide">Cut guide</button><button id="parts">Parts list</button>
+  </nav>
+  <section id="content"></section>
+  <footer>
+    <details>
+      <summary>How to read this plan</summary>
+      <p>
+        Dashed orange lines are ready cuts. A cut becomes ready once you check off the earlier cuts that produce its
+        input. Dark green panels are finished. Tap Needs cut to see the required step. Undo also clears checks for cuts
+        that depend on it. Next and Play skip checked steps.
+      </p>
+      <p>
+        Set seconds per cut from 1 to 3,600 and tap Play. Playback advances through sheets until paused or the last cut.
+        Back and Next stop playback. Only you can mark a cut complete.
+      </p>
+      <p>
+        X measures down from the top of the current piece. Y measures from its left. The orange line marks the cut.
+        Allow the blade kerf on the far side of the measured section.
+      </p>
+      <p>
+        Keep pieces labeled A or B until their next step. For example, 1B comes from the second result of step 1 on this
+        sheet. P codes refer to finished sizes. The number after the slash identifies the individual piece on that
+        sheet.
+      </p>
+      <p>Dimensions shown on the map reflect rotation. Check the grain before using rotated placements.</p>
+      <p>For trims narrower than the blade kerf, verify support and clearance before cutting.</p>
+    </details>
+    <p id="status" class="muted"></p>
+  </footer>
+</main>
