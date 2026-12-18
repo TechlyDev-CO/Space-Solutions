@@ -60,7 +60,19 @@ export interface CustomSheet {
 }
 
 /** Customer step and per-piece choices. Stored with the job, beside the part list. */
+/** A published, encrypted cut plan kept with a project, such as one laid out in another optimizer. */
+export interface SavedGuide {
+  id: string;
+  key: string;
+  sheets: number;
+  panels: number;
+  cuts: number;
+  stock: string;
+}
+
 export interface JobDetails {
+  /** The plan the shop cuts from when it was not made from this project's pieces. */
+  savedGuide?: SavedGuide;
   /** Measured stock and prices for this job only. */
   projectMaterials?: Material[];
   run?: RunDesign;

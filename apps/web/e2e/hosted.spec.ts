@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { createCipheriv, randomBytes, randomUUID } from "node:crypto";
 import type { JobPart } from "@cabinet-studio/shop";
 import type { JobDetails } from "../src/book";
 
@@ -214,3 +215,92 @@ test("hosted render handoff returns a new desktop preview to the open project", 
   await page.getByRole("button", { name: "View project images" }).click();
   await expect(page.getByRole("checkbox", { name: "Oak option" })).toBeVisible();
 });
+
+test("a project keeps its saved cut plan, opens it in place and keeps it through edits", async ({ page }) => {
+  const jwt = ["{}", JSON.stringify({ sub: "owner", exp: Math.floor(Date.now() / 1000) + 3600 }), "test"]
+    .map((text) => Buffer.from(text).toString("base64url"))
+    .join(".");
+  const id = randomUUID(),
+    key = randomBytes(32),
+    nonce = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", key, nonce);
+  const plan = {
+    version: 1,
+    title: "Workbook plan",
+    kerf: 0.125,
+    trim: 0,
+    metric: false,
+    sheets: [
+      {
+        lengthIn: 40.375,
+        widthIn: 12,
+        placements: [0, 1, 2, 3].map((i) => ({ label: "Shelf", rotated: false, xIn: i * 10.125, yIn: 0, lengthIn: 10, widthIn: 12 })),
+        cuts: [10, 20.125, 30.25].map((x) => ({ kind: "through", x1: x, x2: x, y1: 0, y2: 12 })),
+      },
+    ],
+  };
+  const packet = Buffer.concat([nonce, cipher.update(JSON.stringify(plan)), cipher.final(), cipher.getAuthTag()]);
+  const savedGuide = { id, key: key.toString("base64url"), sheets: 1, panels: 4, cuts: 3, stock: "40.375 × 12" };
+  const details = { ...emptyChoices(), savedGuide };
+  const saves: Write[] = [];
+  await page.route("**/auth/**", (route) =>
+    route.fulfill({
+      json: route.request().url().includes("/auth/token")
+        ? { token: jwt }
+        : {
+            user: { id: "owner", name: "Owner", email: "owner@example.test" },
+            session: { id: "test", userId: "owner", expiresAt: new Date(Date.now() + 3600000).toISOString() },
+          },
+    }),
+  );
+  await page.route("**/rest/**", async (route) => {
+    const request = route.request();
+    const table = new URL(request.url()).pathname.split("/").at(-1)!;
+    if (table === "read_cut_guide") {
+      expect(request.postDataJSON()).toEqual({ tok: id });
+      return route.fulfill({ json: packet.toString("base64") });
+    }
+    if (table === "save_cabinet_parts") {
+      saves.push(request.postDataJSON());
+      return route.fulfill({ status: 204 });
+    }
+    const base = { id: 1, business_id: 1, settings: {}, locks: [] };
+    const tables: Record<string, unknown[]> = {
+      businesses: [{ ...base, name: "Shop", owner_id: "owner" }],
+      clients: [{ ...base, name: "Customer" }],
+      projects: [{ ...base, name: "Workbook job", client_id: 1, job_details: details }],
+      memberships: [{ user_id: "owner", role: "owner" }],
+    };
+    return route.fulfill({ json: tables[table] ?? [] });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: /Open Workbook job/ }).click({ timeout: 15000 });
+  const card = page.getByRole("region", { name: "Saved cut plan" });
+  await expect(card).toContainText("1 sheet · 4 panels · 3 cuts · 40.375 × 12");
+  await card.getByRole("button", { name: "Open cut guide" }).click();
+  const guide = page.frameLocator('iframe[title="Sheet cutting instructions"]');
+  await expect(guide.locator("#card0 [data-panel]")).toHaveCount(4);
+  await expect(guide.locator("#title")).toHaveText("Workbook plan");
+  await page.getByRole("button", { name: "← Back to project" }).click();
+  await page.getByRole("navigation", { name: "Cabinet job" }).getByRole("button", { name: "Customer" }).click();
+  await page.getByLabel("Phone").fill("555");
+  await expect.poll(() => saves.at(-1)?.choices.phone).toBe("555");
+  expect(saves.at(-1)?.choices.savedGuide).toEqual(savedGuide);
+});
+
+function emptyChoices() {
+  return {
+    quoteName: "",
+    phone: "",
+    address: "",
+    boxMaterialId: "",
+    boxColorId: "",
+    frontsSame: true,
+    frontMaterialId: "",
+    frontColorId: "",
+    pieces: {},
+    hardware: [],
+    sheetPick: {},
+    customSheets: {},
+  };
+}

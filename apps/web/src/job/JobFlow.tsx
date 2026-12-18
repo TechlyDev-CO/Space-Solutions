@@ -21,6 +21,7 @@ import { StepNav } from "../ui/StepNav";
 import { TotalBar } from "../ui/TotalBar";
 import { CustomerStep } from "./CustomerStep";
 import { CutStep } from "./CutStep";
+import { GuideButton } from "../cutting/GuideButton";
 import { usd } from "./money";
 import { PiecesStep } from "./PiecesStep";
 import { PriceStep } from "./PriceStep";
@@ -145,6 +146,24 @@ export function JobFlow(props: JobFlowProps) {
             })}
           </div>
         </header>
+        {details.savedGuide ? (
+          <section className="studio-panel flex flex-wrap items-center justify-between gap-3" aria-label="Saved cut plan">
+            <div>
+              <h2 className="text-lg font-semibold">Saved cut plan</h2>
+              <p className="text-sm text-mute">
+                {[
+                  [details.savedGuide.sheets, "sheet"],
+                  [details.savedGuide.panels, "panel"],
+                  [details.savedGuide.cuts, "cut"],
+                ]
+                  .map(([n, noun]) => n + " " + noun + (n === 1 ? "" : "s"))
+                  .join(" · ")}{" "}
+                · {details.savedGuide.stock}
+              </p>
+            </div>
+            <GuideButton saved={details.savedGuide} />
+          </section>
+        ) : null}
         {props.surface === "cabinets" ? (
           <StepNav steps={STEPS} current={step} onSelect={setStep} label="Cabinet job" />
         ) : null}
