@@ -84,7 +84,8 @@ export function ProjectsScreen({
           Quick cut list
         </button>
       </div>
-      <p className="mt-2 text-mute">Start with a design, a few measurements or a task for your team.</p>
+      <p className="mt-2 text-mute">Start with a design, a few measurements or a task for your team.{" "}
+        <a className="font-semibold underline underline-offset-4" href="?examples">Explore examples</a></p>
       <div className="launchers">
         {(["import", "design"] as const).map((mode) => (
           <button key={mode} onClick={() => choose(mode)}>

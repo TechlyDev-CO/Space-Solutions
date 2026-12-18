@@ -931,6 +931,7 @@ export function App() {
             </form>
           </CardContent>
         </Card>
+        <a className="examples-entry" href="?examples">Explore examples without signing in <span aria-hidden="true">→</span></a>
         </div>
       </div>
     );

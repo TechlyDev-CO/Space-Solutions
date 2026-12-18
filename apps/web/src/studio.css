@@ -111,3 +111,5 @@ button,summary { touch-action:manipulation; }
   .project-shortcuts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
   .project-shortcuts button { padding:9px; }
 }
+.examples-entry { display:flex; align-items:center; justify-content:center; gap:10px; min-height:44px; font-size:14px; color:var(--saw-ink); font-weight:550; }
+.examples-entry:hover { text-decoration:underline; }

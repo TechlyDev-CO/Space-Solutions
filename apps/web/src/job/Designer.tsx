@@ -11,7 +11,9 @@ export function Designer({
   details,
   materials,
   onApply,
+  exampleBrief,
 }: {
+  exampleBrief?: string;
   parts: JobPart[];
   details: JobDetails;
   materials: Material[];
@@ -29,8 +31,8 @@ export function Designer({
     );
   });
   const [doors, setDoors] = useState(details.run?.doors ?? false);
-  const [brief, setBrief] = useState("");
-  const [key, setKey] = useState(() => localStorage.getItem("cabinet-studio-claude-key") ?? "");
+  const [brief, setBrief] = useState(exampleBrief ?? "");
+  const [key, setKey] = useState(() => (exampleBrief ? "" : (localStorage.getItem("cabinet-studio-claude-key") ?? "")));
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [preview, setPreview] = useState<RunDesign>();
@@ -130,30 +132,37 @@ export function Designer({
         <label>
           What should fit here?
           <textarea
+            readOnly={!!exampleBrief}
             rows={2}
             placeholder="Open pantry for tall jars with room for baskets below"
             value={brief}
             onChange={(e) => setBrief(e.target.value)}
           />
         </label>
-        <label>
-          Claude API key
-          <input
-            type="password"
-            autoComplete="off"
-            placeholder="Optional for a manual layout"
-            value={key}
-            onChange={(e) => setKey(e.target.value)}
-          />
-        </label>
-        <p className="text-sm text-mute">
-          Suggest layout sends only this brief and your dimensions and layout choices to Anthropic using your key.
-        </p>
+        {!exampleBrief && (
+          <>
+            <label>
+              Claude API key
+              <input
+                type="password"
+                autoComplete="off"
+                placeholder="Optional for a manual layout"
+                value={key}
+                onChange={(e) => setKey(e.target.value)}
+              />
+            </label>
+            <p className="text-sm text-mute">
+              Suggest layout sends only this brief and your dimensions and layout choices to Anthropic using your key.
+            </p>
+          </>
+        )}
         <div className="flex flex-wrap gap-2">
-          <button className={btnPrimary} onClick={() => void review(true)}>
-            {busy ? "Designing…" : "Suggest layout with AI"}
-          </button>
-          <button className={btnQuiet} onClick={() => void review(false)}>
+          {!exampleBrief && (
+            <button className={btnPrimary} onClick={() => void review(true)}>
+              {busy ? "Designing…" : "Suggest layout with AI"}
+            </button>
+          )}
+          <button className={exampleBrief ? btnPrimary : btnQuiet} onClick={() => void review(false)}>
             Preview my layout
           </button>
         </div>

@@ -9,6 +9,16 @@ Start from a Cabinet Vision export, design a cabinet run with AI, or enter piece
 3. **Price** – cost per piece, total cost of the job, and a suggested sale price. Missing rates are flagged.
 4. **Present** – floor plan, 3D walkthrough, renders and separate design and quote links.
 
+## Try a workflow
+
+Choose **Explore examples** on the sign-in or Projects screen, or open `/?examples`. The seven examples use fictional data. Changes live in memory until you reload or reset the example. No account or API key is needed.
+
+- **Utility room** — inspect a mapped Cabinet Vision CUT export, compare two finishes, change the markup and download a client quote or internal cost report.
+- **Workshop shelving** — step through 30 panel saw cuts across four sheets, print the guide or compare CNC nesting. The layout CSV contains placements only. Verify toolpaths in CAM.
+- **Reading room** — edit a prepared design suggestion, export a floor plan or a local Blender scene, download a 2D DXF elevation in millimetres, complete an installation task and try both sides of a client conversation. Each example starts from the original three-bay design.
+
+The examples never call an AI provider, publish a link or send a message to another person. Check your own rates, stock and measurements before production.
+
 ## Work with a team
 
 - **Plan team work** opens project tasks immediately. **Share an existing design** takes you straight to the gallery. Both paths work without a cabinet layout or prices.
