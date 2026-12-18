@@ -1,3 +1,5 @@
+import { Planner } from "./guided/Planner";
+import type { GuidedJob } from "./guided/draft";
 import { Work } from "./Work";
 import { requestWork } from "./work";
 import { shopSaves, type SaveStatus } from "./shop-saves";
@@ -103,9 +105,11 @@ export function App() {
     return ensureSample(loaded.materials.length ? loaded : { ...loaded, materials: sampleMaterials() });
   });
   const [shopId, setShopId] = useState("");
+  const [guiding, setGuiding] = useState(false);
   const [members, setMembers] = useState<Array<{ userId: string; role: string }>>([]);
   const [draftQuote, setDraftQuote] = useState<CustomerQuote | null>(null);
   const [place, setPlace] = useState<Place>({ id: "projects" });
+  useEffect(() => { if (place.id !== "projects") setGuiding(false); }, [place.id]);
   const [askOpen, setAskOpen] = useState(false);
   const [expert, setExpert] = useState(false);
   const [start, setStart] = useState<Start | null>(null);
@@ -536,7 +540,7 @@ export function App() {
     setPlace({ id: "client" });
   }
 
-  async function createProject(clientId: string, name: string, mode: Start, customer: string) {
+  async function createProject(clientId: string, name: string, mode: Start, customer: string, guided?: GuidedJob) {
     setBusy(true);
     setNotice(null);
     try {
@@ -545,12 +549,15 @@ export function App() {
         clientId = created.id;
         setState(current => ({ ...current, clients: [...current.clients, created] }));
       }
-      const created = remote ? await addProject(shopId, clientId, name) : { id: crypto.randomUUID(), clientId, name, layer: { values: {} } };
+      const created = remote ? await addProject(shopId, clientId, name, guided?.layer.values) : { id: crypto.randomUUID(), clientId, name, layer: guided?.layer ?? { values: {} } };
+      if (guided) {
+        setBook(current => ({ ...current, parts: { ...current.parts, [created.id]: guided.parts }, details: { ...current.details, [created.id]: guided.details } }));
+      }
       setState(current => ({ ...current, projects: [...current.projects, created], clientId, projectId: created.id }));
       setRenderRequest(false);
       setFocusDiscussion("");
       setSurface(mode==="tasks"?"tasks":mode==="present"?"design":"cabinets");
-      setStart(mode==="tasks"||mode==="present"?null:mode);
+      setStart(guided || mode==="tasks"||mode==="present"?null:mode);
       setPlace({ id: "project" });
     } catch (error) {
       setNotice({ tone: "error", text: error instanceof Error ? error.message : "The project could not be created." });
@@ -569,8 +576,9 @@ export function App() {
 
   }
 
-  function jobMaterials() {
-    return book.materials.length ? book.materials : sampleMaterials();
+  function jobMaterials(id?: string) {
+    const catalog = book.materials.length ? book.materials : sampleMaterials();
+    return id ? [...(book.details[id]?.projectMaterials ?? []), ...catalog] : catalog;
   }
 
   function jobDetails(projectId: string): JobDetails {
@@ -598,7 +606,7 @@ export function App() {
     const settings = effectiveOf("project");
     if (!settings) return;
     const details=jobDetails(project.id);
-    const estimate=runJob(jobParts,details,jobMaterials(),settings).estimate;
+    const estimate=runJob(jobParts,details,jobMaterials(project.id),settings).estimate;
     if(estimate.total==null) {
       setNotice({tone:"error",text:"Resolve the missing items in Price before creating a quote."});
       return;
@@ -606,7 +614,7 @@ export function App() {
     const quote=quoteFromJob(details.quoteName.trim() || project.name,estimate);
     const sent: SentQuote = {
       token: crypto.randomUUID(), projectId: project.id, projectName: quote.projectName, status: "sent", quote,
-      scene: sceneFor(details,jobMaterials()),
+      scene: sceneFor(details,jobMaterials(project.id)),
       documents: book.documents.filter(note=>note.projectId===project.id && note.kind!=="price" && shared.includes(note.id))
         .map(({kind,title,image})=>({kind,title,image})),
       signer: "",
@@ -717,8 +725,8 @@ export function App() {
         if (command === "cad.export") {
           await requestWork(target, "plan", "Export CAD drawing", "Return a PNG or JPEG preview of the exported drawing.");
         } else {
-          const materials = owner ? change.materials : jobMaterials();
           const details = jobDetails(id);
+          const materials = [...(details.projectMaterials ?? []), ...(owner ? change.materials : jobMaterials())];
           const parts = change.parts[jobId] ?? liveBook.parts[id] ?? [];
           const settings = resolveSettings({
             defaults: APP_DEFAULTS, global: liveState.global, client: customer.layer, project: target.layer,
@@ -931,6 +939,7 @@ export function App() {
             </form>
           </CardContent>
         </Card>
+        <a className="examples-entry" href="?guide">Plan a cabinet job without signing in →</a>
         <a className="examples-entry" href="?examples">Explore examples without signing in <span aria-hidden="true">→</span></a>
         </div>
       </div>
@@ -995,6 +1004,10 @@ export function App() {
       }}/>}
       {place.id === "projects" ? (
         <ProjectsScreen
+          guiding={guiding}
+          guide={<Planner global={state.global} clients={state.clients} catalog={book.materials} savedMap={book.materialMap} busy={busy}
+            onActive={setGuiding}
+            onSave={(id,name,customer,job)=>createProject(id,name,"manual",customer,job)} />}
           sample={!remote}
           clients={state.clients}
           groups={state.clients.map((item) => ({
@@ -1046,7 +1059,7 @@ export function App() {
           kerfSource={kerfSource(client.name, project.name)}
           parts={jobParts}
           details={book.details[project.id]}
-          materials={jobMaterials()}
+          materials={jobMaterials(project.id)}
           materialMap={book.materialMap}
           quoteLink={(() => {
             const sent = [...book.quotes].reverse().find((item) => item.projectId === project.id);
@@ -1060,7 +1073,13 @@ export function App() {
             const projectId = project.id;
             setBook((current) => ({ ...current, details: { ...current.details, [projectId]: details } }));
           }}
-          onMap={(materialMap) => owner && setBook(current=>JSON.stringify(current.materialMap)===JSON.stringify(materialMap) ? current : {...current,materialMap})}
+          onMap={(map) => {
+            if (!owner) return;
+            const materialMap = Object.fromEntries(Object.entries(map).filter(([, entry]) =>
+              jobMaterials().some(material => material.id === entry.materialId)
+            ));
+            setBook(current => JSON.stringify(current.materialMap) === JSON.stringify(materialMap) ? current : { ...current, materialMap });
+          }}
           documents={book.documents.filter(n=>n.projectId===project.id && n.kind!=="price" && n.image)}
           sending={busy || sync.pending}
           onSend={(ids) => void sendQuote(ids)}

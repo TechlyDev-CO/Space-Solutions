@@ -213,12 +213,12 @@ export async function resetSample(businessId: string) {
   }
 }
 
-export async function addProject(businessId: string, clientId: string, name: string): Promise<ProjectRecord> {
+export async function addProject(businessId: string, clientId: string, name: string, settings: SettingsLayer["values"] = {}): Promise<ProjectRecord> {
   const row = await insertLayer("projects", {
     business_id: Number(businessId),
     client_id: Number(clientId),
     name,
-    settings: {},
+    settings,
     locks: [],
   });
   return {

@@ -61,6 +61,8 @@ export interface CustomSheet {
 
 /** Customer step and per-piece choices. Stored with the job, beside the part list. */
 export interface JobDetails {
+  /** Measured stock and prices for this job only. */
+  projectMaterials?: Material[];
   run?: RunDesign;
   generated?: boolean;
   installationQty?: number;

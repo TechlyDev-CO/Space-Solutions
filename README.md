@@ -9,6 +9,15 @@ Start from a Cabinet Vision export, design a cabinet run with AI, or enter piece
 3. **Price** – cost per piece, total cost of the job, and a suggested sale price. Missing rates are flagged.
 4. **Present** – floor plan, 3D walkthrough, renders and separate design and quote links.
 
+## Plan with your own materials
+
+Open **Projects** to save work to a shop, or try `/?guide` without signing in. The public guide keeps the draft in memory until you leave. Describe a job such as “Design three open bookcases for a 90-inch wall”, paste a CS1 layout from Claude Desktop, import an export, or type “6 shelves 28.5 x 14.5”. Guided chat recognizes common descriptions locally. Claude Desktop runs separately under the user's account.
+
+- **Answers** lets you change earlier choices and suggested settings, including dimensions, sheet size, grain, kerf and pricing. A generated run uses the measured thickness for sides, shelves and the applied back. Slab doors may use a different finish at the same thickness. Imported and typed pieces keep their dimensions.
+- **Manage materials → New material** adds a reusable panel, finish and sheet size to the shop. Choose **Another sheet material** inside a job for one-off stock. Saving a guided job keeps its measured materials and prices with that project.
+- Check direction before cutting. The guide preserves grain locks from imports. A direction lock does not match veneer patterns across neighboring parts. Check individual edge codes, face finishing, joinery, tool clearances and hardware allowances before quoting or machining.
+- The optimizer works with rectangular panels. Individual boards need a separate lumber takeoff for usable widths, defects and milling losses. Allow for seasonal movement even on ready-made solid panels.
+
 ## Try a workflow
 
 Choose **Explore examples** on the sign-in or Projects screen, or open `/?examples`. The seven examples use fictional data. Changes live in memory until you reload or reset the example. No account or API key is needed.

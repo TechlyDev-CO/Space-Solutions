@@ -1,3 +1,4 @@
+import { StockWizard } from "../guided/StockWizard";
 import { useState } from "react";
 import { addSheetSize, priceKey, sheetPrice, validateMaterial, type Material, type Settings } from "@cabinet-studio/settings";
 import { checkCommand } from "@cabinet-studio/shop";
@@ -5,8 +6,6 @@ import { displaySize } from "../copy";
 import { PriceNeeded } from "../ui/PriceNeeded";
 import { SizeField } from "../ui/SizeField";
 import { UnitSystem } from "../ui/UnitSystem";
-
-const KINDS = ["melamine", "plywood", "mdf", "veneer", "solid_wood", "laminate", "high_gloss", "other"] as const;
 
 interface MaterialsScreenProps {
   readOnly?: boolean;
@@ -19,11 +18,19 @@ interface MaterialsScreenProps {
 }
 
 export function MaterialsScreen({ readOnly, materials, units, onUnits, onChange, onBack, mode = "book" }: MaterialsScreenProps) {
+  const [adding, setAdding] = useState(false);
   const [query, setQuery] = useState("");
   const needle = query.trim().toLowerCase();
   function update(id: string, next: Material) {
     onChange(materials.map((item) => (item.id === id ? next : item)));
   }
+  if (adding && !readOnly && mode === "materials") return (
+    <StockWizard onCancel={() => setAdding(false)} onAdd={(material) => {
+      onChange([...materials, material]);
+      setQuery(material.name);
+      setAdding(false);
+    }} />
+  );
   return (
     <div className="ss-ui mx-auto flex w-full max-w-3xl flex-col gap-4">
       {onBack ? (
@@ -31,6 +38,7 @@ export function MaterialsScreen({ readOnly, materials, units, onUnits, onChange,
       ) : null}
       <h2 className="text-3xl font-semibold">{mode === "book" ? "Price book" : "Materials"}</h2>
       {readOnly ? <p>Only the owner can edit the shop catalog. Set project rates in Price.</p> : <UnitSystem name="material-units" units={units} onChange={onUnits} />}
+      {mode === "materials" && !readOnly && <button className="studio-action self-start" onClick={() => setAdding(true)}>New material</button>}
       <label className="flex flex-col gap-1 text-sm">
         Search the price book
         <input className="min-h-11 rounded-control border border-edge px-3" value={query} onChange={(event) => setQuery(event.target.value)} />
@@ -89,7 +97,7 @@ export function MaterialsScreen({ readOnly, materials, units, onUnits, onChange,
               </table>
             </div>
             {mode === "materials" && !readOnly ? (
-            <>
+            <details><summary>Add a finish or sheet size</summary>
             <form
               className="flex flex-wrap gap-2"
               onSubmit={(event) => {
@@ -126,42 +134,11 @@ export function MaterialsScreen({ readOnly, materials, units, onUnits, onChange,
               <SizeField label="Trim per side" name="trim" units={units} />
               <button type="submit" className="min-h-11 rounded-full border border-edge px-3">Add sheet size</button>
             </form>
-            </>
+            </details>
             ) : null}
           </article>
         );
       })}
-      {mode === "materials" && !readOnly ? (
-      <form
-        className="flex flex-wrap gap-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const data = new FormData(event.currentTarget);
-          const name = String(data.get("name") ?? "").trim();
-          if (!name) return;
-          onChange([...materials, {
-            id: `m-${crypto.randomUUID()}`,
-            name,
-            kind: String(data.get("kind") || "other"),
-            thicknessIn: Number(data.get("thickness") || 0.75),
-            grain: data.get("grain") === "on",
-            band: { name: "Edge band", pricePerFt: null },
-            colors: [],
-            sheets: [],
-            prices: {},
-          }]);
-          event.currentTarget.reset();
-        }}
-      >
-        <input name="name" required placeholder="New material" className="min-h-11 rounded-card border border-edge px-3" />
-        <select name="kind" className="min-h-11 rounded-card border border-edge px-2" aria-label="Kind">
-          {KINDS.map((kind) => <option key={kind} value={kind}>{kind.replace("_", " ")}</option>)}
-        </select>
-        <SizeField label="Thickness" name="thickness" units={units} />
-        <label className="flex min-h-11 items-center gap-2"><input name="grain" type="checkbox" /> Grain</label>
-        <button type="submit" className="min-h-11 rounded-full bg-saw px-4 font-semibold text-white">New material</button>
-      </form>
-      ) : null}
     </div>
   );
 }

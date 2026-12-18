@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { ClientRecord, ProjectRecord } from "./model";
 import type { JobBook } from "./book";
 import { Dialog } from "./ui/Dialog";
@@ -14,39 +14,8 @@ const choices = {
   manual: ["Enter pieces manually", "Start with a blank cut list."],
 };
 
-function Diagram({ cut }: { cut: boolean }) {
-  return (
-    <svg
-      viewBox="0 0 170 130"
-      aria-hidden="true"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.35"
-      strokeLinejoin="round"
-    >
-      {cut ? (
-        <g transform="translate(22 3) rotate(10 65 65)">
-          <path d="M4 20h119v85H4z" fill="#ecddc4" />
-          <path d="M9 25h34v75H9zM48 25h34v75H48z" fill="#d0aa72" />
-          <path d="M87 25h31v22H87zM87 52h31v22H87zM87 79h31v21H87z" fill="#fff9ee" />
-          <path d="M4 14V8m0 3h119m0-3v6M45.5 18v91M84.5 18v91" strokeDasharray="3 2" />
-          <path d="M24 42v41l-4-5m4 5 4-5M65 42v41l-4-5m4 5 4-5" />
-        </g>
-      ) : (
-        <g>
-          <path d="m22 34 44-21 82 20-45 22z" fill="#e1efe4" />
-          <path d="M22 34v68l81 21V55z" fill="#a5c9b8" />
-          <path d="m103 55 45-22v67l-45 23z" fill="#6ba68c" />
-          <path d="M28 42v55l32 8V50zm38 10v55l31 8V60z" fill="#f3f9f4" />
-          <path d="m28 68 32 8m-7 1v9m20-5v9M66 13v-6m82 26v-7m0 0L66 7" />
-          <path d="m13 12 3 9 9 3-9 3-3 9-3-9-9-3 9-3z" fill="currentColor" />
-        </g>
-      )}
-    </svg>
-  );
-}
-
 export function ProjectsScreen({
+  guide, guiding,
   clients,
   groups,
   sample,
@@ -58,6 +27,8 @@ export function ProjectsScreen({
   book,
   busy,
 }: {
+  guide: ReactNode;
+  guiding: boolean;
   groups: Array<{ client: ClientRecord; projects: Array<{ project: ProjectRecord; line: string }> }>;
   clients: ClientRecord[];
   book: JobBook;
@@ -78,27 +49,17 @@ export function ProjectsScreen({
   );
   return (
     <div className="projects mx-auto w-full max-w-5xl">
-      <div className="flex items-center justify-between gap-3">
+      {!guiding && <div className="flex items-center justify-between gap-3">
         <h1>Projects</h1>
         <button className={btnQuiet} onClick={onQuickCut}>
           Quick cut list
         </button>
-      </div>
-      <p className="mt-2 text-mute">Start with a design, a few measurements or a task for your team.{" "}
-        <a className="font-semibold underline underline-offset-4" href="?examples">Explore examples</a></p>
-      <div className="launchers">
-        {(["import", "design"] as const).map((mode) => (
-          <button key={mode} onClick={() => choose(mode)}>
-            <span>
-              <strong>{choices[mode][0]}</strong>
-              {choices[mode][1]}
-              <b aria-hidden="true">↗</b>
-            </span>
-            <Diagram cut={mode === "import"} />
-          </button>
-        ))}
-      </div>
+      </div>}
+      {guide}
+      {!guiding && <>
       <div className="project-shortcuts">
+        <button onClick={()=>choose("import")}>Import Cabinet Vision</button>
+        <button onClick={()=>choose("design")}>Design with AI</button>
         <button onClick={()=>choose("tasks")}>Plan team work</button>
         <button onClick={()=>choose("present")}>Share an existing design</button>
         <button onClick={() => choose("manual")}>
@@ -108,6 +69,7 @@ export function ProjectsScreen({
           Manage materials
         </button>
       </div>
+      <a className="mt-3 inline-block font-semibold underline underline-offset-4" href="?examples">Explore examples</a>
       <section className="mt-10">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-xl font-semibold">
@@ -208,6 +170,7 @@ export function ProjectsScreen({
           </form>
         )}
       </Dialog>
+      </>}
     </div>
   );
 }
