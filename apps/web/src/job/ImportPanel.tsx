@@ -22,6 +22,7 @@ import type { HardwareLine } from "../book";
 import { PriceNeeded } from "../ui/PriceNeeded";
 
 interface ImportPanelProps {
+  guided?: boolean;
   materials: Material[];
   settings: Settings;
   savedMap: Record<string, { materialId: string; colorId: string }>;
@@ -50,7 +51,7 @@ type DaeReview = {
 
 const CVJ_NOTE = "This importer can’t read a native .cvj job. Export the 3D model as Collada (.dae) or export a CUT file.";
 
-export function ImportPanel({ materials, settings, savedMap, onAdd }: ImportPanelProps) {
+export function ImportPanel({ guided, materials, settings, savedMap, onAdd }: ImportPanelProps) {
   const [kind, setKind] = useState<"csv" | "cut" | "dae" | "cvj">("csv");
   const [units, setUnits] = useState(settings.import.cvUnits);
   const [note, setNote] = useState("");
@@ -103,6 +104,7 @@ export function ImportPanel({ materials, settings, savedMap, onAdd }: ImportPane
       return;
     }
     if (kind === "cut" || lower.endsWith(".cut")) {
+      if (guided) setKind("cut");
       const parsed = createImportSource("cut", {
         units,
         sizeIs: settings.import.cvSizeIs,
@@ -216,11 +218,11 @@ export function ImportPanel({ materials, settings, savedMap, onAdd }: ImportPane
 
   return (
     <div className="flex flex-col gap-3 rounded-card border border-edge bg-panel p-4">
-      <p>
+      {(!guided || kind==="csv") && <p>
         Export parts from Cabinet Vision as CUT or Collada. For CSV, use inches and the columns part, length, width, qty,
         grain, band long and band short.
-      </p>
-      <label className="text-sm">
+      </p>}
+      {(!guided || kind==="cut") && <label className="text-sm">
         CUT source units{" "}
         <select
           className="studio-input"
@@ -233,7 +235,7 @@ export function ImportPanel({ materials, settings, savedMap, onAdd }: ImportPane
           <option value="in">Inches</option>
           <option value="mm">Millimeters</option>
         </select>
-      </label>
+      </label>}
       <div className="flex flex-wrap gap-2">
         {(
           [

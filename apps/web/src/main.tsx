@@ -13,6 +13,8 @@ const params = new URLSearchParams(location.search);
 const viewToken = params.get("view");
 if (viewToken) {
   root.render(<SharedView token={viewToken} />);
+} else if (params.has("guide") && !params.has("token") && !params.has("quote")) {
+  void import("./guided/Planner").then(({ Planner }) => root.render(<StrictMode><Planner /></StrictMode>));
 } else if (params.has("examples") && !params.has("token") && !params.has("quote")) {
   void import("./examples/Examples").then(({ Examples }) =>
     root.render(

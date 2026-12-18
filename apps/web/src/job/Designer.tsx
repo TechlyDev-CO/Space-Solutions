@@ -74,6 +74,11 @@ export function Designer({
     const pieces = Object.fromEntries(Object.entries(details.pieces).filter(([id]) => !id.startsWith("run-")));
     panels(r).forEach((panel, i) => {
       pieces[generated[i].id] = { section: panel.section };
+      const stock = panel.section === "doors" ? front : box;
+      if (stock && details.projectMaterials?.includes(stock)) {
+        generated[i].grain = false; // The project stock controls rotation.
+        if (stock.band.name === "None") generated[i].bandLong = generated[i].bandShort = 0;
+      }
     });
     const hardware = details.hardware.filter((item) => item.id !== "run-hinges");
     if (r.doors)

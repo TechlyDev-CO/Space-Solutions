@@ -12,6 +12,7 @@ import { SourceChip } from "../ui/SourceChip";
 import { downloadText, usd } from "./money";
 
 interface CutStepProps {
+  guided?: boolean;
   groups: GroupResult[];
   chosen: Record<string, GroupSize | null>;
   materials: Material[];
@@ -22,7 +23,7 @@ interface CutStepProps {
   onUnits: (units: Settings["units"]) => void;
 }
 
-export function CutStep({ groups, chosen, materials, details, settings, kerfLabel, onDetails, onUnits }: CutStepProps) {
+export function CutStep({ guided, groups, chosen, materials, details, settings, kerfLabel, onDetails, onUnits }: CutStepProps) {
   checkCommand("cutlist.run", { groups: groups.length });
   const [key, setKey] = useState(groups[0]?.key ?? "");
   const active = groups.find((group) => group.key === key) ?? groups[0];
@@ -63,9 +64,9 @@ export function CutStep({ groups, chosen, materials, details, settings, kerfLabe
         ))}
       </div>
       <details>
-        <summary>Sheet size and measurement settings</summary>
+        <summary>{guided ? "Measurement settings" : "Sheet size and measurement settings"}</summary>
         <UnitSystem name="cut-units" units={settings.units} onChange={onUnits} />
-        {material && active ? (
+        {!guided && material && active ? (
           <div className="flex flex-wrap gap-2">
             <button type="button" className="studio-action" onClick={() => pick("")}>
               Choose automatically
@@ -136,7 +137,7 @@ export function CutStep({ groups, chosen, materials, details, settings, kerfLabe
         <p className="text-sm text-mute">
           {active.sheetCount} sheet{active.sheetCount === 1 ? "" : "s"}, {active.result.cutCount} cuts,{" "}
           {displaySize(active.result.cutLengthIn, settings.units)} of cutting.
-          <span className="print:hidden">
+          {!guided && <span className="print:hidden">
             {size?.cost == null ? (
               <>
                 {" "}
@@ -145,7 +146,7 @@ export function CutStep({ groups, chosen, materials, details, settings, kerfLabe
             ) : (
               <> {usd.format(size.cost)} per sheet.</>
             )}
-          </span>
+          </span>}
           {active.unplaced.length
             ? ` Does not fit: ${active.unplaced.map((part) => `${part.label} (${part.reason})`).join("; ")}.`
             : ""}

@@ -13,7 +13,7 @@ export interface PieceAssignment {
 export interface JobRun {
   layoutChanged: boolean;
   missingStock: boolean;
-  pieceCosts: { label: string; qty: number; cost: number | null }[];
+  pieceCosts: { id: string; label: string; qty: number; cost: number | null }[];
   groups: GroupResult[];
   estimate: MaterialEstimate;
   /** Sheet the optimizer used, per group key. */
@@ -165,6 +165,13 @@ export function runJob(parts: JobPart[], details: JobDetails, materials: Materia
       taxPct: settings.quote.taxPct,
     },
   });
+  if (materials.some(material => material.band.name === "Sealed and painted edges")) {
+    const edges = estimate.lines.find(line => line.id === "band");
+    if (edges) {
+      edges.label = "Edge finishing";
+      edges.source = "Finishing cost per linear foot";
+    }
+  }
   if (!parts.length) issues.push("Add pieces");
   if (parts.some((p) => !(p.lengthIn > 0 && p.widthIn > 0 && Number.isInteger(p.qty) && p.qty > 0)))
     issues.push("Check part dimensions and quantities");
@@ -210,7 +217,7 @@ export function runJob(parts: JobPart[], details: JobDetails, materials: Materia
         (edge && g.bandPricePerFt == null)
           ? null
           : round2((material * area) / g.partAreaSqIn + (minutes * labor.ratePerHour) / 60 + edge * (g.bandPricePerFt ?? 0));
-      return { label: part.label, qty: part.qty, cost };
+      return { id: part.id, label: part.label, qty: part.qty, cost };
     });
   });
   return { layoutChanged, missingStock, pieceCosts, groups: groups.map((group) => group.packed), estimate, chosen };

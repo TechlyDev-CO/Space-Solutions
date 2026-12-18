@@ -83,7 +83,7 @@ export function CustomerStep({ clientName, projectName, materials, details, onCh
           }}
         >
           {materials.map((item) => (
-            <option key={item.id} value={item.id}>{item.name}</option>
+            <option key={item.id} value={item.id}>{item.name}{details.projectMaterials?.includes(item) ? " · Project stock" : ""}</option>
           ))}
         </select>
         <Swatches material={box} colorId={details.boxColorId || box?.colors[0]?.id || ""} onPick={(colorId) => set("boxColorId", colorId)} />
@@ -105,7 +105,7 @@ export function CustomerStep({ clientName, projectName, materials, details, onCh
               }}
             >
               {materials.map((item) => (
-                <option key={item.id} value={item.id}>{item.name}</option>
+                <option key={item.id} value={item.id}>{item.name}{details.projectMaterials?.includes(item) ? " · Project stock" : ""}</option>
               ))}
             </select>
             <Swatches material={front} colorId={details.frontColorId || front?.colors[0]?.id || ""} onPick={(colorId) => set("frontColorId", colorId)} />
