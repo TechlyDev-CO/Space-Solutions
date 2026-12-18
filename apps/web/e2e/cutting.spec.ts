@@ -63,7 +63,23 @@ test("shared plan opens at each panel's release cut, never sends its key, and ha
   const url = "http://127.0.0.1:4175/?cutlist#" + id + ".";
   await page.goto(url + secret);
   await expect(page.locator("#card0 [data-panel]")).toHaveCount(4);
+  // SVG strokes have no fill area. Click the center of the actual rendered line.
+  const path = page.locator('#card0 [data-line="1"] .hitLine');
+  await path.evaluate((node) => node.closest("svg")!.scrollIntoView({ block: "center" }));
+  const rect = (await path.boundingBox())!;
+  await page.mouse.click(rect.x + rect.width / 2, rect.y + rect.height / 2);
+  await expect(page.locator("#card0 .lineInfo")).toContainText("Vertical");
+  await expect(page.locator("#card0 .lineInfo")).toContainText("10 from left · 12 long");
+  await expect(page.locator("#card0 .lineInfo")).toContainText("30.25 × 12 → 10 × 12 + 20.125 × 12");
+  await page.locator("#card0 .history summary").click();
+  await expect(page.locator("#card0 .readLine")).toHaveCount(3);
+  await page.locator("#card0 .readLine").last().click();
+  await expect(page.locator("#card0 .lineInfo")).toContainText("Cut 03");
+  await expect(page.locator("#player")).toHaveCount(0);
   await page.locator('#card0 [data-panel="S01-03"]').click();
+  await expect(page.locator("#saw .blade")).toHaveAttribute("stroke", "#bd352a");
+  await expect(page.locator("#setup")).toHaveText("Repeat setting");
+  await expect(page.locator("#outputs")).toContainText("10 × 12");
   await expect(page.locator("#cut")).toHaveValue("2");
   await expect(page.locator("#cutState")).toHaveText("Needs cut 02");
   await expect(page.locator("#check")).toBeDisabled();
@@ -87,4 +103,52 @@ test("shared plan opens at each panel's release cut, never sends its key, and ha
   await page.goto(url + randomBytes(32).toString("base64url"));
   await expect(page.getByRole("heading", { name: /Couldn’t open/ })).toBeVisible();
   await expect(page.locator("[data-panel]")).toHaveCount(0);
+});
+
+test("full-length cuts precede crosscuts and the two branches retain their correct input references", async () => {
+  const { makePlan } = await import("../src/cutting/plan");
+  const plan = makePlan({
+    version: 1,
+    title: "Shelf strips",
+    kerf: 0.125,
+    trim: 0,
+    metric: false,
+    sheets: [
+      {
+        index: 1,
+        lengthIn: 40.125,
+        widthIn: 22,
+        partSqIn: 1600,
+        offcutSqIn: 0,
+        placements: [0, 1, 2, 3].map((i) => ({
+          id: String(i),
+          label: "Shelf",
+          rotated: false,
+          xIn: (i % 2) * 20.125,
+          yIn: Math.floor(i / 2) * 10.125,
+          lengthIn: 20,
+          widthIn: 10,
+        })),
+        cuts: [
+          [0, 10, 40.125, 10],
+          [20, 0, 20, 10],
+          [0, 20.125, 40.125, 20.125],
+          [20, 10.125, 20, 20.125],
+        ].map(([x1, y1, x2, y2]) => ({
+          kind: "through" as const,
+          label: "Saw",
+          sheet: 1,
+          x1,
+          y1,
+          x2,
+          y2,
+        })),
+      },
+    ],
+  });
+  const s = plan.sheets[0];
+  expect(s.sourceOrder).toEqual([0, 2, 1, 3]);
+  expect(s.cuts.map((c) => c.ref)).toEqual(["Stock", "1B", "1A", "2A"]);
+  expect(s.cuts.map((c) => c.value)).toEqual([1000, 1000, 2000, 2000]);
+  expect(s.parts.map((p) => p.step)).toEqual([3, 3, 4, 4]);
 });

@@ -34,14 +34,16 @@ export function mountGuide(plan, id) {
   try {
     const old = JSON.parse(localStorage.getItem(key));
     if (data[old?.sheet]?.cuts[old.step] && Array.isArray(old.done)) {
+      // Store progress against the source sequence. Rescheduling must never
+      // move an existing checkmark to a different physical cut.
+      const sourceChecks = new Set(old.done);
       done = new Set(
-        old.done.filter((item) => {
-          const [i, j] = String(item).split("-");
-          return data[i]?.cuts[j];
-        }),
+        data.flatMap((s, i) =>
+          s.sourceOrder.flatMap((original, j) => (sourceChecks.has(i + "-" + original) ? [i + "-" + j] : [])),
+        ),
       );
       sheet = old.sheet;
-      step = old.step;
+      step = data[sheet].sourceOrder.indexOf(old.step);
       mode = "guide";
     }
   } catch {
@@ -49,7 +51,11 @@ export function mountGuide(plan, id) {
   }
   function save() {
     try {
-      localStorage.setItem(key, JSON.stringify({ done: [...done], sheet, step }));
+      const sourceChecks = [...done].map((item) => {
+        const [i, j] = item.split("-");
+        return i + "-" + data[i].sourceOrder[j];
+      });
+      localStorage.setItem(key, JSON.stringify({ done: sourceChecks, sheet, step: data[sheet].sourceOrder[step] }));
     } catch {
       storage = false;
     }
@@ -179,28 +185,88 @@ export function mountGuide(plan, id) {
           ' l66 66 127 -136" fill="none" stroke="white" stroke-width="42" stroke-linecap="round"/>';
       svg += "</g>";
     }
-    for (const j of ready) {
-      const t = s.cuts[j],
-        [x, y, l, w] = t.rect,
+    for (const [j, t] of s.cuts.entries()) {
+      const [x, y, l, w] = t.rect,
         b = t.value;
       const d = t.axis === "x" ? "M" + y + " " + (x + b) + " h" + l : "M" + (y + b) + " " + x + " v" + w;
+      const { set, length, orientation } = lineDescription(t);
       svg +=
-        '<g data-ready="' +
+        '<g role="button" tabindex="0" aria-label="Measure cut ' +
         t.step +
-        '"><title>Cut ' +
+        ", " +
+        orientation +
+        ", " +
+        set +
+        '" data-line="' +
+        j +
+        '" data-sheet="' +
+        i +
+        '" class="' +
+        (selection.get(i) === j ? "selectedLine" : "") +
+        '" ' +
+        (ready.includes(j) ? 'data-ready="' + t.step + '"' : "") +
+        "><title>Cut " +
         t.step +
         " · " +
-        t.axis.toUpperCase() +
-        " " +
-        f(b) +
-        '</title><path d="' +
+        orientation +
+        " · " +
+        set +
+        " · " +
+        length +
+        ' long</title><path d="' +
         d +
-        '" stroke="white" stroke-width="79"/><path d="' +
+        '" class="visibleLine"/><path d="' +
         d +
-        '" stroke="#b94a0d" stroke-width="46" stroke-dasharray="110 48"/></g>';
+        '" class="hitLine"/></g>';
     }
     return svg + "</svg>";
   }
+  const selection = new Map();
+  function lineDescription(t) {
+    const horizontal = t.axis === "x";
+    const length = f(t.rect[horizontal ? 2 : 3]);
+    const set = f(t.value) + " from " + (horizontal ? "top" : "left");
+    return { length, set, orientation: horizontal ? "Horizontal" : "Vertical" };
+  }
+  function lineDetails(i, j) {
+    const t = data[i].cuts[j],
+      { length, set, orientation } = lineDescription(t);
+    const outputs = t.out.map((o) => (o.rect ? dim(o.rect) : "Edge trim"));
+    const state = stateOf(i, j);
+    return `<div class="lineInfo">
+       <div class="row"><b>Cut ${num(t.step)} · ${orientation}</b><span>${state === "Waiting" ? "Needs cut " + num(depends(i, j) + 1) : state}</span></div>
+       <strong>${set} · ${length} long</strong>
+       <div>${t.ref === "Stock" ? "Sheet" : "Piece " + t.ref} · ${dim(t.rect)} → ${outputs.join(" + ")}</div>
+       <button data-action="jump" data-args="${i},${j}">Show in guide →</button></div>`;
+  }
+  function lineList(i) {
+    const cuts = data[i].cuts;
+    return `<details class="history"><summary>All cut measurements · ${cuts.length}</summary>
+      <div class="lineList">${cuts
+        .map((t, j) => {
+          const { length, set, orientation } = lineDescription(t);
+          const state = stateOf(i, j);
+          return `<div class="lineRow"><button class="readLine" data-action="inspect" data-args="${i},${j}" aria-pressed="${selection.get(i) === j}">
+        <span><b>${num(t.step)} · ${orientation}</b> · ${length} long</span>
+        <span>${set} · ${t.ref === "Stock" ? "Sheet" : t.ref} · ${dim(t.rect)}</span>
+        <small>${state === "Waiting" ? "Needs cut " + num(depends(i, j) + 1) : state} · ${t.out.map((o) => (o.rect ? dim(o.rect) : "Edge trim")).join(" + ")}</small></button>
+        ${state === "Done" ? `<button class="undo" aria-label="Undo cut ${t.step}" data-action="quickMark" data-args="${i},${j},false">Undo</button>` : ""}</div>`;
+        })
+        .join("")}</div></details>`;
+  }
+  function inspect(i, j, fromList = false) {
+    selection.set(i, j);
+    const card = $("card" + i);
+    for (const node of [card, ...($("largeMap").open ? [$("largeMap")] : [])]) {
+      for (const path of node.querySelectorAll("[data-line]"))
+        path.classList.toggle("selectedLine", Number(path.dataset.line) === j);
+      node.querySelector(".lineReadout").innerHTML = lineDetails(i, j);
+    }
+    for (const [k, row] of card.querySelectorAll(".readLine").entries()) row.setAttribute("aria-pressed", k === j);
+    if (fromList)
+      card.querySelector("svg").scrollIntoView({ block: "nearest", behavior: reduced.matches ? "instant" : "smooth" });
+  }
+
   function quickCut(i, j) {
     const t = data[i].cuts[j],
       side = t.axis === "x" ? "top" : "left",
@@ -248,7 +314,7 @@ export function mountGuide(plan, id) {
       if (checked(i, p.step - 1)) item.finished++;
       sizes.set(label, item);
     }
-    const history = s.cuts.map((t, j) => ({ t, j, state: stateOf(i, j) })).filter((r) => r.state !== "Ready");
+
     return (
       '<button class="sheetOpen" aria-label="Open sheet ' +
       s.num +
@@ -269,6 +335,9 @@ export function mountGuide(plan, id) {
       '% used</small><button class="enlarge" data-action="enlarge" data-args="' +
       i +
       '">Zoom +</button></div>' +
+      '<div class="lineReadout" aria-live="polite">' +
+      (selection.has(i) ? lineDetails(i, selection.get(i)) : "") +
+      "</div>" +
       (complete
         ? '<div class="finished">✓ All ' + count + " cuts complete</div>"
         : '<div class="readyTitle">' +
@@ -285,44 +354,7 @@ export function mountGuide(plan, id) {
         .map(([label, v]) => "<tr><td>" + label + "</td><td>" + v.n + "</td><td>" + v.finished + "</td></tr>")
         .join("") +
       "</tbody></table></details>" +
-      (history.length
-        ? '<details class="history"><summary>Cut status · ' +
-          count +
-          " done</summary>" +
-          history
-            .map(({ t, j, state }) => {
-              const yes = state === "Done";
-              return (
-                '<div class="historyrow"><button class="inspectCut" data-action="jump" data-args="' +
-                i +
-                "," +
-                j +
-                '"><b>' +
-                num(t.step) +
-                " · " +
-                t.axis.toUpperCase() +
-                " " +
-                f(t.value) +
-                '</b><span class="' +
-                (yes ? "completeText" : "") +
-                '">' +
-                (yes ? "✓ Done" : "Needs cut " + num(depends(i, j) + 1)) +
-                "</span></button>" +
-                (yes
-                  ? '<button class="undo" aria-label="Undo cut ' +
-                    t.step +
-                    '" data-action="quickMark" data-args="' +
-                    i +
-                    "," +
-                    j +
-                    ',false">Undo</button>'
-                  : "") +
-                "</div>"
-              );
-            })
-            .join("") +
-          "</details>"
-        : "")
+      lineList(i)
     );
   }
   function overviewTitle() {
@@ -380,17 +412,18 @@ export function mountGuide(plan, id) {
     const dlg = $("largeMap");
     $("bigTitle").textContent = "Sheet " + num(i + 1) + " · " + dim(stock(data[i]));
     $("bigDrawing").innerHTML = measuredMap(i, readyCuts(i));
+    dlg.querySelector(".lineReadout").innerHTML = selection.has(i) ? lineDetails(i, selection.get(i)) : "";
     dlg.showModal();
     $("bigDrawing").scrollTo(0, 0);
   }
   function showOverview(c) {
     c.innerHTML =
       '<div class="row" id="sheetTitle"></div><div class="mapKey"><span id="overall" aria-live="polite"></span><span class="dashKey">Ready cut</span><span class="solidKey">Finished panel</span></div>' +
-      '<p class="overviewNote">Dimensions follow the layout, across × down. Tap a piece for its cut or the sheet title for the next ready cut.</p>' +
+      '<p class="overviewNote">Tap a line to measure it here. Tap a piece to open its cut. Sizes are across × down.</p>' +
       '<div class="sheetgrid">' +
       data.map((s, i) => '<article id="card' + i + '">' + card(i) + "</article>").join("") +
       "</div>" +
-      '<dialog id="largeMap"><div class="row"><b id="bigTitle"></b><button data-close>Close</button></div><p class="muted">Drag to pan. Tap a piece to open its cut.</p><div id="bigDrawing"></div></dialog>' +
+      '<dialog id="largeMap"><div class="row"><b id="bigTitle"></b><button data-close>Close</button></div><p class="muted">Drag to pan. Tap a line to measure it or a piece to open its cut.</p><div id="bigDrawing"></div><div class="lineReadout" aria-live="polite"></div></dialog>' +
       '<div id="toast" role="status" hidden></div>';
     overviewTitle();
   }
@@ -482,13 +515,44 @@ export function mountGuide(plan, id) {
       ? "Piece " + chosen.id.split("-").at(-1) + " · " + dim(chosen.rect) + " · Cut " + chosen.step
       : "Tap a piece to jump to its cut";
   }
+  // Mobile browsers can retarget a narrow stroke to an adjacent panel when
+  // synthesizing a click. Hit-test the original tap, without blocking panning.
+  let touchedLine;
+  $("content").addEventListener(
+    "touchstart",
+    (event) => {
+      const touch = event.touches[0];
+      touchedLine =
+        event.touches.length === 1
+          ? document.elementFromPoint(touch.clientX, touch.clientY)?.closest("[data-line]")
+          : null;
+    },
+    { passive: true },
+  );
+  $("content").addEventListener("touchcancel", () => {
+    touchedLine = null;
+  });
   $("content").addEventListener("click", (event) => {
+    const actual = event.target.closest("[data-line]");
+    const line =
+      touchedLine?.isConnected && (event.pointerType === "touch" || event.sourceCapabilities?.firesTouchEvents)
+        ? touchedLine
+        : actual;
+    touchedLine = null;
+    if (line) {
+      inspect(+line.dataset.sheet, +line.dataset.line);
+      return;
+    }
     const button = event.target.closest("button");
     if (button?.hasAttribute("data-close")) $("largeMap").close();
     if (button?.dataset.toggle) $(button.dataset.toggle).toggleAttribute("hidden");
     if (button?.dataset.action) {
       const [i, j, yes] = button.dataset.args.split(",");
-      if (button.dataset.action === "jump") jump(+i, j === undefined ? undefined : +j);
+      if (button.dataset.action === "inspect") inspect(+i, +j, true);
+      if (button.dataset.action === "jump") {
+        if ($("largeMap")?.open) $("largeMap").close();
+        jump(+i, j === undefined ? undefined : +j);
+      }
       if (button.dataset.action === "enlarge") enlarge(+i);
       if (button.dataset.action === "quickMark") quickMark(+i, +j, yes === "true");
       return;
@@ -501,6 +565,12 @@ export function mountGuide(plan, id) {
   });
   $("content").addEventListener("keydown", (event) => {
     if (event.key !== "Enter" && event.key !== " ") return;
+    const line = event.target.closest("[data-line]");
+    if (line) {
+      event.preventDefault();
+      inspect(+line.dataset.sheet, +line.dataset.line);
+      return;
+    }
     const piece = event.target.closest("[data-panel]");
     if (piece) {
       event.preventDefault();
@@ -779,11 +849,69 @@ export function mountGuide(plan, id) {
     if (target)
       $("goReady").textContent =
         target[0] === sheet ? "Ready · Cut " + num(target[1] + 1) + " →" : "Ready · Sheet " + num(target[0] + 1) + " →";
-    $("wideCount").textContent = "Sheet " + num(sheet + 1) + " · Cut " + (step + 1) + "/" + s.cuts.length;
+    const overall = data.slice(0, sheet).reduce((n, s) => n + s.cuts.length, 0) + step + 1;
+    $("wideCount").textContent = "Cut " + overall + " of " + total;
+    $("position").textContent =
+      "Sheet " + num(sheet + 1) + "/" + data.length + " · Cut " + (step + 1) + "/" + s.cuts.length;
+    $("track").value = overall;
     const next = upcoming();
     $("next").textContent = !next ? "Finish" : next[0] !== sheet ? "Next sheet →" : "Next cut →";
     paintTimer();
   }
+  // Orient the input so the cut travels vertically. A quarter turn maps the
+  // top edge of a horizontal rip to the left edge in this view.
+  function drawSaw(animate = false) {
+    const box = $("saw");
+    if (!box || !box.clientWidth || !box.clientHeight) return;
+    const t = data[sheet].cuts[step],
+      horizontal = t.axis === "x";
+    const across = t.rect[horizontal ? 3 : 2],
+      length = t.rect[horizontal ? 2 : 3];
+    const W = box.clientWidth,
+      H = box.clientHeight;
+    const ratio = Math.min((W - 20) / across, (H - 24) / length);
+    if (ratio <= 0) return;
+    const w = across * ratio,
+      h = length * ratio;
+    const x = (W - w) / 2,
+      y = (H - h) / 2,
+      cut = x + t.value * ratio;
+    const label = f(t.value),
+      font = Math.min(25, Math.max(14, W / 15));
+    const labelW = label.length * font * 0.64 + 14;
+    const labelCenter = cut - x < labelW + 4 && x + w - cut > labelW + 8 ? cut + labelW / 2 + 5 : (cut + x) / 2;
+    const bend = Math.max(labelW / 2 + 2, Math.min(W - labelW / 2 - 2, labelCenter));
+    const mid = H / 2;
+    const outside = h <= font * 3 || cut - x < labelW + 4;
+    const captionY = outside && y > font * 2 ? y - font : mid - font * 0.95;
+    const blade = Math.max(3, Math.min(7, W * 0.014));
+    const axis = horizontal ? "top" : "left";
+    box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Cut ${label} from the ${axis} of the original piece. Cut length ${f(length)}.">
+      <rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#e1e9ed" stroke="#50656e" stroke-width="1.5"/>
+      <rect x="${x}" y="${y}" width="${cut - x}" height="${h}" fill="#c6e4dc" stroke="#335952" stroke-width="1.5"/>
+      <path d="M${x} ${mid}H${cut}" stroke="#244d46" stroke-dasharray="4 3" stroke-width="1.6"/>
+      <path d="M${x} ${mid - 6}v12 M${cut} ${mid - 6}v12" fill="none" stroke="#244d46" stroke-width="2"/>
+      <path d="M${cut} ${y}v${h}" stroke="#fff" stroke-width="${blade + 3}"/>
+      <path d="M${cut} ${y}v${h}" stroke="#ea9c90" stroke-width="${blade}"/>
+      <path class="blade" d="M${cut} ${y}v${h}" pathLength="1" stroke-dasharray="1" stroke="#bd352a" stroke-width="${blade}"/>
+      <rect x="${bend - labelW / 2}" y="${captionY - font * 0.74}" width="${labelW}" height="${font * 1.35}" rx="5" fill="#fff" fill-opacity=".96"/>
+      <text x="${bend}" y="${captionY}" text-anchor="middle" dominant-baseline="central" fill="#123d36" font-weight="730" font-size="${font}">${label}</text>
+    </svg>`;
+    if (animate && !reduced.matches)
+      box.querySelector(".blade").animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], {
+        duration: Math.min(800, seconds * 600),
+        easing: "ease-in-out",
+      });
+  }
+  let stageObserver;
+  function showMap(active) {
+    $("stage").classList.toggle("mapOnly", active);
+    $("mapMode").textContent = active ? "Saw view" : "Sheet map ↗";
+    $("mapMode").setAttribute("aria-pressed", String(active));
+    if (!active && zoom) $("zoom").click();
+    drawSaw();
+  }
+
   function refreshCut() {
     const s = data[sheet],
       t = s.cuts[step],
@@ -816,8 +944,39 @@ export function mountGuide(plan, id) {
     $("sheet").value = sheet;
     $("cut").value = step;
     $("inputPiece").textContent = (t.ref === "Stock" ? "Full sheet" : "Use piece " + t.ref) + " · " + dim(t.rect);
-    $("measure").textContent =
-      (t.axis === "x" ? "↓ " : "→ ") + f(t.value) + " from the " + (t.axis === "x" ? "top" : "left");
+    const previous = s.cuts[step - 1];
+    const repeat = previous && previous.axis === t.axis && Math.abs(previous.value - t.value) < 0.00005;
+    $("measure").innerHTML =
+      "<span>Cut at </span><strong>" +
+      f(t.value) +
+      "</strong><span> " +
+      (plan.metric ? "mm" : "in") +
+      " · from " +
+      (t.axis === "x" ? "top" : "left") +
+      "</span>";
+    $("setup").textContent = step === 0 ? "New sheet" : repeat ? "Repeat setting" : "New setting";
+    $("setup").classList.toggle("repeat", !!repeat);
+    $("stage").classList.toggle("turned", t.axis === "x");
+    $("span").textContent =
+      (t.axis === "x" ? "Top edge at left" : "Vertical cut") +
+      " · " +
+      lineDescription(t).length +
+      (plan.metric ? " mm" : " in") +
+      " long";
+    $("outputs").innerHTML = t.out
+      .map(
+        (o, k) =>
+          "<div><small>" +
+          t.step +
+          "AB"[k] +
+          " · " +
+          { keep: "Cut later", part: "Finished size", trim: "Edge trim", off: "Offcut" }[o.kind] +
+          "</small><b>" +
+          (o.rect ? dim(o.rect) : "Check clearance") +
+          "</b></div>",
+      )
+      .join("");
+    drawSaw(true);
     $("instruction").textContent = trim
       ? "Edge trim narrower than kerf. Check support and clearance."
       : "Measure on " +
@@ -834,12 +993,14 @@ export function mountGuide(plan, id) {
   }
   function mountPlayer(c) {
     c.innerHTML =
-      '<div id="player"><div class="toolbar"><span id="wideCount"></span><select id="sheet" aria-label="Choose sheet">' +
+      '<div id="player"><div class="toolbar"><span id="wideCount"></span><span id="position"></span><progress id="track" max="' +
+      total +
+      '" aria-label="Cut position"></progress><select id="sheet" aria-label="Choose sheet">' +
       data.map((d, i) => '<option value="' + i + '">Sheet ' + num(d.num) + " / " + data.length + "</option>").join("") +
       '</select><select id="cut" aria-label="Choose step"></select></div>' +
       '<div class="panel"><div class="row"><span class="tag" id="inputPiece"></span><span class="controlsTop"><button class="small" id="zoom">Zoom +</button><button class="small" id="full" aria-pressed="false" aria-label="Full screen">⛶ Full screen</button></span></div>' +
-      '<div id="drawing" class="drawing"></div><p id="tapHint" class="caption"></p>' +
-      '<div id="measure" class="value" aria-live="polite"></div><p id="instruction" class="caption"></p><div id="results" class="out"></div>' +
+      '<div id="stage"><div id="work"><div id="saw"></div><span id="span"></span></div><div id="locator"><button id="mapMode" type="button" aria-pressed="false">Sheet map ↗</button><div id="drawing" class="drawing"></div><div id="outputs"></div></div></div><p id="tapHint" class="caption"></p>' +
+      '<div id="setup"></div><div id="measure" class="value" aria-live="polite"></div><p id="instruction" class="caption"></p><div id="results" class="out"></div>' +
       '<div class="nav"><button id="back">← Back</button><button class="action" id="next">Next cut →</button></div>' +
       '<div class="timer"><span id="timing">Auto-play</span><label><input id="seconds" type="number" inputmode="numeric" min="1" max="3600" required aria-label="Seconds per cut" value="' +
       seconds +
@@ -847,6 +1008,9 @@ export function mountGuide(plan, id) {
       '<div class="timebar" aria-hidden="true"><div id="elapsed"></div></div>' +
       '<div class="cutstatus"><button id="cutState"></button><button id="goReady">Next ready →</button></div><label class="done"><input id="check" type="checkbox">Cut completed</label><progress id="progress" aria-label="Sheet progress"></progress></div>' +
       '<details id="list"><summary id="listTitle"></summary><div id="steps"></div></details></div>';
+    stageObserver = new ResizeObserver(() => drawSaw());
+    stageObserver.observe($("saw"));
+    $("mapMode").onclick = () => showMap(!$("stage").classList.contains("mapOnly"));
     $("full").onclick = toggleWide;
     $("goReady").onclick = () => {
       const target = nextJob();
@@ -862,6 +1026,7 @@ export function mountGuide(plan, id) {
       }
     };
     $("zoom").onclick = () => {
+      if (!zoom) showMap(true);
       zoom = !zoom;
       $("drawing").classList.toggle("big", zoom);
       if (!zoom) $("drawing").scrollTo({ left: 0, top: 0, behavior: "instant" });
@@ -930,6 +1095,7 @@ export function mountGuide(plan, id) {
     );
   }
   function render() {
+    stageObserver?.disconnect();
     for (const id of ["sheets", "guide", "parts"]) $(id).setAttribute("aria-pressed", mode === id);
     $("status").textContent =
       done.size +

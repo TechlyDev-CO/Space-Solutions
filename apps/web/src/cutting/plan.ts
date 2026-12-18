@@ -100,7 +100,51 @@ export function makePlan(snapshot: Snapshot) {
         }
       }
     const util = parts.reduce((sum, p) => sum + p.rect[2] * p.rect[3], 0) / (length * width);
-    return { num: i + 1, parts, cuts, util };
+    return { num: i + 1, parts, ...sequence(cuts, parts), util };
   });
   return { title, kerf, trim, metric, sheets };
+}
+
+type ThroughCut = { step: number; ref: string; axis: string; value: number; rect: Rect; out: Output[] };
+
+// Topological ordering within one physical sheet. Finish full-span breakdowns,
+// then keep identical settings together before moving to shorter cuts.
+function sequence(cuts: ThroughCut[], parts: { step: number }[]) {
+  const available = [cuts[0]];
+  const children = new Map<number, ThroughCut[]>();
+  for (const cut of cuts.slice(1)) {
+    const parent = parseInt(cut.ref, 10);
+    if (!children.has(parent)) children.set(parent, []);
+    children.get(parent)!.push(cut);
+  }
+  const span = (cut: ThroughCut) => cut.rect[cut.axis === "x" ? 2 : 3];
+  const full = (cut: ThroughCut) => close(span(cut), span(cuts[0]));
+  const ordered: ThroughCut[] = [];
+  while (available.length) {
+    const last = ordered.at(-1);
+    const same = (cut: ThroughCut) => last?.axis === cut.axis && close(last.value, cut.value);
+    available.sort(
+      (a, b) =>
+        Number(full(b)) - Number(full(a)) ||
+        Number(same(b)) - Number(same(a)) ||
+        (close(span(a), span(b)) ? 0 : span(b) - span(a)) ||
+        (close(a.value, b.value) ? 0 : b.value - a.value) ||
+        a.step - b.step,
+    );
+    const next = available.shift()!;
+    ordered.push(next);
+    available.push(...(children.get(next.step) ?? []));
+  }
+  requireValid(ordered.length === cuts.length);
+  const sourceOrder = ordered.map((c) => c.step - 1);
+  const renumber = new Map(ordered.map((c, i) => [c.step, i + 1]));
+  for (const p of parts) p.step = renumber.get(p.step)!;
+  for (const [index, c] of ordered.entries()) {
+    c.step = index + 1;
+    if (c.ref !== "Stock") c.ref = renumber.get(parseInt(c.ref, 10))! + c.ref.slice(-1);
+    c.out.forEach((o, k) => {
+      if (o.kind === "keep") o.ref = c.step + (k ? "B" : "A");
+    });
+  }
+  return { cuts: ordered, sourceOrder };
 }
