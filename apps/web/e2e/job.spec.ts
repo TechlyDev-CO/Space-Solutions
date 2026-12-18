@@ -85,6 +85,8 @@ test("ask claude stays on the job and keeps the key in the browser", async ({ pa
 
 test("a job created through the Cabinet Studio MCP shows up in the shop", async ({ page }) => {
   await page.goto("/");
+  // The bridge is installed by the workspace React effect, after document load.
+  await page.waitForFunction(() => "cabinetMCP" in window);
   const imported = await page.evaluate(async () => {
     const mcp = (window as unknown as {
       cabinetMCP: { call: (name: string, args?: Record<string, unknown>, who?: string) => Promise<unknown> };

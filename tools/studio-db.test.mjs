@@ -16,6 +16,17 @@ for (const f of readdirSync(migrations)
   .filter((name) => name.endsWith(".sql"))
   .sort())
   await db.exec(readFileSync(new URL(f, migrations), "utf8"));
+const guideId = "00000000-0000-4000-8000-000000000022";
+await db.query("insert into cut_guides(id, payload) values ($1,'encrypted')", [guideId]);
+for (const role of ["anon", "authenticated"]) {
+  await db.exec(`set role ${role}`);
+  await assert.rejects(db.exec("select * from cut_guides"));
+  await assert.rejects(db.exec("insert into cut_guides(payload) values ('other')"));
+  const read = async (id) => (await db.query("select read_cut_guide($1) as value", [id])).rows[0].value;
+  assert.equal(await read(guideId), "encrypted");
+  assert.equal(await read("00000000-0000-4000-8000-000000000023"), null);
+  await db.exec("reset role");
+}
 await db.exec("set role authenticated; set app.who='a'");
 // The web app creates a new account's first shop with insert ... returning.
 assert.equal((await db.query("insert into businesses(name) values('A') returning id,name")).rows[0].name, "A");

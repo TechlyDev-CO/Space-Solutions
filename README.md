@@ -18,6 +18,12 @@ Open **Projects** to save work to a shop, or try `/?guide` without signing in. T
 - Check direction before cutting. The guide preserves grain locks from imports. A direction lock does not match veneer patterns across neighboring parts. Check individual edge codes, face finishing, joinery, tool clearances and hardware allowances before quoting or machining.
 - The optimizer works with rectangular panels. Individual boards need a separate lumber takeoff for usable widths, defects and milling losses. Allow for seasonal movement even on ready-made solid panels.
 
+## At the saw
+
+In **Cut list**, select a panel-saw material and choose **Open cut guide**. Each sheet shows finished sizes and the next available cuts. Tap a piece to jump to the cut that releases it. **Needs cut** takes you to the prerequisite. Check each cut manually. Undo clears its dependent checks. Full screen works in either orientation, and timed playback pauses when the page is hidden. Checks and the playback interval belong to this browser. The guide requires a complete layout with cuts on every sheet.
+
+The Amplify route `/?cutlist` also accepts an encrypted snapshot link. Only the publisher can insert or delete a snapshot. The database returns ciphertext for a single UUID and the browser reads the AES key from the URL fragment. Anyone with the complete link can open the plan and download its attachments. Keep the link and source files out of version control. Removing the database row prevents new opens, but cannot recall downloaded copies.
+
 ## Try a workflow
 
 Choose **Explore examples** on the sign-in or Projects screen, or open `/?examples`. The seven examples use fictional data. Changes live in memory until you reload or reset the example. No account or API key is needed.

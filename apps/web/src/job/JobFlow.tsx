@@ -300,6 +300,7 @@ export function JobFlow(props: JobFlowProps) {
               </label>
             </div>
             <CutStep
+              projectId={props.projectId}
               groups={run.groups}
               chosen={run.chosen}
               materials={props.materials}

@@ -1,3 +1,4 @@
+import { GuideButton } from "../cutting/GuideButton";
 import { useState } from "react";
 import type { GroupResult, GroupSize } from "@cabinet-studio/cutlist";
 import type { Material, Settings } from "@cabinet-studio/settings";
@@ -12,6 +13,7 @@ import { SourceChip } from "../ui/SourceChip";
 import { downloadText, usd } from "./money";
 
 interface CutStepProps {
+  projectId?: string;
   guided?: boolean;
   groups: GroupResult[];
   chosen: Record<string, GroupSize | null>;
@@ -23,7 +25,7 @@ interface CutStepProps {
   onUnits: (units: Settings["units"]) => void;
 }
 
-export function CutStep({ guided, groups, chosen, materials, details, settings, kerfLabel, onDetails, onUnits }: CutStepProps) {
+export function CutStep({ projectId = "practice", guided, groups, chosen, materials, details, settings, kerfLabel, onDetails, onUnits }: CutStepProps) {
   checkCommand("cutlist.run", { groups: groups.length });
   const [key, setKey] = useState(groups[0]?.key ?? "");
   const active = groups.find((group) => group.key === key) ?? groups[0];
@@ -184,6 +186,12 @@ export function CutStep({ guided, groups, chosen, materials, details, settings, 
               Kerf {displaySize(settings.stock.kerfIn, settings.units)} · Trim {displaySize(size.trimIn, settings.units)}
             </span>
           </div>
+          {active.result.mode === "panel_saw" && !active.unplaced.length && sheets.every(s => s.cuts.length > 0) && (
+            <GuideButton projectId={projectId} snapshot={{
+              version: 1, title: active.label, sheets, trim: size.trimIn,
+              kerf: settings.stock.kerfIn, metric: settings.units.display === "mm",
+            }} />
+          )}
           <SheetPlayer
             key={active.key + ":" + sheet.index}
             kerf={settings.stock.kerfIn}
