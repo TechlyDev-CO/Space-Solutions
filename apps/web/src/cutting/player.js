@@ -28,7 +28,6 @@ export function mountGuide(plan, id) {
     sheet = 0,
     step = 0,
     mode = "sheets",
-    zoom = false,
     done = new Set(),
     storage = true;
   try {
@@ -428,25 +427,18 @@ export function mountGuide(plan, id) {
     overviewTitle();
   }
 
-  let wideScroll = 0,
-    wasZoomed = false;
+  let wideScroll = 0;
   function setWide(active) {
     const player = $("player");
     if (!player || player.classList.contains("wide") === active) return;
-    if (active) {
-      wideScroll = window.scrollY;
-      wasZoomed = zoom;
-      if (zoom) $("zoom").click();
-    }
+    if (active) wideScroll = window.scrollY;
     document.documentElement.classList.toggle("viewing", active);
     player.classList.toggle("wide", active);
-    $("full").textContent = active ? "✕ Exit" : "⛶ Full screen";
+    $("full").innerHTML = active ? tools.close : tools.full;
     $("full").setAttribute("aria-pressed", String(active));
     $("full").setAttribute("aria-label", active ? "Exit full screen" : "Full screen");
-    if (!active) {
-      if (wasZoomed && !zoom) $("zoom").click();
-      window.scrollTo({ top: wideScroll, behavior: "instant" });
-    }
+    $("full").title = active ? "Exit full screen" : "Full screen";
+    if (!active) window.scrollTo({ top: wideScroll, behavior: "instant" });
   }
   async function toggleWide() {
     const player = $("player");
@@ -472,6 +464,11 @@ export function mountGuide(plan, id) {
   });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && $("player")?.classList.contains("wide") && !document.fullscreenElement) setWide(false);
+    // Arrow keys step through the guide unless a field or dialog has the keyboard.
+    if (mode !== "guide" || e.altKey || e.ctrlKey || e.metaKey || e.target.closest("input, select, textarea, dialog"))
+      return;
+    if (e.key === "ArrowRight") $("next").click();
+    if (e.key === "ArrowLeft" && !$("back").disabled) $("back").click();
   });
 
   let selectedPart = "";
@@ -498,22 +495,7 @@ export function mountGuide(plan, id) {
     if ($("largeMap")?.open) $("largeMap").close();
     jump(i, j);
     selectedPart = node.dataset.panel;
-    showSelected();
-  }
-  function showSelected() {
-    const s = data[sheet];
-    for (const p of s.parts) {
-      const node = $("drawing").querySelector('[data-panel="' + p.id + '"]');
-      if (!node) continue;
-      const active = p.id === selectedPart;
-      node.classList.toggle("picked", active);
-      node.classList.toggle("completed", checked(sheet, p.step - 1));
-      node.setAttribute("aria-pressed", String(active));
-    }
-    const chosen = s.parts.find((p) => p.id === selectedPart);
-    $("tapHint").textContent = chosen
-      ? "Piece " + chosen.id.split("-").at(-1) + " · " + dim(chosen.rect) + " · Cut " + chosen.step
-      : "Tap a piece to jump to its cut";
+    drawStep();
   }
   // Mobile browsers can retarget a narrow stroke to an adjacent panel when
   // synthesizing a click. Hit-test the original tap, without blocking panning.
@@ -578,70 +560,6 @@ export function mountGuide(plan, id) {
     }
   });
 
-  function map(s, labels = true) {
-    let html =
-      '<svg viewBox="0 0 ' +
-      stock(s)[2] +
-      " " +
-      stock(s)[3] +
-      '" role="group" aria-label="Sheet ' +
-      s.num +
-      ' cutting diagram"><rect width="' +
-      stock(s)[2] +
-      '" height="' +
-      stock(s)[3] +
-      '"  fill="#d9e1dc"/>';
-    for (const p of s.parts) {
-      const [x, y, l, w] = p.rect,
-        dir = l < 1250 && w > l,
-        wide = dir ? w : l,
-        short = dir ? l : w;
-      const font = Math.min(254, wide / 5.6, short * 0.54);
-      html +=
-        "<g" +
-        tapAttrs(p, s.num - 1) +
-        "><title>" +
-        p.id +
-        " · " +
-        p.tag +
-        " · " +
-        dim(p.rect) +
-        '</title><rect x="' +
-        y +
-        '" y="' +
-        x +
-        '" width="' +
-        l +
-        '" height="' +
-        w +
-        '" fill="' +
-        colors[(+p.tag.slice(1) - 1) % 7] +
-        '" stroke="#2b5246" stroke-width="9"/>';
-      if (labels) {
-        const detail = short > 680 && wide > 1150;
-        html +=
-          '<g transform="translate(' +
-          (y + l / 2) +
-          " " +
-          (x + w / 2) +
-          ") rotate(" +
-          (dir ? -90 : 0) +
-          ')" text-anchor="middle" fill="#123d34"><text y="' +
-          (detail ? -font * 0.14 : font * 0.35) +
-          '" font-size="' +
-          font +
-          '" font-weight="680">' +
-          p.tag +
-          "/" +
-          p.id.split("-").at(-1) +
-          "</text>" +
-          (detail ? '<text y="' + font * 0.89 + '" font-size="' + font * 0.78 + '">' + dim(p.rect) + "</text>" : "") +
-          "</g>";
-      }
-      html += "</g>";
-    }
-    return html + "</svg>";
-  }
   let seconds = 5,
     timer = null,
     remaining = 0,
@@ -657,11 +575,17 @@ export function mountGuide(plan, id) {
   function paintTimer() {
     if (!$("play")) return;
     const running = timer !== null;
-    $("play").textContent = running ? "Ⅱ  Pause" : remaining ? "▶ Resume" : "▶ Play";
+    const label = running ? "Pause auto-play" : remaining ? "Resume auto-play" : "Auto-play every few seconds";
+    // Replace the icon only when it changes. Swapping it mid-click would drop the click.
+    if ($("play").dataset.icon !== String(running)) {
+      $("play").dataset.icon = String(running);
+      $("play").innerHTML = running ? tools.pause : tools.play;
+    }
+    $("play").title = label;
+    $("play").setAttribute("aria-label", label);
     $("play").setAttribute("aria-pressed", String(running));
-    $("play").classList.toggle("running", running);
     $("play").disabled = atEnd() || !validSeconds($("seconds").valueAsNumber);
-    $("timing").textContent = atEnd() ? "Last cut" : running ? "Playing" : remaining ? "Paused" : "Auto-play";
+    $("player").classList.toggle("playing", running || remaining > 0);
   }
   function pause(reset = false) {
     if (timer !== null) {
@@ -725,10 +649,8 @@ export function mountGuide(plan, id) {
     sheet = i;
     step = j;
     mode = "guide";
-    if (entering) {
-      zoom = false;
-      render();
-    } else refreshCut();
+    if (entering) render();
+    else refreshCut();
     save();
     // Only opening a sheet or selecting a row below the diagram should move the page.
     if (entering || (!$("player").classList.contains("wide") && $("player").getBoundingClientRect().bottom < 100)) {
@@ -754,302 +676,378 @@ export function mountGuide(plan, id) {
     refreshCut();
     save();
   }
-  function focusCut(t, force = false) {
-    if (!zoom) return;
-    const el = $("drawing"),
-      [x, y, l, w] = t.rect,
-      scale = el.scrollWidth / stock(data[sheet])[2];
-    const target = (start, end, pos, span) => {
-      if (!force && ((start >= pos + 8 && end <= pos + span - 8) || (start <= pos + 8 && end >= pos + span - 8)))
-        return pos;
-      return (start + end - span) / 2;
-    };
-    const left = scale * (y + (t.axis === "y" ? t.value : 0)),
-      top = scale * (x + (t.axis === "x" ? t.value : 0));
-    el.scrollTo({
-      left: target(left, t.axis === "y" ? left : scale * (y + l), el.scrollLeft, el.clientWidth),
-      top: target(top, t.axis === "x" ? top : scale * (x + w), el.scrollTop, el.clientHeight),
-      behavior: force || reduced.matches ? "instant" : "smooth",
-    });
-  }
-  function highlight(t) {
-    const [x, y, l, w] = t.rect,
-      b = t.value;
-    const line = t.axis === "x" ? "M" + y + " " + (x + b) + " h" + l : "M" + (y + b) + " " + x + " v" + w;
-    $("shade").setAttribute(
-      "d",
-      "M0 0H" +
-        stock(data[sheet])[2] +
-        "V" +
-        stock(data[sheet])[3] +
-        "H0Z M" +
-        y +
-        " " +
-        x +
-        "h" +
-        l +
-        "v" +
-        w +
-        "h-" +
-        l +
-        "Z",
-    );
-    for (const [name, value] of Object.entries({ x: y, y: x, width: l, height: w }))
-      $("outline").setAttribute(name, value);
-    for (const id of ["lineEdge", "line", "trace"]) $(id).setAttribute("d", line);
-    if (!reduced.matches) {
-      $("trace")
-        .getAnimations()
-        .forEach((a) => a.cancel());
-      $("trace").animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: 420, easing: "ease-out" });
+  // One drawing of the whole sheet, replayed up to the current cut: finished
+  // panels, pieces to cut again, offcuts and the piece under the blade.
+  const icons = {
+    part: '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="currentColor"/><path d="M5.6 10.3l3 3 5.8-6.2" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    keep: '<svg viewBox="0 0 20 20" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="5" cy="5.5" r="2.6"/><circle cx="5" cy="14.5" r="2.6"/><path d="M7.2 7l10 8.5M7.2 13l10-8.5"/></g></svg>',
+    off: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+    trim: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.8l8 14.2H2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M10 8v4.2M10 14.6v.1" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>',
+  };
+  const kinds = { part: "Finished panel", keep: "Cut again later", off: "Offcut", trim: "Edge trim" };
+  const tool = (d, fill) =>
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="' +
+    d +
+    '" ' +
+    (fill ? 'fill="currentColor"' : 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"') +
+    "/></svg>";
+  const tools = {
+    play: tool("M6.5 4.2l9 5.8-9 5.8z", true),
+    pause: tool("M5.5 4h3.2v12H5.5zM11.3 4h3.2v12h-3.2z", true),
+    restart: tool("M4.6 10.4A5.6 5.6 0 1 0 6.4 5.9M6.3 2.6l.2 3.5-3.4.4"),
+    full: tool("M3.5 7.5v-4h4M12.5 3.5h4v4M16.5 12.5v4h-4M7.5 16.5h-4v-4"),
+    close: tool("M5 5l10 10M15 5L5 15"),
+  };
+  const compact = (r) => f(r[2]) + "×" + f(r[3]);
+
+  // The sheet as it lies at the saw before cut j: what is finished, what is
+  // waiting for another cut and what is offcut. The piece being cut is drawn apart.
+  function sheetAt(i, j) {
+    const s = data[i],
+      finished = new Set(),
+      offcuts = [],
+      pending = new Map([["Stock", stock(s)]]);
+    for (const t of s.cuts.slice(0, j)) {
+      pending.delete(t.ref);
+      for (const o of t.out) {
+        if (o.kind === "part") finished.add(o.ref);
+        else if (o.kind === "keep") pending.set(o.ref, o.rect);
+        else if (o.kind === "off") offcuts.push(o.rect);
+      }
     }
-    focusCut(t);
+    pending.delete(s.cuts[j].ref);
+    return { finished, offcuts, pending };
   }
+
+  // The sheet is drawn lengthwise or turned a quarter turn, whichever is larger
+  // on this screen. Turning maps the top edge to the left and the left edge to
+  // the bottom, so each cut is still measured from the side marked on the drawing.
+  let turned = false;
+  function edgeOf(t) {
+    return t.axis === "x" ? (turned ? "left" : "top") : turned ? "bottom" : "left";
+  }
+  function drawStep(animate = false) {
+    const box = $("drawing");
+    if (!box || !box.clientWidth || !box.clientHeight) return;
+    const W = box.clientWidth,
+      H = box.clientHeight,
+      s = data[sheet],
+      t = s.cuts[step],
+      L = stock(s)[2],
+      D = stock(s)[3];
+    const pad = 14,
+      top = step === 0 ? 40 : pad;
+    const flat = Math.min((W - 2 * pad) / L, (H - top - pad) / D),
+      upright = Math.min((W - 2 * pad) / D, (H - top - pad) / L);
+    turned = upright > flat * 1.04;
+    const k = Math.max(0.0001, turned ? upright : flat),
+      ox = (W - (turned ? D : L) * k) / 2,
+      oy = top + (H - top - pad - (turned ? L : D) * k) / 2;
+    // Plan coordinates run along the sheet length (x) and across it (y).
+    const pt = (x, y) => (turned ? [ox + y * k, oy + (L - x) * k] : [ox + x * k, oy + y * k]);
+    const area = ([y, x, l, w]) => {
+      const [x1, y1] = pt(x, y),
+        [x2, y2] = pt(x + l, y + w);
+      return [Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1)];
+    };
+    const n = (v) => v.toFixed(1);
+    const rect = (r, cls) => {
+      const [x, y, w, h] = area(r);
+      return '<rect class="' + cls + '" x="' + n(x) + '" y="' + n(y) + '" width="' + n(w) + '" height="' + n(h) + '"/>';
+    };
+    // Fit a size label inside its panel, turning it along narrow strips.
+    const label = (r, text) => {
+      const [x, y, w, h] = area(r);
+      for (const size of [15, 13, 11.5, 10]) {
+        const long = text.length * size * 0.64 + 10,
+          tall = size + 5;
+        for (const side of [false, true])
+          if ((side ? h : w) >= long && (side ? w : h) >= tall)
+            return (
+              '<text class="gSize" font-size="' +
+              size +
+              '" transform="translate(' +
+              n(x + w / 2) +
+              " " +
+              n(y + h / 2) +
+              ")" +
+              (side ? " rotate(-90)" : "") +
+              '" text-anchor="middle" dominant-baseline="central">' +
+              text +
+              "</text>"
+            );
+      }
+      return "";
+    };
+    const now = sheetAt(sheet, step),
+      edge = edgeOf(t),
+      value = f(t.value);
+    let svg =
+      '<svg viewBox="0 0 ' +
+      W +
+      " " +
+      H +
+      '" role="group" aria-label="Sheet ' +
+      s.num +
+      " of " +
+      data.length +
+      ". Cut " +
+      t.step +
+      ": " +
+      dim(t.rect) +
+      " panel, cut at " +
+      value +
+      " from the " +
+      edge +
+      ' edge.">' +
+      rect(stock(s), "gStock");
+    for (const r of now.offcuts) svg += rect(r, "gOff");
+    for (const r of now.pending.values()) svg += rect(r, "gLater");
+    svg += rect(t.rect, "gInput");
+    for (const o of t.out) if (o.kind === "off") svg += rect(o.rect, "gInputOff");
+    for (const p of s.parts) {
+      const finished = now.finished.has(p.id);
+      svg +=
+        "<g" +
+        tapAttrs(p, sheet) +
+        (p.id === selectedPart ? ' class="picked"' : "") +
+        "><title>" +
+        p.tag +
+        "/" +
+        p.id.split("-").at(-1) +
+        " · " +
+        dim(p.rect) +
+        (finished ? " · Finished" : " · Cut " + p.step) +
+        "</title>" +
+        rect(p.rect, finished ? "gDone" : "gFuture") +
+        (finished ? label(p.rect, compact(p.rect)) : "") +
+        "</g>";
+    }
+    svg += rect(t.rect, "gInputEdge");
+    // Blade path, centered on the kerf, and the measured section up to it.
+    const [y, x, l, w] = t.rect,
+      across = t.axis === "x",
+      at = (across ? y : x) + t.value + plan.kerf * 50;
+    const [b1x, b1y] = across ? pt(x, at) : pt(at, y),
+      [b2x, b2y] = across ? pt(x + l, at) : pt(at, y + w);
+    const blade = "M" + n(b1x) + " " + n(b1y) + "L" + n(b2x) + " " + n(b2y);
+    const middle = across ? x + l / 2 : y + w / 2;
+    const [d1x, d1y] = across ? pt(middle, y) : pt(x, middle),
+      [d2x, d2y] = across ? pt(middle, y + t.value) : pt(x + t.value, middle);
+    const span = Math.hypot(d2x - d1x, d2y - d1y) || 1,
+      ux = (d2x - d1x) / span,
+      uy = (d2y - d1y) / span;
+    const tick = (px, py) => "M" + n(px - uy * 6) + " " + n(py + ux * 6) + "l" + n(uy * 12) + " " + n(-ux * 12);
+    const font = Math.max(14, Math.min(19, W / 26)),
+      tagW = value.length * font * 0.62 + 14,
+      tagH = font + 10;
+    // Keep the measurement beside a short section instead of covering it.
+    const along = Math.abs(ux) > 0.5 ? tagW : tagH;
+    let cx = (d1x + d2x) / 2,
+      cy = (d1y + d2y) / 2;
+    if (span < along + 10) {
+      cx = d2x + ux * (along / 2 + 9);
+      cy = d2y + uy * (along / 2 + 9);
+    }
+    cx = Math.max(tagW / 2 + 2, Math.min(W - tagW / 2 - 2, cx));
+    cy = Math.max(tagH / 2 + 2, Math.min(H - tagH / 2 - 2, cy));
+    svg +=
+      '<path class="gDim" d="M' +
+      n(d1x) +
+      " " +
+      n(d1y) +
+      "L" +
+      n(d2x) +
+      " " +
+      n(d2y) +
+      '"/><path class="gTick" d="' +
+      tick(d1x, d1y) +
+      tick(d2x, d2y) +
+      '"/><path class="gBladeHalo" d="' +
+      blade +
+      '"/><path class="gBladeBase" d="' +
+      blade +
+      '"/><path class="gBlade" pathLength="1" stroke-dasharray="1" d="' +
+      blade +
+      '"/><g class="gTag"><rect x="' +
+      n(cx - tagW / 2) +
+      '" y="' +
+      n(cy - tagH / 2) +
+      '" width="' +
+      n(tagW) +
+      '" height="' +
+      n(tagH) +
+      '" rx="6"/><text x="' +
+      n(cx) +
+      '" y="' +
+      n(cy) +
+      '" font-size="' +
+      n(font) +
+      '" text-anchor="middle" dominant-baseline="central">' +
+      value +
+      "</text></g></svg>";
+    box.innerHTML = svg;
+    if (animate && !reduced.matches)
+      box.querySelector(".gBlade").animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], {
+        duration: Math.min(700, seconds * 500),
+        easing: "ease-in-out",
+      });
+    $("instruction").textContent =
+      (t.out[1].kind === "trim" ? "Edge trim is narrower than the blade. Check support and clearance. " : "") +
+      "Measure from the " +
+      edge +
+      " edge, in " +
+      (plan.metric ? "millimeters." : "inches.");
+    $("instruction").classList.toggle("caution", t.out[1].kind === "trim");
+  }
+
+  function chip(o) {
+    const part = o.kind === "part" ? data[sheet].parts.find((p) => p.id === o.ref) : null;
+    const code = part
+      ? part.tag + "/" + part.id.split("-").at(-1) + (part.label ? " " + labelText(part.label) : "")
+      : o.kind === "trim"
+        ? "Check clearance"
+        : o.ref;
+    return (
+      '<div class="gChip ' +
+      o.kind +
+      '">' +
+      icons[o.kind] +
+      "<span><b>" +
+      (o.rect ? dim(o.rect) : "No remainder") +
+      "</b><small>" +
+      kinds[o.kind] +
+      " · " +
+      code +
+      "</small></span></div>"
+    );
+  }
+
   function refreshChecks() {
-    const s = data[sheet];
-    $("check").checked = done.has(sheet + "-" + step);
-    $("progress").value = s.cuts.filter((_, i) => done.has(sheet + "-" + i)).length;
+    const state = stateOf(sheet, step),
+      box = $("cutState");
+    box.dataset.status = state;
+    box.innerHTML =
+      state === "Done"
+        ? '<span>✓ Cut done</span><button type="button" data-cut="undo">Undo</button>'
+        : state === "Waiting"
+          ? "<span>Cut " + num(depends(sheet, step) + 1) + ' comes first</span><button type="button" data-cut="first">Go to it</button>'
+          : "<span>Next marks this cut done</span>";
+    const next = upcoming();
+    $("next").textContent = !next ? "Finish ✓" : next[0] !== sheet ? "Next sheet ›" : "Next ›";
+    $("back").disabled = sheet === 0 && step === 0;
     $("status").textContent =
       done.size +
       " of " +
       total +
       " cuts checked. " +
       (storage ? "Progress stays in this browser." : "Progress lasts for this session.");
-    for (const [i, el] of [...$("steps").children].entries()) {
-      el.classList.toggle("active", i === step);
-      const status = stateOf(sheet, i);
-      el.dataset.status = status;
-      el.querySelector("span").textContent =
-        num(i + 1) +
-        " · " +
-        s.cuts[i].ref +
-        " · " +
-        (status === "Waiting" ? "Needs " + num(depends(sheet, i) + 1) : status === "Done" ? "✓ Done" : "Ready");
-      el.title = dim(s.cuts[i].rect);
-      const option = $("cut").options[i];
-      option.textContent = "Cut " + (i + 1) + " / " + s.cuts.length + (status === "Done" ? " ✓" : "");
-    }
-    showSelected();
-    const selected = stateOf(sheet, step);
-    $("check").disabled = selected === "Waiting";
-    $("cutState").disabled = selected !== "Waiting";
-    $("cutState").onclick = () => {
-      const parent = depends(sheet, step);
-      if (parent >= 0) jump(sheet, parent);
-    };
-    $("cutState").textContent =
-      selected === "Waiting"
-        ? "Needs cut " + num(depends(sheet, step) + 1)
-        : selected === "Ready"
-          ? "Ready to cut"
-          : "✓ Done";
-    $("cutState").dataset.status = selected;
-    const target = nextJob();
-    $("goReady").hidden = !target || (target[0] === sheet && target[1] === step);
-    if (target)
-      $("goReady").textContent =
-        target[0] === sheet ? "Ready · Cut " + num(target[1] + 1) + " →" : "Ready · Sheet " + num(target[0] + 1) + " →";
-    const overall = data.slice(0, sheet).reduce((n, s) => n + s.cuts.length, 0) + step + 1;
-    $("wideCount").textContent = "Cut " + overall + " of " + total;
-    $("position").textContent =
-      "Sheet " + num(sheet + 1) + "/" + data.length + " · Cut " + (step + 1) + "/" + s.cuts.length;
-    $("track").value = overall;
-    const next = upcoming();
-    $("next").textContent = !next ? "Finish" : next[0] !== sheet ? "Next sheet →" : "Next cut →";
     paintTimer();
   }
-  // Orient the input so the cut travels vertically. A quarter turn maps the
-  // top edge of a horizontal rip to the left edge in this view.
-  function drawSaw(animate = false) {
-    const box = $("saw");
-    if (!box || !box.clientWidth || !box.clientHeight) return;
-    const t = data[sheet].cuts[step],
-      horizontal = t.axis === "x";
-    const across = t.rect[horizontal ? 3 : 2],
-      length = t.rect[horizontal ? 2 : 3];
-    const W = box.clientWidth,
-      H = box.clientHeight;
-    const ratio = Math.min((W - 20) / across, (H - 24) / length);
-    if (ratio <= 0) return;
-    const w = across * ratio,
-      h = length * ratio;
-    const x = (W - w) / 2,
-      y = (H - h) / 2,
-      cut = x + t.value * ratio;
-    const label = f(t.value),
-      font = Math.min(25, Math.max(14, W / 15));
-    const labelW = label.length * font * 0.64 + 14;
-    const labelCenter = cut - x < labelW + 4 && x + w - cut > labelW + 8 ? cut + labelW / 2 + 5 : (cut + x) / 2;
-    const bend = Math.max(labelW / 2 + 2, Math.min(W - labelW / 2 - 2, labelCenter));
-    const mid = H / 2;
-    const outside = h <= font * 3 || cut - x < labelW + 4;
-    const captionY = outside && y > font * 2 ? y - font : mid - font * 0.95;
-    const blade = Math.max(3, Math.min(7, W * 0.014));
-    const axis = horizontal ? "top" : "left";
-    box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Cut ${label} from the ${axis} of the original piece. Cut length ${f(length)}.">
-      <rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#e1e9ed" stroke="#50656e" stroke-width="1.5"/>
-      <rect x="${x}" y="${y}" width="${cut - x}" height="${h}" fill="#c6e4dc" stroke="#335952" stroke-width="1.5"/>
-      <path d="M${x} ${mid}H${cut}" stroke="#244d46" stroke-dasharray="4 3" stroke-width="1.6"/>
-      <path d="M${x} ${mid - 6}v12 M${cut} ${mid - 6}v12" fill="none" stroke="#244d46" stroke-width="2"/>
-      <path d="M${cut} ${y}v${h}" stroke="#fff" stroke-width="${blade + 3}"/>
-      <path d="M${cut} ${y}v${h}" stroke="#ea9c90" stroke-width="${blade}"/>
-      <path class="blade" d="M${cut} ${y}v${h}" pathLength="1" stroke-dasharray="1" stroke="#bd352a" stroke-width="${blade}"/>
-      <rect x="${bend - labelW / 2}" y="${captionY - font * 0.74}" width="${labelW}" height="${font * 1.35}" rx="5" fill="#fff" fill-opacity=".96"/>
-      <text x="${bend}" y="${captionY}" text-anchor="middle" dominant-baseline="central" fill="#123d36" font-weight="730" font-size="${font}">${label}</text>
-    </svg>`;
-    if (animate && !reduced.matches)
-      box.querySelector(".blade").animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], {
-        duration: Math.min(800, seconds * 600),
-        easing: "ease-in-out",
-      });
-  }
-  let stageObserver;
-  function showMap(active) {
-    $("stage").classList.toggle("mapOnly", active);
-    $("mapMode").textContent = active ? "Saw view" : "Sheet map ↗";
-    $("mapMode").setAttribute("aria-pressed", String(active));
-    if (!active && zoom) $("zoom").click();
-    drawSaw();
-  }
 
-  function refreshCut() {
+  function refreshCut(animate = true) {
     const s = data[sheet],
-      t = s.cuts[step],
-      trim = t.out[1].kind === "trim";
-    if ($("drawing").dataset.sheet !== String(sheet)) {
-      $("drawing").dataset.sheet = sheet;
-      $("drawing").style.setProperty("--ratio", stock(s)[2] + "/" + stock(s)[3]);
-      $("drawing").innerHTML = map(s).replace(
-        "</svg>",
-        '<path id="shade" fill="#fcfcfa" opacity=".76" fill-rule="evenodd"/><rect id="outline" stroke="#0f5a46" stroke-width="32" fill="none"/><path id="lineEdge" stroke="#fff" stroke-width="100"/><path id="line" stroke="#e1a172" stroke-width="56"/><path id="trace" pathLength="1" stroke-dasharray="1" stroke="#c34e11" stroke-width="56"/></svg>',
-      );
-      $("cut").innerHTML = s.cuts
-        .map((d, i) => '<option value="' + i + '">Cut ' + d.step + " / " + s.cuts.length + "</option>")
-        .join("");
-      $("listTitle").textContent = "All " + s.cuts.length + " cuts on sheet " + num(s.num);
-      $("steps").innerHTML = s.cuts
-        .map(
-          (v, i) =>
-            '<button data-index="' +
-            i +
-            '"><span></span><b>' +
-            v.axis.toUpperCase() +
-            " " +
-            f(v.value) +
-            "</b></button>",
-        )
-        .join("");
-      $("progress").max = s.cuts.length;
-    }
+      t = s.cuts[step];
+    const overall = data.slice(0, sheet).reduce((n, x) => n + x.cuts.length, 0) + step + 1;
+    $("wideCount").textContent = "Cut " + overall + " of " + total;
     $("sheet").value = sheet;
-    $("cut").value = step;
-    $("inputPiece").textContent = (t.ref === "Stock" ? "Full sheet" : "Use piece " + t.ref) + " · " + dim(t.rect);
-    const previous = s.cuts[step - 1];
-    const repeat = previous && previous.axis === t.axis && Math.abs(previous.value - t.value) < 0.00005;
-    $("measure").innerHTML =
-      "<span>Cut at </span><strong>" +
-      f(t.value) +
-      "</strong><span> " +
-      (plan.metric ? "mm" : "in") +
-      " · from " +
-      (t.axis === "x" ? "top" : "left") +
-      "</span>";
-    $("setup").textContent = step === 0 ? "New sheet" : repeat ? "Repeat setting" : "New setting";
-    $("setup").classList.toggle("repeat", !!repeat);
-    $("stage").classList.toggle("turned", t.axis === "x");
-    $("span").textContent =
-      (t.axis === "x" ? "Top edge at left" : "Vertical cut") +
+    $("sheetSize").textContent = dim(stock(s));
+    $("trackFill").style.transform = "scaleX(" + overall / total + ")";
+    $("banner").hidden = step !== 0;
+    $("banner").innerHTML =
+      "<b>New sheet</b> · " +
+      dim(stock(s)) +
       " · " +
-      lineDescription(t).length +
-      (plan.metric ? " mm" : " in") +
-      " long";
-    $("outputs").innerHTML = t.out
-      .map(
-        (o, k) =>
-          "<div><small>" +
-          t.step +
-          "AB"[k] +
-          " · " +
-          { keep: "Cut later", part: "Finished size", trim: "Edge trim", off: "Offcut" }[o.kind] +
-          "</small><b>" +
-          (o.rect ? dim(o.rect) : "Check clearance") +
-          "</b></div>",
-      )
-      .join("");
-    drawSaw(true);
-    $("instruction").textContent = trim
-      ? "Edge trim narrower than kerf. Check support and clearance."
-      : "Measure on " +
-        (t.ref === "Stock" ? "the full sheet" : "piece " + t.ref) +
-        " · " +
-        (t.axis === "x" ? "X, along the horizontal edge" : "Y, along the vertical edge");
-    $("instruction").classList.toggle("caution", trim);
-    $("results").innerHTML = t.out.map((o, i) => showOut(o, i, t)).join("");
-    $("back").disabled = sheet === 0 && step === 0;
-
-    highlight(t);
+      s.cuts.length +
+      " cuts · " +
+      s.parts.length +
+      " panels";
+    $("inputPiece").innerHTML =
+      (t.ref === "Stock" ? "Sheet " : "Panel ") +
+      "<b>" +
+      dim(t.rect) +
+      "</b>" +
+      (t.ref === "Stock" ? "" : " <small>" + t.ref + "</small>");
+    const prev = s.cuts[step - 1];
+    $("same").classList.toggle("on", !!prev && prev.axis === t.axis && Math.abs(prev.value - t.value) < 0.00005);
+    $("value").textContent = f(t.value);
+    $("results").innerHTML = t.out.map(chip).join("");
     refreshChecks();
-    paintTimer();
+    drawStep(animate);
   }
+
+  let stageObserver;
   function mountPlayer(c) {
+    let ticks = "",
+      count = 0;
+    for (const s of data.slice(0, -1)) {
+      count += s.cuts.length;
+      ticks += '<i style="left:' + ((100 * count) / total).toFixed(3) + '%"></i>';
+    }
     c.innerHTML =
-      '<div id="player"><div class="toolbar"><span id="wideCount"></span><span id="position"></span><progress id="track" max="' +
-      total +
-      '" aria-label="Cut position"></progress><select id="sheet" aria-label="Choose sheet">' +
-      data.map((d, i) => '<option value="' + i + '">Sheet ' + num(d.num) + " / " + data.length + "</option>").join("") +
-      '</select><select id="cut" aria-label="Choose step"></select></div>' +
-      '<div class="panel"><div class="row"><span class="tag" id="inputPiece"></span><span class="controlsTop"><button class="small" id="zoom">Zoom +</button><button class="small" id="full" aria-pressed="false" aria-label="Full screen">⛶ Full screen</button></span></div>' +
-      '<div id="stage"><div id="work"><div id="saw"></div><span id="span"></span></div><div id="locator"><button id="mapMode" type="button" aria-pressed="false">Sheet map ↗</button><div id="drawing" class="drawing"></div><div id="outputs"></div></div></div><p id="tapHint" class="caption"></p>' +
-      '<div id="setup"></div><div id="measure" class="value" aria-live="polite"></div><p id="instruction" class="caption"></p><div id="results" class="out"></div>' +
-      '<div class="nav"><button id="back">← Back</button><button class="action" id="next">Next cut →</button></div>' +
-      '<div class="timer"><span id="timing">Auto-play</span><label><input id="seconds" type="number" inputmode="numeric" min="1" max="3600" required aria-label="Seconds per cut" value="' +
+      '<div id="player"><div class="gTop"><div class="gWhere"><b id="wideCount"></b><span><select id="sheet" aria-label="Choose sheet">' +
+      data.map((d, i) => '<option value="' + i + '">Sheet ' + d.num + " of " + data.length + "</option>").join("") +
+      '</select><span id="sheetSize"></span></span></div>' +
+      '<div class="gTools"><button type="button" class="gIcon" id="play" aria-pressed="false"></button>' +
+      '<label class="gSecs" title="Seconds per cut"><input id="seconds" type="number" inputmode="numeric" min="1" max="3600" required aria-label="Seconds per cut for auto-play" value="' +
       seconds +
-      '"> sec / cut</label><button id="play">▶ Play</button></div>' +
-      '<div class="timebar" aria-hidden="true"><div id="elapsed"></div></div>' +
-      '<div class="cutstatus"><button id="cutState"></button><button id="goReady">Next ready →</button></div><label class="done"><input id="check" type="checkbox">Cut completed</label><progress id="progress" aria-label="Sheet progress"></progress></div>' +
-      '<details id="list"><summary id="listTitle"></summary><div id="steps"></div></details></div>';
-    stageObserver = new ResizeObserver(() => drawSaw());
-    stageObserver.observe($("saw"));
-    $("mapMode").onclick = () => showMap(!$("stage").classList.contains("mapOnly"));
+      '">s</label><button type="button" class="gIcon" id="restart" title="Start over" aria-label="Start over">' +
+      tools.restart +
+      "</button>" +
+      '<button type="button" class="gIcon" id="full" aria-pressed="false" title="Full screen" aria-label="Full screen">' +
+      tools.full +
+      "</button></div></div>" +
+      '<div class="gTrack" id="track" title="Jump to a point in the plan">' +
+      '<div id="trackFill"></div>' +
+      ticks +
+      '<div class="timebar" aria-hidden="true"><div id="elapsed"></div></div></div>' +
+      '<div class="gBody"><div class="gStage"><div id="drawing"></div><div id="banner" class="gBanner"></div></div>' +
+      '<div class="gInfo"><p id="inputPiece" class="gPanel"></p>' +
+      '<div class="gMeasure" aria-live="polite"><span>Cut at</span><strong id="value"></strong><em id="same">Same setting</em></div>' +
+      '<p id="instruction" class="gHint"></p><div id="results" class="gChips"></div>' +
+      '<div id="cutState" class="gState"></div></div></div>' +
+      '<div class="gNav"><button type="button" id="back">‹ Back</button><button type="button" class="action" id="next">Next ›</button></div></div>';
+    stageObserver = new ResizeObserver(() => drawStep());
+    stageObserver.observe($("drawing"));
     $("full").onclick = toggleWide;
-    $("goReady").onclick = () => {
-      const target = nextJob();
-      if (target) jump(...target);
-    };
     $("sheet").onchange = (e) => jump(+e.target.value);
-    $("cut").onchange = (e) => jump(sheet, +e.target.value);
-    $("steps").onclick = (e) => {
-      const button = e.target.closest("button");
-      if (button) {
-        jump(sheet, +button.dataset.index);
-        $("player").scrollIntoView({ block: "start", behavior: reduced.matches ? "instant" : "smooth" });
+    $("track").onclick = (e) => {
+      const box = $("track").getBoundingClientRect();
+      let at = Math.max(0, Math.min(total - 1, Math.floor(((e.clientX - box.left) / box.width) * total)));
+      for (const [i, s] of data.entries()) {
+        if (at < s.cuts.length) return jump(i, at);
+        at -= s.cuts.length;
       }
     };
-    $("zoom").onclick = () => {
-      if (!zoom) showMap(true);
-      zoom = !zoom;
-      $("drawing").classList.toggle("big", zoom);
-      if (!zoom) $("drawing").scrollTo({ left: 0, top: 0, behavior: "instant" });
-      $("zoom").textContent = zoom ? "Fit sheet" : "Zoom +";
-      focusCut(data[sheet].cuts[step], true);
+    $("restart").onclick = () => {
+      if (done.size && !confirm("Start over? This clears " + done.size + " checked cuts in this browser.")) return;
+      done.clear();
+      jump(0, 0);
+    };
+    $("cutState").onclick = (e) => {
+      const action = e.target.closest("button")?.dataset.cut;
+      if (action === "undo") {
+        pause(true);
+        undo(sheet, step);
+        save();
+        refreshChecks();
+      }
+      if (action === "first") jump(sheet, depends(sheet, step));
     };
     $("back").onclick = () => move(-1);
     $("next").onclick = async () => {
+      pause(true);
+      // Next is the saw operator's "done": record the cut, then show the next open one.
+      if (stateOf(sheet, step) === "Ready") {
+        done.add(sheet + "-" + step);
+        save();
+      }
       if (atEnd()) {
-        pause(true);
         if ($("player").classList.contains("wide")) await toggleWide();
         mode = "sheets";
         render();
         $("content").scrollIntoView({ block: "start" });
       } else move(1);
-    };
-    $("check").onchange = (e) => {
-      pause(true);
-      const idx = sheet + "-" + step;
-      if (e.target.checked && stateOf(sheet, step) === "Ready") done.add(idx);
-      else undo(sheet, step);
-      save();
-      refreshChecks();
     };
     $("seconds").onfocus = () => pause();
     $("seconds").oninput = setSeconds;
@@ -1067,33 +1065,6 @@ export function mountGuide(plan, id) {
     refreshCut();
   }
 
-  function showOut(o, i, t) {
-    let tag =
-      o.kind === "trim"
-        ? "Edge trim"
-        : o.kind === "keep"
-          ? "Save " + o.ref
-          : o.kind === "part"
-            ? o.tag +
-              " / " +
-              o.ref.split("-").at(-1) +
-              " " +
-              labelText(data[sheet].parts.find((p) => p.id === o.ref)?.label ?? "")
-            : "Offcut " + o.ref.split("-").at(-1);
-    let side = t.axis === "x" ? ["Top", "Bottom"] : ["Left", "Right"];
-    return (
-      "<div><span>" +
-      side[i] +
-      " · " +
-      t.step +
-      "AB"[i] +
-      "</span><b>" +
-      tag +
-      "</b><span>" +
-      (o.rect ? dim(o.rect) : "No remainder") +
-      "</span></div>"
-    );
-  }
   function render() {
     stageObserver?.disconnect();
     for (const id of ["sheets", "guide", "parts"]) $(id).setAttribute("aria-pressed", mode === id);
@@ -1184,7 +1155,6 @@ export function mountGuide(plan, id) {
       }
       pause(true);
       mode = id;
-      zoom = false;
       render();
       if (id === "sheets") window.scrollTo(0, sheetScroll);
       if (mode === "guide")
