@@ -1,5 +1,6 @@
 import { ManageAccess, PublishButton } from "../access/ManageAccess";
 import { loadGuide } from "../cutting/saved";
+import { piecesFromPlan } from "../cutting/plan-pieces";
 import { Work } from "../Work";
 import { useMemo, useRef, useState, useEffect, type ReactNode } from "react";
 import { ShareView } from "./ShareView";
@@ -24,7 +25,6 @@ import { JoistHandoff } from "./JoistHandoff";
 import { TotalBar } from "../ui/TotalBar";
 import { CustomerStep } from "./CustomerStep";
 import { CutStep } from "./CutStep";
-import { GuideButton } from "../cutting/GuideButton";
 import { usd } from "./money";
 import { PiecesStep } from "./PiecesStep";
 import { PriceStep } from "./PriceStep";
@@ -96,6 +96,8 @@ export function JobFlow(props: JobFlowProps) {
   const { surface: step, onSurface: setStep } = props;
   const tools = useRef<HTMLDivElement>(null);
   const [importing, setImporting] = useState(props.start === "import");
+  const [loadingPlan, setLoadingPlan] = useState(false);
+  const [planError, setPlanError] = useState("");
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [step]);
@@ -168,39 +170,34 @@ export function JobFlow(props: JobFlowProps) {
             ))}
           </div>
         </header>
-        {details.savedGuide ? (
-          <section
-            className="studio-panel flex flex-wrap items-center justify-between gap-3"
-            aria-label="Saved cut plan"
-          >
+        {details.savedGuide && !props.parts.length ? (
+          <section className="plan-import" aria-label="Cut plan from another tool">
+            <GridIcon aria-hidden />
             <div>
-              <h2 className="text-lg font-semibold">Saved cut plan</h2>
-              <p className="text-sm text-mute">
-                {[
-                  [details.savedGuide.sheets, "sheet"],
-                  [details.savedGuide.panels, "panel"],
-                  [details.savedGuide.cuts, "cut"],
-                ]
-                  .map(([n, noun]) => n + " " + noun + (n === 1 ? "" : "s"))
-                  .join(" · ")}{" "}
-                · {details.savedGuide.stock}
-              </p>
+              <h2>{details.savedGuide.panels} panels from another tool</h2>
+              <p>Turn them into pieces. The cut list is then made from your pieces.</p>
+              {planError && <p role="alert" className="text-warn">{planError}</p>}
             </div>
-            <div className="flex flex-wrap gap-2">
-              <GuideButton saved={details.savedGuide} />
-              {canShare && (
-                <PublishButton
-                  pid={props.projectId}
-                  label="Share cut guide"
-                  title={"Cut guide · " + props.projectName}
-                  prepare={async () => ({
-                    kind: "cut",
-                    sourceGuide: details.savedGuide!.id,
-                    snapshot: await loadGuide(details.savedGuide!.id, details.savedGuide!.key),
-                  })}
-                />
-              )}
-            </div>
+            <button
+              className="studio-action"
+              disabled={loadingPlan}
+              onClick={async () => {
+                setPlanError("");
+                setLoadingPlan(true);
+                try {
+                  const pieces = piecesFromPlan(await loadGuide(details.savedGuide!.id, details.savedGuide!.key));
+                  if (!pieces.length) throw new Error("empty");
+                  props.onParts(pieces);
+                  setStep("pieces");
+                } catch {
+                  setPlanError("Couldn't read that plan. Add the pieces instead.");
+                } finally {
+                  setLoadingPlan(false);
+                }
+              }}
+            >
+              {loadingPlan ? "Loading…" : "Use as pieces"}
+            </button>
           </section>
         ) : null}
         {run.layoutChanged && step !== "designer" && (

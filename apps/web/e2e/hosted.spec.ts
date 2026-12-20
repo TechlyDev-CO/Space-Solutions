@@ -219,7 +219,7 @@ test("hosted render handoff returns a new desktop preview to the open project", 
   await expect(page.getByRole("checkbox", { name: "Oak option" })).toBeVisible();
 });
 
-test("a project keeps its saved cut plan, opens it in place and keeps it through edits", async ({ page }) => {
+test("a plan made elsewhere becomes pieces once, and the cut list is made from those pieces", async ({ page }) => {
   const jwt = ["{}", JSON.stringify({ sub: "owner", exp: Math.floor(Date.now() / 1000) + 3600 }), "test"]
     .map((text) => Buffer.from(text).toString("base64url"))
     .join(".");
@@ -278,18 +278,19 @@ test("a project keeps its saved cut plan, opens it in place and keeps it through
   });
   await page.goto("/");
   await page.getByRole("button", { name: /Open Workbook job/ }).click({ timeout: 15000 });
-  const card = page.getByRole("region", { name: "Saved cut plan" });
-  await expect(card).toContainText("1 sheet · 4 panels · 3 cuts · 40.375 × 12");
-  await card.getByRole("button", { name: "Open cut guide" }).click();
-  const guide = page.frameLocator('iframe[title="Sheet cutting instructions"]');
-  await expect(guide.locator("#card0 [data-panel]")).toHaveCount(4);
-  await expect(guide.locator("#title")).toHaveText("Workbook plan");
-  await page.getByRole("button", { name: "← Back to project" }).click();
-  await page.getByRole("button", { name: "More" }).click();
-  await page.getByRole("button", { name: "Project details" }).click();
-  await page.getByLabel("Phone").fill("555");
-  await expect.poll(() => saves.at(-1)?.choices.phone).toBe("555");
+  const card = page.getByRole("region", { name: "Cut plan from another tool" });
+  await expect(card).toContainText("4 panels from another tool");
+  await card.getByRole("button", { name: "Use as pieces" }).click();
+  await expect(card).toHaveCount(0);
+  await expect.poll(() => saves.at(-1)?.pieces?.map(({ label, lengthIn, widthIn, qty }) => ({ label, lengthIn, widthIn, qty }))).toEqual([
+    { label: "Shelf", lengthIn: 10, widthIn: 12, qty: 4 },
+  ]);
   expect(saves.at(-1)?.choices.savedGuide).toEqual(savedGuide);
+  await page.getByRole("tab", { name: "Cut list" }).click();
+  await expect(page.getByText(/4 pieces ·/).first()).toBeVisible();
+  // With pieces in the project, the plan from elsewhere is not offered again.
+  await page.getByRole("tab", { name: "Pieces" }).click();
+  await expect(page.getByRole("region", { name: "Cut plan from another tool" })).toHaveCount(0);
 });
 
 function emptyChoices() {
