@@ -8,7 +8,7 @@ register("./ts-shop-loader.mjs", import.meta.url);
 const { callCommand, emptySession } = await import("../packages/shop/src/commands.ts");
 import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
 const db = new PGlite({ extensions: { pgcrypto } });
-await db.exec(`create role authenticated; create role anon; create schema auth; create table auth."user"(id text primary key,name text,email text,"emailVerified" boolean);
+await db.exec(`create role authenticated; create role anon; create role service_role; create schema auth; create table auth."user"(id text primary key,name text,email text,"emailVerified" boolean);
 create function auth.uid() returns text language sql as $$select nullif(current_setting('app.who',true),'')$$;
 grant usage on schema auth to authenticated;
 insert into auth."user"(id) values ('a'),('b');

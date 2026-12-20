@@ -6,7 +6,7 @@
     "dev": "vite",
     "build": "tsc --noEmit --pretty false && vite build",
     "preview": "vite preview --host 127.0.0.1 --port 4173",
-    "e2e": "node --test ../desktop/workstation.test.mjs && node --experimental-strip-types ../../tools/studio-db.test.mjs && playwright test",
+    "e2e": "node --test ../desktop/workstation.test.mjs && node --experimental-strip-types ../../tools/studio-db.test.mjs && node --experimental-strip-types ../../tools/ai-db.test.mjs && playwright test",
     "test": "vitest run"
   },
   "dependencies": {

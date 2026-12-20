@@ -1,0 +1,22 @@
+{
+  "name": "@cabinet-studio/server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit --pretty false && node build.mjs",
+    "dev": "node build.mjs --watch",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@aws-amplifygen3/backend-client-js": "^1.0.0",
+    "@aws-sdk/credential-providers": "^3.900.0",
+    "@modelcontextprotocol/sdk": "^1.25.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "esbuild": "^0.25.4",
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.9"
+  }
+}
