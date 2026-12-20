@@ -21,5 +21,6 @@
       "@cabinet-studio/shop": ["../../packages/shop/src/index.ts"]
     }
   },
-  "include": ["src"]
+  "include": ["src"],
+  "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx"]
 }

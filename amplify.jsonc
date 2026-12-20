@@ -3,7 +3,7 @@
   "name": "cabinet-studio",
   "deploy": {
     "install": "pnpm install --frozen-lockfile",
-    "build": "ulimit -n \"$(ulimit -Hn)\"; pnpm --filter @cabinet-studio/settings test && pnpm --filter @cabinet-studio/cutlist test && pnpm --filter @cabinet-studio/shop test && pnpm --filter @cabinet-studio/web build",
+    "build": "ulimit -n \"$(ulimit -Hn)\"; pnpm --filter @cabinet-studio/settings test && pnpm --filter @cabinet-studio/cutlist test && pnpm --filter @cabinet-studio/shop test && pnpm --filter @cabinet-studio/web test && pnpm --filter @cabinet-studio/web build",
     "output_directory": "apps/web/dist"
   },
   "env": {
