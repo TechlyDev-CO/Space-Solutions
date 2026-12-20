@@ -65,6 +65,16 @@ export function ConnectorConsent(props: {
     }
   }, [requestId, shop, write, answer, go]);
 
+  // A page that frames this one could trick a click on Allow. A meta CSP can't forbid framing, so refuse here.
+  if (window.top !== window.self) {
+    return (
+      <div className="mx-auto mt-10 max-w-md rounded-card border border-edge bg-panel p-6 shadow-card">
+        <h2 className="mb-2 text-lg font-semibold">Connect Claude to Cabinet Studio</h2>
+        <p role="alert" className="text-warn">Open this page in its own tab to connect.</p>
+      </div>
+    );
+  }
+
   if (loading) {
     return (
       <div className="mx-auto mt-10 max-w-md rounded-card border border-edge bg-panel p-6 shadow-card">
@@ -100,6 +110,12 @@ export function ConnectorConsent(props: {
       <p className="mb-4 text-[15px] text-mute">
         {request?.client ?? "Claude"} wants to use your shop.
       </p>
+      {request?.returnsTo ? (
+        <p className="mb-4 text-[15px]">
+          Allowing sends you back to <strong>{request.returnsTo}</strong>. If that isn't the app you started from, choose
+          Not now.
+        </p>
+      ) : null}
 
       <ul className="mb-4 ml-5 list-disc space-y-1 text-[15px] text-mute">
         <li>See your jobs, their pieces and your materials.</li>

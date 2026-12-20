@@ -44,6 +44,8 @@ export interface ConnectorGrant {
 
 export interface ConnectorRequest {
   client: string;
+  /** The host the answer is sent back to, such as claude.ai. */
+  returnsTo: string;
   scope: string;
   expired: boolean;
 }

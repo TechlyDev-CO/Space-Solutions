@@ -184,11 +184,15 @@ export function addOAuthRoutes(router: Router, backend: Backend): void {
 
   router.on("GET", "/api/oauth/requests/:id", async (request, params) => {
     await requireUser(backend, request);
-    const [found] = await backend.select("mcp_requests", "client_id,scope,expires_at,used_at", { id: params.id }).catch(() => []);
+    const [found] = await backend
+      .select("mcp_requests", "client_id,redirect_uri,scope,expires_at,used_at", { id: params.id })
+      .catch(() => []);
     if (!found) throw new HttpError(404, "That request wasn't found. Start again from Claude.");
     const [client] = await backend.select("mcp_clients", "name", { client_id: found.client_id });
     const expired = Boolean(found.used_at) || new Date(String(found.expires_at)).getTime() <= Date.now();
-    return json({ client: String(client?.name ?? "An app"), scope: String(found.scope), expired });
+    // Any app can register under any name, so the screen also shows where the answer goes.
+    const returnsTo = new URL(String(found.redirect_uri)).host;
+    return json({ client: String(client?.name ?? "An app"), returnsTo, scope: String(found.scope), expired });
   });
 
   router.on("POST", "/api/oauth/consent", async (request) => {

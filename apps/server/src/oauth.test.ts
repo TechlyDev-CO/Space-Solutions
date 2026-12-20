@@ -249,7 +249,7 @@ describe("authorize and consent", () => {
 
     expect((await t.call(`/api/oauth/requests/${id}`)).status).toBe(401);
     const described = await t.call(`/api/oauth/requests/${id}`, { headers: { authorization: "Bearer jwt-m" } });
-    expect(await described.json()).toEqual({ client: "Claude", scope: "shop:read shop:write", expired: false });
+    expect(await described.json()).toEqual({ client: "Claude", returnsTo: "claude.ai", scope: "shop:read shop:write", expired: false });
 
     const stranger = await t.call("/api/oauth/consent", {
       method: "POST",

@@ -37,7 +37,7 @@ test("Claude's connector asks the person, then returns to Claude", async ({ page
   let bearer = "";
   await page.route("**/api/oauth/requests/**", (route) => {
     bearer = route.request().headers().authorization ?? "";
-    return route.fulfill({ json: { client: "Claude", scope: "shop:read shop:write", expired: false } });
+    return route.fulfill({ json: { client: "Claude", returnsTo: "claude.ai", scope: "shop:read shop:write", expired: false } });
   });
   await page.route("**/api/oauth/consent", (route) => {
     answered = route.request().postDataJSON();
@@ -48,6 +48,7 @@ test("Claude's connector asks the person, then returns to Claude", async ({ page
   await page.goto("/?connector=6e7021cc-4f96-4211-9d26-d2cc6667be04");
   await expect(page.getByRole("heading", { name: "Connect Claude to Cabinet Studio" })).toBeVisible({ timeout: 15000 });
   await expect(page.getByText("Claude wants to use your shop.")).toBeVisible();
+  await expect(page.getByText("claude.ai", { exact: true })).toBeVisible();
   expect(bearer).toBe(`Bearer ${jwt}`);
   await page.getByRole("checkbox", { name: "Let Claude suggest changes" }).check();
   await page.getByRole("button", { name: "Allow" }).click();
