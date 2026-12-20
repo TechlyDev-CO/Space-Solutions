@@ -99,6 +99,7 @@ export function AskPanel(props: AskPanelProps) {
     try {
       const saved = localStorage.getItem(chatKey(scope));
       if (saved) runtime.thread.import(JSON.parse(saved));
+      else if (runtime.thread.getState().messages.length) runtime.thread.reset();
     } catch {
       localStorage.removeItem(chatKey(scope));
     }

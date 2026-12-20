@@ -118,8 +118,9 @@ export class ShopTextAttachmentAdapter implements AttachmentAdapter {
   }
 
   async send(attachment: PendingAttachment): Promise<CompleteAttachment> {
-    const text = await attachment.file!.text();
-    const name = attachment.name;
+    // The file stays inside its tag: a name or text can't close it early.
+    const text = (await attachment.file!.text()).replace(/<\/file>/gi, "</ file>");
+    const name = attachment.name.replace(/["<>]/g, "");
     return {
       id: attachment.id,
       type: "file",

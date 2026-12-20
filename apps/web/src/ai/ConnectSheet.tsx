@@ -80,11 +80,14 @@ export function ConnectSheet(props: ConnectSheetProps): JSX.Element {
       openJob ?? { name: "New job" },
       openJob?.parts ?? [],
     );
-    navigator.clipboard.writeText(text).then(() => {
-      setCopied(true);
-      if (copyTimer.current) clearTimeout(copyTimer.current);
-      copyTimer.current = setTimeout(() => setCopied(false), 2000);
-    });
+    navigator.clipboard.writeText(text).then(
+      () => {
+        setCopied(true);
+        if (copyTimer.current) clearTimeout(copyTimer.current);
+        copyTimer.current = setTimeout(() => setCopied(false), 2000);
+      },
+      () => setHandoffError("Couldn't copy. Allow clipboard access and try again."),
+    );
   }, [openJob]);
 
   useEffect(() => {
