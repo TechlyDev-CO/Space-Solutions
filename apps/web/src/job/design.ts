@@ -1,4 +1,7 @@
-import { LAYOUT_MODEL } from "../ask/model";
+import { generateObject, NoObjectGeneratedError, type LanguageModel } from "ai";
+import { z } from "zod";
+import type { Connection } from "../ai/types";
+import { createModel } from "../ai/model";
 import type { JobPart } from "@cabinet-studio/shop";
 
 export interface RunDesign {
@@ -123,48 +126,37 @@ export function cutParts(r: RunDesign): JobPart[] {
   }));
 }
 
-export async function suggestLayout(key: string, brief: string, r: RunDesign) {
-  const response = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "x-api-key": key,
-      "anthropic-version": "2023-06-01",
-      "anthropic-dangerous-direct-browser-access": "true",
-    },
-    body: JSON.stringify({
-      model: LAYOUT_MODEL,
-      max_tokens: 600,
+const layoutSchema = z.object({
+  count: z.number().int().min(1).max(24),
+  shelves: z.number().int().min(0).max(12),
+  doors: z.boolean(),
+  explanation: z.string(),
+});
+
+export async function suggestLayout(
+  connection: Connection,
+  brief: string,
+  r: RunDesign,
+  modelFor: (c: Connection) => LanguageModel = createModel,
+) {
+  let object;
+  try {
+    const result = await generateObject({
+      model: modelFor(connection),
+      schema: layoutSchema,
       system:
         "Suggest a practical straight run of equal width frameless cabinets in inches. Respect the measured envelope. Each cabinet has fixed shelves and optionally a single overlay door. Flag limitations and any assumptions in your explanation.",
       messages: [{ role: "user", content: JSON.stringify({ brief, measurements: r }) }],
-      tool_choice: { type: "tool", name: "layout" },
-      tools: [
-        {
-          name: "layout",
-          description: "Suggest a layout inside the measured envelope",
-          input_schema: {
-            type: "object",
-            properties: {
-              count: { type: "integer", minimum: 1, maximum: 24 },
-              shelves: { type: "integer", minimum: 0, maximum: 12 },
-              doors: { type: "boolean" },
-              explanation: { type: "string" },
-            },
-            required: ["count", "shelves", "doors", "explanation"],
-          },
-        },
-      ],
-    }),
-  });
-  if (!response.ok)
-    throw new Error("Claude could not generate a layout. Check your API key and credits, or adjust the layout manually.");
-  const answer = await response.json();
-  const proposal = answer.content?.find((item: { type: string }) => item.type === "tool_use")?.input;
-  if (!proposal || typeof proposal.explanation !== "string")
-    throw new Error("No usable layout returned. Try a more specific brief.");
-  const run = { ...r, count: proposal.count, shelves: proposal.shelves, doors: proposal.doors };
+    });
+    object = result.object;
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") throw error;
+    if (error instanceof NoObjectGeneratedError || error instanceof z.ZodError)
+      throw new Error("The AI suggested a layout outside the limits. Try a more specific brief.");
+    throw new Error("The AI could not suggest a layout. Check your connection and credit, or adjust the layout manually.");
+  }
+  const run = { ...r, count: object.count, shelves: object.shelves, doors: object.doors };
   const error = checkRun(run);
   if (error) throw new Error(error);
-  return { run, explanation: String(proposal.explanation) };
+  return { run, explanation: object.explanation };
 }

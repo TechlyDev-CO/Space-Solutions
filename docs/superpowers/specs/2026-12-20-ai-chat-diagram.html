@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+svg{width:100%;height:auto;display:block;font-family:var(--font-sans)}
+.box{fill:var(--card);stroke:var(--border);stroke-width:1.2}
+.main{fill:var(--accent-surface, var(--card));stroke:var(--primary);stroke-width:1.5}
+.ext{fill:var(--secondary);stroke:var(--border)}
+.later{fill:none;stroke:var(--muted-foreground);stroke-dasharray:5 4}
+.t{fill:var(--foreground);font-size:13px;font-weight:600}
+.s{fill:var(--muted-foreground);font-size:11px}
+.lane{fill:none;stroke:var(--border);stroke-width:1}
+.lt{fill:var(--muted-foreground);font-size:11px;font-weight:600;letter-spacing:.06em}
+.a{stroke:var(--foreground);stroke-width:1.3;fill:none;marker-end:url(#h)}
+.ad{stroke:var(--muted-foreground);stroke-width:1.3;fill:none;stroke-dasharray:5 4;marker-end:url(#hd)}
+.al{fill:var(--foreground);font-size:10.5px}
+.ald{fill:var(--muted-foreground);font-size:10.5px}
+.badge{fill:var(--success-surface, var(--secondary));stroke:none}
+.bt{fill:var(--foreground);font-size:10.5px}
+.n{fill:var(--primary);font-size:11px;font-weight:700}
+</style></head><body>
+<svg viewBox="0 0 720 700" role="img" aria-label="Cabinet Studio AI chat architecture, Phase 1 in the browser, Phases 2 and 3 later">
+<defs>
+<marker id="h" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" style="fill:var(--foreground)"/></marker>
+<marker id="hd" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" style="fill:var(--muted-foreground)"/></marker>
+</defs>
+
+<!-- Lanes -->
+<text class="lt" x="12" y="16">PERSON</text>
+<text class="lt" x="200" y="16">CABINET STUDIO · IN THE BROWSER (PHASE 1)</text>
+<text class="lt" x="548" y="16">OUTSIDE SERVICES</text>
+<rect class="lane" x="190" y="24" width="330" height="398" rx="10"/>
+
+<!-- Person column -->
+<rect class="ext" x="10" y="44" width="160" height="54" rx="8"/>
+<text class="t" x="22" y="66">Shop owner</text>
+<text class="s" x="22" y="84">types, attaches, talks</text>
+
+<rect class="ext" x="10" y="300" width="160" height="70" rx="8"/>
+<text class="t" x="22" y="322">Claude app</text>
+<text class="s" x="22" y="340">desktop, web or phone</text>
+<text class="s" x="22" y="356">uses their Pro / Max plan</text>
+
+<!-- Browser column -->
+<rect class="main" x="205" y="40" width="300" height="62" rx="8"/>
+<text class="n" x="217" y="60">1</text><text class="t" x="231" y="60">Ask AI panel  (assistant-ui)</text>
+<text class="s" x="217" y="78">streaming replies · photos, PDFs, cut lists</text>
+<text class="s" x="217" y="93">mic dictation · read aloud</text>
+
+<rect class="box" x="205" y="128" width="300" height="56" rx="8"/>
+<text class="n" x="217" y="148">2</text><text class="t" x="231" y="148">Chat adapter  (Vercel AI SDK)</text>
+<text class="s" x="217" y="166">streamText with the shop tools · any provider</text>
+
+<rect class="box" x="205" y="210" width="300" height="56" rx="8"/>
+<text class="n" x="217" y="230">3</text><text class="t" x="231" y="230">Approval gate  (callCommand)</text>
+<text class="s" x="217" y="248">reads run · every change waits for Approve</text>
+
+<rect class="main" x="205" y="300" width="300" height="70" rx="8"/>
+<text class="n" x="217" y="320">4</text><text class="t" x="231" y="320">Connect your AI</text>
+<text class="s" x="217" y="338">One click (OpenRouter) · Use my key (checked)</text>
+<text class="s" x="217" y="354">Use your Claude plan (copy prompt → paste CS2)</text>
+<text class="s" x="217" y="396">Connection kept in this tab; "remember" is opt-in</text>
+<rect class="box" x="205" y="382" width="300" height="22" rx="5" style="fill:none;stroke:none"/>
+
+<!-- Outside column -->
+<rect class="ext" x="545" y="44" width="165" height="54" rx="8"/>
+<text class="t" x="557" y="66">OpenRouter</text>
+<text class="s" x="557" y="84">one-click key · $20 · 30 days</text>
+
+<rect class="ext" x="545" y="128" width="165" height="56" rx="8"/>
+<text class="t" x="557" y="150">AI providers</text>
+<text class="s" x="557" y="168">Anthropic · OpenAI · Google</text>
+
+<rect class="ext" x="545" y="210" width="165" height="56" rx="8"/>
+<text class="t" x="557" y="232">Shop database</text>
+<text class="s" x="557" y="250">Postgres, row-level security</text>
+
+<!-- Arrows phase 1 -->
+<path class="a" d="M170,71 L203,71"/>
+<path class="a" d="M355,102 L355,126"/>
+<path class="a" d="M355,184 L355,208"/>
+<path class="a" d="M505,156 L543,156"/>
+<text class="al" x="508" y="150">your key</text>
+<path class="a" d="M505,238 L543,238"/>
+<text class="al" x="507" y="232">as you</text>
+<path class="a" d="M505,312 C528,312 528,88 543,80"/>
+<text class="al" x="526" y="290">PKCE</text>
+<path class="a" d="M290,300 L290,268"/>
+<text class="al" x="234" y="288">CS2 pieces</text>
+<path class="a" d="M420,300 C470,290 470,192 430,186"/>
+<text class="al" x="452" y="292">connection</text>
+<path class="ad" d="M203,330 L172,330"/>
+<path class="ad" d="M172,348 L203,348"/>
+<text class="ald" x="174" y="320">prompt</text>
+<text class="ald" x="174" y="364">answer</text>
+
+<!-- Security badges -->
+<rect class="badge" x="10" y="438" width="700" height="44" rx="8"/>
+<text class="bt" x="22" y="456">Security in Phase 1:  keys never reach our server or logs  ·  Content-Security-Policy limits where the page can send data</text>
+<text class="bt" x="22" y="473">OAuth with PKCE and a one-time state check  ·  the assistant only sees and changes what you can  ·  files are treated as data</text>
+
+<!-- Later phases -->
+<text class="lt" x="12" y="510">LATER (EACH HAS ITS OWN PLAN, NEEDS A SERVER)</text>
+<rect class="later" x="205" y="522" width="300" height="72" rx="8"/>
+<text class="t" x="217" y="544">Phase 2 · AI gateway</text>
+<text class="s" x="217" y="562">keys encrypted on our server · shop-wide connection</text>
+<text class="s" x="217" y="578">set by owner/admin · caps · audit · Claude Linked billing</text>
+
+<rect class="later" x="205" y="612" width="300" height="72" rx="8"/>
+<text class="t" x="217" y="634">Phase 3 · Live Claude connector</text>
+<text class="s" x="217" y="652">remote MCP with OAuth 2.1 · shop:read / shop:write</text>
+<text class="s" x="217" y="668">changes from Claude wait for approval in the app</text>
+
+<path class="ad" d="M205,176 L183,176 L183,556 L203,556"/>
+<text class="ald" x="138" y="545">Phase 2</text>
+<path class="ad" d="M90,370 L90,646 L203,646"/>
+<text class="ald" x="96" y="630">Phase 3</text>
+<path class="ad" d="M505,646 C640,646 640,300 628,268"/>
+<text class="ald" x="640" y="600">proposals</text>
+<path class="ad" d="M505,558 C580,558 600,200 600,186"/>
+<text class="ald" x="604" y="512">Linked billing</text>
+</svg>
+</body></html>

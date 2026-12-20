@@ -62,24 +62,85 @@ test("a cabinet job accepts a typed piece", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Next: Cut list" })).toBeVisible();
 });
 
-test("ask claude stays on the job and keeps the key in the browser", async ({ page }) => {
+/** One Anthropic streaming answer, as server-sent events. */
+function anthropicStream(blocks: Array<{ type: "text"; text: string } | { type: "tool_use"; id: string; name: string; input: unknown }>) {
+  const events: Array<[string, unknown]> = [
+    ["message_start", { type: "message_start", message: { id: "msg_test", type: "message", role: "assistant", model: "claude-opus-5-5", content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 1 } } }],
+  ];
+  blocks.forEach((block, index) => {
+    if (block.type === "text") {
+      events.push(["content_block_start", { type: "content_block_start", index, content_block: { type: "text", text: "" } }]);
+      events.push(["content_block_delta", { type: "content_block_delta", index, delta: { type: "text_delta", text: block.text } }]);
+    } else {
+      events.push(["content_block_start", { type: "content_block_start", index, content_block: { type: "tool_use", id: block.id, name: block.name, input: {} } }]);
+      events.push(["content_block_delta", { type: "content_block_delta", index, delta: { type: "input_json_delta", partial_json: JSON.stringify(block.input) } }]);
+    }
+    events.push(["content_block_stop", { type: "content_block_stop", index }]);
+  });
+  const stop = blocks.some((block) => block.type === "tool_use") ? "tool_use" : "end_turn";
+  events.push(["message_delta", { type: "message_delta", delta: { stop_reason: stop, stop_sequence: null }, usage: { output_tokens: 5 } }]);
+  events.push(["message_stop", { type: "message_stop" }]);
+  return events.map(([name, data]) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`).join("");
+}
+
+const anthropicConnection = JSON.stringify({ provider: "anthropic", key: "test-key", model: "claude-opus-5-5", label: "Anthropic (Claude)", remember: false });
+
+test("ask ai streams, reads an attached file and asks before a change", async ({ page }) => {
+  const bodies: string[] = [];
+  await page.route("https://api.anthropic.com/v1/messages", async (route) => {
+    const body = route.request().postData() ?? "";
+    bodies.push(body);
+    const headers = route.request().headers();
+    expect(headers["x-api-key"]).toBe("test-key");
+    const jobId = /Its id is ([^\s.]+)\./.exec(body)?.[1] ?? "";
+    const blocks =
+      bodies.length === 1
+        ? [
+            { type: "text" as const, text: "I'll add the shelf from your file." },
+            { type: "tool_use" as const, id: "toolu_1", name: "pieces__add", input: { jobId, label: "Test shelf", lengthIn: 30, widthIn: 11, qty: 2, approved: true } },
+          ]
+        : [{ type: "text" as const, text: "Added 2 test shelves." }];
+    await route.fulfill({ status: 200, headers: { "content-type": "text/event-stream" }, body: anthropicStream(blocks) });
+  });
+  await page.addInitScript((value) => sessionStorage.setItem("cabinet-studio-ai:local", value), anthropicConnection);
   await page.goto("/");
   await page.getByRole("button", { name: /Next up/ }).click();
-  await page.getByRole("button", { name: "Ask Claude" }).click();
-  const panel = page.getByRole("complementary", { name: "Ask Claude" });
+  await page.getByRole("button", { name: "Ask AI" }).click();
+  const panel = page.getByRole("complementary", { name: "Ask AI" });
   await expect(panel).toBeVisible();
-  await expect(panel.getByLabel("Attach files")).toBeAttached();
-  await expect(panel.getByLabel("Claude API key")).toBeVisible();
-  await expect(panel.getByLabel("Message")).toBeVisible();
-  await panel.getByLabel("Claude API key").fill("test-key-stays-here");
-  await page.reload();
+  const chooser = page.waitForEvent("filechooser");
+  await panel.getByRole("button", { name: "Attach files" }).click();
+  await (await chooser).setFiles({ name: "cutlist.csv", mimeType: "text/csv", buffer: Buffer.from("label,qty,length,width\nTest shelf,2,30,11\n") });
+  await expect(panel.getByText("cutlist.csv")).toBeVisible();
+  await panel.getByLabel("Message").fill("Add the shelf from this file");
+  await panel.getByRole("button", { name: "Send" }).click();
+  await expect(panel.getByText("I'll add the shelf from your file.")).toBeVisible();
+  expect(bodies[0]).toContain("Test shelf,2,30,11");
+  expect(bodies[0]).toContain('"name":"pieces__add"');
+  const card = panel.getByRole("article", { name: "Approve add pieces?" });
+  await expect(card).toBeVisible();
+  await expect(card.getByText(/label: Test shelf/)).toBeVisible();
+  await card.getByRole("button", { name: "Approve" }).click();
+  await expect(panel.getByText("Added 2 test shelves.")).toBeVisible();
+  expect(bodies[1]).toContain("The person approved pieces.add.");
+  await panel.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: "Next: Pieces" }).click();
+  await expect(page.getByText("Test shelf").first()).toBeVisible();
+});
+
+test("ask ai without a connection offers to connect", async ({ page }) => {
+  await page.goto("/");
   await page.getByRole("button", { name: /Next up/ }).click();
-  await page.getByRole("button", { name: "Ask Claude" }).click();
-  await expect(page.getByLabel("Claude API key")).toHaveValue("test-key-stays-here");
+  await page.getByRole("button", { name: "Ask AI" }).click();
+  const panel = page.getByRole("complementary", { name: "Ask AI" });
+  await expect(panel.getByLabel("Message")).toHaveCount(0);
+  await panel.getByRole("button", { name: "Connect your AI" }).click();
+  await expect(page.getByRole("dialog", { name: "Connect your AI" })).toBeVisible();
+  await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
   const wide = (page.viewportSize()?.width ?? 0) >= 1000;
   if (wide) await expect(page.getByRole("button", { name: "Next: Pieces" })).toBeVisible();
-  await page.getByRole("button", { name: "Close" }).click();
-  await expect(page.getByRole("complementary", { name: "Ask Claude" })).toHaveCount(0);
+  await panel.getByRole("button", { name: "Close" }).click();
+  await expect(page.getByRole("complementary", { name: "Ask AI" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Next: Pieces" })).toBeVisible();
 });
 

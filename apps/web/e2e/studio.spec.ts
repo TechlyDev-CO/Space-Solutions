@@ -77,14 +77,31 @@ test("import to multi-sheet cut plan, rates and a client-only quote", async ({ p
 });
 
 test("AI suggests a layout inside measured bounds and waits for review", async ({ page }) => {
-  await page.route("https://api.anthropic.com/v1/messages", (route) =>
-    route.fulfill({
+  const layout = { count: 3, shelves: 4, doors: false, explanation: "Three even bays" };
+  await page.route("https://api.anthropic.com/v1/messages", async (route) => {
+    const request = JSON.parse(route.request().postData() ?? "{}") as { tools?: Array<{ name: string }> };
+    // The AI SDK asks either through a "json" tool or through a structured text answer.
+    const viaTool = request.tools?.some((tool) => tool.name === "json");
+    await route.fulfill({
       json: {
-        content: [
-          { type: "tool_use", input: { count: 3, shelves: 4, doors: false, width: 300, explanation: "Three even bays" } },
-        ],
+        id: "msg_test",
+        type: "message",
+        role: "assistant",
+        model: "claude-opus-5-5",
+        content: viaTool
+          ? [{ type: "tool_use", id: "toolu_1", name: "json", input: layout }]
+          : [{ type: "text", text: JSON.stringify(layout) }],
+        stop_reason: viaTool ? "tool_use" : "end_turn",
+        stop_sequence: null,
+        usage: { input_tokens: 10, output_tokens: 10 },
       },
-    }),
+    });
+  });
+  await page.addInitScript(() =>
+    sessionStorage.setItem(
+      "cabinet-studio-ai:local",
+      JSON.stringify({ provider: "anthropic", key: "test-only", model: "claude-opus-5-5", label: "Anthropic (Claude)", remember: false }),
+    ),
   );
   await start(page, /Design with AI/);
   await page.getByRole("button", { name: "Preview my layout" }).click();
@@ -95,7 +112,6 @@ test("AI suggests a layout inside measured bounds and waits for review", async (
     ["Case depth", "16"],
     ["Room depth", "132"],
     ["What should fit", "Books"],
-    ["Claude API key", "test-only"],
   ])
     await page.getByLabel(label).fill(n);
   await page.getByRole("button", { name: "Suggest layout with AI" }).click();

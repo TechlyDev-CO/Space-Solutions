@@ -3,7 +3,7 @@
   "private": true,
   "packageManager": "pnpm@9.15.0",
   "scripts": {
-    "build": "pnpm --filter @cabinet-studio/settings test && pnpm --filter @cabinet-studio/cutlist test && pnpm --filter @cabinet-studio/shop test && pnpm --filter @cabinet-studio/web build"
+    "build": "pnpm --filter @cabinet-studio/settings test && pnpm --filter @cabinet-studio/cutlist test && pnpm --filter @cabinet-studio/shop test && pnpm --filter @cabinet-studio/web test && pnpm --filter @cabinet-studio/web build"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.6.3"

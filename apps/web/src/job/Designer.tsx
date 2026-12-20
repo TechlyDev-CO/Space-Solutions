@@ -5,6 +5,7 @@ import type { JobDetails } from "../book";
 import { btnPrimary, btnQuiet } from "../ui/cls";
 import { checkRun, cutParts, panels, suggestLayout, type RunDesign } from "./design";
 import { Presentation, sceneFor } from "./Presentation";
+import { useAi } from "../ai/context";
 
 export function Designer({
   parts,
@@ -31,8 +32,8 @@ export function Designer({
     );
   });
   const [doors, setDoors] = useState(details.run?.doors ?? false);
+  const { connection, openConnect } = useAi();
   const [brief, setBrief] = useState(exampleBrief ?? "");
-  const [key, setKey] = useState(() => (exampleBrief ? "" : (localStorage.getItem("cabinet-studio-claude-key") ?? "")));
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [preview, setPreview] = useState<RunDesign>();
@@ -53,11 +54,11 @@ export function Designer({
     setPreview(undefined);
     const error = checkRun(run);
     if (error) return setMessage(error);
-    if (ai && (!key.trim() || !brief.trim()))
-      return setMessage("Add your design brief and Claude key, or preview your own layout.");
+    if (ai && !connection) return openConnect();
+    if (ai && !brief.trim()) return setMessage("Add your design brief, or preview your own layout.");
     setBusy(true);
     try {
-      const result = ai ? await suggestLayout(key.trim(), brief, run) : { run, explanation: "" };
+      const result = ai ? await suggestLayout(connection!, brief, run) : { run, explanation: "" };
       setMessage(result.explanation);
       setPreview(result.run);
       setValues({ ...values, count: String(result.run.count), shelves: String(result.run.shelves) });
@@ -144,22 +145,17 @@ export function Designer({
             onChange={(e) => setBrief(e.target.value)}
           />
         </label>
-        {!exampleBrief && (
-          <>
-            <label>
-              Claude API key
-              <input
-                type="password"
-                autoComplete="off"
-                placeholder="Optional for a manual layout"
-                value={key}
-                onChange={(e) => setKey(e.target.value)}
-              />
-            </label>
-            <p className="text-sm text-mute">
-              Suggest layout sends only this brief and your dimensions and layout choices to Anthropic using your key.
-            </p>
-          </>
+        {!exampleBrief && !connection && (
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={btnPrimary} onClick={openConnect}>
+              Connect your AI
+            </button>
+          </div>
+        )}
+        {!exampleBrief && connection && (
+          <p className="text-sm text-mute">
+            Suggest layout sends only this brief and your dimensions and layout choices to {connection.label}, using your connection.
+          </p>
         )}
         <div className="flex flex-wrap gap-2">
           {!exampleBrief && (

@@ -1,0 +1,55 @@
+import type { LanguageModel } from "ai";
+import { createAnthropic } from "@ai-sdk/anthropic";
+import { createGoogleGenerativeAI } from "@ai-sdk/google";
+import { createOpenAI } from "@ai-sdk/openai";
+import { createOpenRouter } from "@openrouter/ai-sdk-provider";
+import type { Connection, ProviderId } from "./types";
+
+/** Used when the person hasn't picked a model, or the provider gave no list. */
+export const DEFAULT_MODEL: Record<ProviderId, string> = {
+  anthropic: "claude-opus-5-5",
+  openrouter: "anthropic/claude-opus-5.5",
+  openai: "gpt-5",
+  google: "gemini-2.5-pro",
+};
+
+/** Most capable first. The first id in the provider's list that matches wins. */
+export const PREFERRED: Record<ProviderId, RegExp[]> = {
+  anthropic: [/^claude-opus-5-5$/, /^claude-sonnet-5-5$/, /^claude-opus/, /^claude-sonnet/],
+  openrouter: [/^anthropic\/claude-opus-5\.5$/, /^anthropic\/claude-sonnet-5\.5$/, /^anthropic\/claude/],
+  openai: [/^gpt-6(\.\d+)?$/, /^gpt-6/, /^gpt-5(\.\d+)?$/, /^gpt-5/],
+  google: [/^gemini-3(\.\d+)?-pro$/, /^gemini-3.*pro/, /^gemini-2\.5-pro$/, /^gemini/],
+};
+
+/** Pick the model to use from the ids a provider listed. */
+export function pickModel(provider: ProviderId, models: readonly string[]): string {
+  for (const pattern of PREFERRED[provider]) {
+    const match = models.find((id) => pattern.test(id));
+    if (match) return match;
+  }
+  return DEFAULT_MODEL[provider];
+}
+
+/** The AI SDK model for a connection. Calls go straight from the browser to the provider. */
+export function createModel(connection: Connection, fetcher?: typeof fetch): LanguageModel {
+  const model = connection.model || DEFAULT_MODEL[connection.provider];
+  const custom = fetcher ? { fetch: fetcher } : {};
+  switch (connection.provider) {
+    case "anthropic":
+      return createAnthropic({
+        apiKey: connection.key,
+        headers: { "anthropic-dangerous-direct-browser-access": "true" },
+        ...custom,
+      })(model);
+    case "openai":
+      return createOpenAI({ apiKey: connection.key, ...custom })(model);
+    case "google":
+      return createGoogleGenerativeAI({ apiKey: connection.key, ...custom })(model);
+    case "openrouter":
+      return createOpenRouter({
+        apiKey: connection.key,
+        headers: { "X-Title": "Cabinet Studio" },
+        ...custom,
+      }).chat(model);
+  }
+}
