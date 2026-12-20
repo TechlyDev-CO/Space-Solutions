@@ -99,7 +99,7 @@ export function materialsFromSession(current: Material[], session: ShopSession):
       thicknessIn: 0,
       grain: false,
       band: { name: "", pricePerFt: null },
-      notes: "Added from Ask Claude. Thickness is not set.",
+      notes: "Added from Ask AI. Thickness is not set.",
       colors: live.colors.map((color) => ({ id: color.id, name: color.name, swatch: "#d9d3c7" })),
       sheets: live.sheets.map((sheet) => ({ id: sheet.id, lengthIn: sheet.lengthIn, widthIn: sheet.widthIn, trimIn: 0 })),
       prices: { ...live.prices },

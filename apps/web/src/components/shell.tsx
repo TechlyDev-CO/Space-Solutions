@@ -127,9 +127,9 @@ export function Shell({
             </ul>
           </nav>
           <div className="header-tools">
-            <Button type="button" size="sm" variant="ghost" aria-label="Ask Claude" onClick={onAsk}>
+            <Button type="button" size="sm" variant="ghost" aria-label="Ask AI" onClick={onAsk}>
               <BotIcon className="size-4" aria-hidden />
-              <span className="ask-label">Ask Claude</span>
+              <span className="ask-label">Ask AI</span>
             </Button>
             <div className="detail-switch" role="group" aria-label="Detail level">
               <button type="button" aria-pressed={!expert} onClick={() => onExpert(false)}>

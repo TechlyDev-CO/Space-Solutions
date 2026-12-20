@@ -43,7 +43,7 @@ test("play the saw sequence and compare the CNC layout", async ({ page }) => {
 
 test("edit the prepared design and export a matching scene without changing the original", async ({ page }) => {
   await page.goto("/?examples=design");
-  await expect(page.getByLabel("Claude API key")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Connect your AI" })).toHaveCount(0);
   await page.getByLabel("Shelves per cabinet").fill("3");
   await page.getByRole("button", { name: "Preview my layout" }).click();
   await page.getByRole("button", { name: "Replace generated pieces with 24 pieces" }).click();

@@ -45,7 +45,13 @@ import {
   saveCatalog,
 } from "./job-api";
 import { clearValue, loadState, saveState, seedState, toggleLock, writeLayer, type WorkspaceState } from "./model";
-import { AskClaude } from "./ask/AskClaude";
+import { AskPanel, chatKey } from "./ask/AskPanel";
+import { ConnectSheet } from "./ai/ConnectSheet";
+import { AiContext, type AiContextValue } from "./ai/context";
+import { clearConnection, loadConnection, migrateLegacyKey, saveConnection } from "./ai/connections";
+import { DEFAULT_MODEL } from "./ai/model";
+import { finishOpenRouterConnect, isOpenRouterCallback } from "./ai/openrouter";
+import type { Connection } from "./ai/types";
 import { sessionFromShop, writeback, type ShopWriteback } from "./ask/session";
 import { BackupPanel } from "./job/BackupPanel";
 import { sampleMaterials } from "./job/catalog";
@@ -119,6 +125,58 @@ export function App() {
   const [surface, setSurface] = useState<ProjectSurface>("cabinets");
   const resetToken = new URLSearchParams(window.location.search).get("token");
   const quoteToken = new URLSearchParams(window.location.search).get("quote");
+
+  // The person's own AI connection. Stored per shop in this browser, never sent to the shop backend.
+  const aiScope = remote ? `shop:${shopId}` : "local";
+  const aiReady = auth === "in" && (!remote || Boolean(shopId));
+  const [aiConnection, setAiConnection] = useState<Connection | null>(null);
+  const [connectOpen, setConnectOpen] = useState(false);
+  const [connectNotice, setConnectNotice] = useState("");
+  const [arrived, setArrived] = useState<Connection | null>(null);
+  useEffect(() => {
+    if (!aiReady) return setAiConnection(null);
+    setAiConnection(loadConnection(aiScope) ?? migrateLegacyKey(aiScope));
+  }, [aiReady, aiScope]);
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (!isOpenRouterCallback(url)) return;
+    // Drop the one-time code from the address bar and history before using it.
+    const clean = new URL(url);
+    for (const name of ["connect", "code", "state", "error"]) clean.searchParams.delete(name);
+    window.history.replaceState(null, "", clean.pathname + clean.search + clean.hash);
+    void finishOpenRouterConnect(url).then((result) => {
+      setConnectOpen(true);
+      if (result.ok) {
+        setConnectNotice("Connected. You can change the limit on OpenRouter.");
+        setArrived({ provider: "openrouter", key: result.key, model: DEFAULT_MODEL.openrouter, label: "OpenRouter (one click)", remember: false });
+      } else {
+        setConnectNotice(
+          result.reason === "denied"
+            ? "OpenRouter didn't connect. You can try again."
+            : "That connection didn't finish. Start the connection again.",
+        );
+      }
+    });
+  }, []);
+  useEffect(() => {
+    if (!arrived || !aiReady) return;
+    saveConnection(aiScope, arrived);
+    setAiConnection(arrived);
+    setArrived(null);
+  }, [arrived, aiReady, aiScope]);
+  const ai: AiContextValue = {
+    scope: aiScope,
+    connection: aiConnection,
+    setConnection: (next) => {
+      if (next) saveConnection(aiScope, next);
+      else clearConnection(aiScope);
+      setAiConnection(next);
+    },
+    openConnect: () => {
+      setConnectNotice("");
+      setConnectOpen(true);
+    },
+  };
 
   stateRef.current = state;
   bookRef.current = book;
@@ -438,6 +496,9 @@ export function App() {
     sessionStorage.removeItem("cabinet-studio-active-shop");
     localStorage.removeItem("cabinet-studio-claude-chat");
     localStorage.removeItem("cabinet-studio-claude-key");
+    clearConnection(aiScope);
+    localStorage.removeItem(chatKey(aiScope));
+    setAiConnection(null);
     setBook(emptyBook());
     setAskOpen(false);
     setPendingShare(undefined);
@@ -953,6 +1014,7 @@ export function App() {
         : resolveSettings({ defaults: APP_DEFAULTS, global: state.global, client: client.layer }).settings.cutting.goalOrder;
 
   return (
+    <AiContext.Provider value={ai}>
     <Shell
       section={navOf(place)}
       onNavigate={(id) => {
@@ -966,7 +1028,7 @@ export function App() {
       onExpert={setExpert}
       ask={
         askOpen ? (
-          <AskClaude
+          <AskPanel
             projects={state.projects.map((item) => ({
               id: item.id,
               name: item.name,
@@ -1347,7 +1409,20 @@ export function App() {
           </Empty>
         )
       ) : null}
+      <ConnectSheet
+        open={connectOpen}
+        notice={connectNotice}
+        openJob={project ? { name: project.name, parts: book.parts[project.id] ?? [] } : undefined}
+        onApplyParts={(parts) => {
+          if (!project) return;
+          const projectId = project.id;
+          const next = parts.map((part) => ({ ...part, id: crypto.randomUUID() }));
+          setBook((current) => ({ ...current, parts: { ...current.parts, [projectId]: next } }));
+        }}
+        onClose={() => setConnectOpen(false)}
+      />
     </Shell>
+    </AiContext.Provider>
   );
 }
 
