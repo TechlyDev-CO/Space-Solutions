@@ -67,12 +67,23 @@ function fakeBackend() {
       }
       if (name === "mcp_token_grant") {
         const token = tables.mcp_tokens.find(
-          (row) => row.token_hash === args.p_hash && row.kind === "access" && !row.revoked_at && live(row.expires_at),
+          (row) =>
+            row.token_hash === args.p_hash && (row.kind === "access" || row.kind === "key") && !row.revoked_at && live(row.expires_at),
         );
         const grant = token && tables.mcp_grants.find((row) => row.id === token.grant_id && !row.revoked_at);
         if (!grant) return null;
         const client = tables.mcp_clients.find((row) => row.client_id === grant.client_id);
         return { grant: grant.id, user: grant.user_id, shop: grant.business_id, scope: grant.scope, client: client?.name };
+      }
+      if (name === "api_key_create") {
+        if (!member(args.p_user, args.p_shop)) throw new BackendError("not allowed");
+        const client = `key_${randomUUID()}`;
+        tables.mcp_clients.push({ client_id: client, name: `Claude (key …${args.p_last4})`, redirect_uris: [] });
+        const scope = args.p_write ? "shop:read shop:write" : "shop:read";
+        const grant = { id: randomUUID(), client_id: client, user_id: args.p_user, business_id: 7, scope, revoked_at: null };
+        tables.mcp_grants.push(grant);
+        tables.mcp_tokens.push({ token_hash: args.p_hash, grant_id: grant.id, kind: "key", family: randomUUID(), expires_at: later(525600), used_at: null, revoked_at: null });
+        return grant.id;
       }
       if (name === "mcp_rotate") {
         const token = tables.mcp_tokens.find((row) => row.token_hash === args.p_hash && row.kind === "refresh");
@@ -404,6 +415,44 @@ describe("mcp endpoint", () => {
     const result = await mcp.callTool({ name: "jobs__create", arguments: { name: "New" } });
     expect(result.isError).toBe(true);
     expect(t.tables.ai_proposals).toHaveLength(0);
+    await mcp.close();
+  });
+});
+
+describe("API keys", () => {
+  const create = (t: ReturnType<typeof setup>, jwt: string | null, body: Record<string, unknown>) =>
+    t.call("/api/keys", {
+      method: "POST",
+      headers: { "content-type": "application/json", ...(jwt ? { authorization: `Bearer ${jwt}` } : {}) },
+      body: JSON.stringify(body),
+    });
+
+  it("creates a key for a member only, shows it once and stores its hash", async () => {
+    const t = setup();
+    expect((await create(t, null, { shop: "7" })).status).toBe(401);
+    expect((await create(t, "jwt-x", { shop: "7" })).status).toBe(403);
+    expect((await create(t, "jwt-m", { shop: "nope" })).status).toBe(400);
+    const made = await create(t, "jwt-m", { shop: "7", name: "Claude Code", write: true });
+    expect(made.status).toBe(201);
+    const { key } = (await made.json()) as { key: string };
+    expect(key).toMatch(/^csk_[A-Za-z0-9_-]{40,}$/);
+    expect(t.tables.mcp_tokens.map((row) => row.token_hash)).toEqual([hashToken(key)]);
+  });
+
+  it("opens the MCP endpoint with the key's own scope", async () => {
+    const t = setup();
+    const made = await create(t, "jwt-m", { shop: "7", write: false });
+    const { key } = (await made.json()) as { key: string };
+    const transport = new StreamableHTTPClientTransport(new URL(`${ORIGIN}/mcp`), {
+      requestInit: { headers: { authorization: `Bearer ${key}` } },
+      fetch: (input, init) => t.router.handle(new Request(input, init)),
+    });
+    const mcp = new Client({ name: "test", version: "1.0.0" });
+    await mcp.connect(transport);
+    const listed = await mcp.callTool({ name: "jobs__list", arguments: {} });
+    expect(JSON.parse((listed.content as Array<{ text: string }>)[0].text)).toEqual([{ id: "41", name: "Kitchen" }]);
+    const change = await mcp.callTool({ name: "jobs__create", arguments: { name: "New" } });
+    expect(change.isError).toBe(true);
     await mcp.close();
   });
 });

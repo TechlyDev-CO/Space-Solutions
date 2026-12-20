@@ -165,7 +165,7 @@ export function ConnectorConsent(props: {
       </div>
 
       <p className="mt-4 text-[15px] text-mute">
-        You can disconnect it any time in Connect your AI → Add to Claude.
+        You can remove it any time in Connect your AI → Connect to Claude.
       </p>
     </div>
   );

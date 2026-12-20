@@ -1437,15 +1437,9 @@ export function App() {
       <ConnectSheet
         open={connectOpen}
         notice={connectNotice}
-        openJob={project ? { name: project.name, parts: book.parts[project.id] ?? [] } : undefined}
-        onApplyParts={(parts) => {
-          if (!project) return;
-          const projectId = project.id;
-          const next = parts.map((part) => ({ ...part, id: crypto.randomUUID() }));
-          setBook((current) => ({ ...current, parts: { ...current.parts, [projectId]: next } }));
-        }}
         onClose={() => setConnectOpen(false)}
         shopId={remote && shopId ? shopId : undefined}
+        shopName={businessName}
       />
     </Shell>
     </AiContext.Provider>

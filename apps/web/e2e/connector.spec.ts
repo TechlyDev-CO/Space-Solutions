@@ -69,7 +69,7 @@ test("an owner connects one AI for the whole shop", async ({ page }) => {
     }
     return route.fulfill({ json: context(null) });
   });
-  await page.route("**/rest/v1/rpc/my_connectors", (route) => route.fulfill({ json: [] }));
+  await page.route("**/my_connectors*", (route) => route.fulfill({ json: [] }));
 
   await page.goto("/");
   await expect(page.getByRole("button", { name: /Open Library/ })).toBeVisible({ timeout: 15000 });
@@ -86,10 +86,56 @@ test("an owner connects one AI for the whole shop", async ({ page }) => {
   expect(saved).toMatchObject({ provider: "anthropic", key: "sk-ant-test-abcd", monthlyLimit: 200 });
   await panel.getByRole("button", { name: "Use the shop's AI" }).click();
   await expect(page.getByRole("complementary", { name: "Ask AI" }).getByRole("button", { name: /Shop AI/ })).toBeVisible();
+});
 
-  await page.getByRole("complementary", { name: "Ask AI" }).getByRole("button", { name: /Shop AI/ }).click();
-  await dialog.getByRole("tab", { name: "Add to Claude" }).click();
-  const claude = dialog.getByRole("tabpanel", { name: "Add to Claude" });
-  await expect(claude.getByRole("textbox", { name: "Connector URL" })).toHaveValue("http://127.0.0.1:4175/mcp");
-  await expect(claude.getByText("Nothing connected yet.")).toBeVisible();
+test("connect to Claude: create a key once and copy one prompt", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await signedIn(page);
+  let created: Record<string, unknown> | null = null;
+  let connectors: unknown[] = [];
+  await page.route("**/api/keys", (route) => {
+    created = route.request().postDataJSON();
+    connectors = [
+      {
+        id: "g1",
+        client: "Claude (key …wxyz)",
+        shop: "Shop",
+        shopId: 1,
+        scope: "shop:read shop:write",
+        createdAt: new Date().toISOString(),
+        key: true,
+        expiresAt: new Date(Date.now() + 365 * 86400000).toISOString(),
+      },
+    ];
+    return route.fulfill({ status: 201, json: { id: "g1", key: "csk_test_key_wxyz" } });
+  });
+  await page.route("**/my_connectors*", (route) => route.fulfill({ json: connectors }));
+
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: /Open Library/ })).toBeVisible({ timeout: 15000 });
+  await page.getByRole("button", { name: "Ask AI" }).click();
+  await page.getByRole("complementary", { name: "Ask AI" }).getByRole("button", { name: "Connect your AI" }).click();
+  const dialog = page.getByRole("dialog", { name: "Connect your AI" });
+  // Signed in, Connect to Claude is the first tab and open.
+  await expect(dialog.getByRole("tab").first()).toHaveText("Connect to Claude");
+  const panel = dialog.getByRole("tabpanel", { name: "Connect to Claude" });
+  await expect(panel.getByText("Nothing connected yet.")).toBeVisible();
+
+  await panel.getByRole("button", { name: "Create key" }).click();
+  await expect(panel.getByLabel("Your new key")).toHaveValue("csk_test_key_wxyz");
+  expect(created).toEqual({ shop: "1", name: "Claude", write: true });
+  await panel.getByRole("button", { name: "Copy key" }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("csk_test_key_wxyz");
+  await expect(panel.getByText(/Claude \(key …wxyz\) · can suggest changes · until/)).toBeVisible();
+
+  await panel.getByRole("button", { name: "Copy prompt" }).click();
+  const prompt = await page.evaluate(() => navigator.clipboard.readText());
+  expect(prompt).toContain("http://127.0.0.1:4175/mcp");
+  expect(prompt).toContain("Ask me for my Cabinet Studio API key");
+  expect(prompt).toContain("claude mcp add --transport http cabinet-studio");
+  expect(prompt).not.toContain("csk_test_key_wxyz");
+  expect(prompt).not.toContain("Library");
+
+  await panel.getByRole("button", { name: "Done" }).click();
+  await expect(panel.getByLabel("Your new key")).toHaveCount(0);
 });

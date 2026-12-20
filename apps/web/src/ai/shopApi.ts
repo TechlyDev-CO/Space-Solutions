@@ -40,6 +40,9 @@ export interface ConnectorGrant {
   shopId: number;
   scope: string;
   createdAt: string;
+  /** True for a Cabinet Studio API key, false for an app that signed in. */
+  key?: boolean;
+  expiresAt?: string | null;
 }
 
 export interface ConnectorRequest {
@@ -130,3 +133,7 @@ export const describeConnectorRequest = (request: string) =>
 /** Approve or refuse a connector. Returns where to send the browser next (back to Claude). */
 export const answerConnectorRequest = (input: { request: string; shop: string; write: boolean; approve: boolean }) =>
   call<{ redirect: string }>("/api/oauth/consent", { method: "POST", body: JSON.stringify(input) });
+
+/** A Cabinet Studio API key for Claude. The key comes back once; only its hash is stored. */
+export const createApiKey = (input: { shop: string; name: string; write: boolean }) =>
+  call<{ id: string; key: string }>("/api/keys", { method: "POST", body: JSON.stringify(input) });

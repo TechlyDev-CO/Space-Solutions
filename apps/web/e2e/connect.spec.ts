@@ -96,30 +96,6 @@ test("openrouter callback in a new tab asks to start again", async ({ page }) =>
   await expect(page.getByText("Start the connection again")).toBeVisible();
 });
 
-test("claude plan handoff asks before replacing pieces", async ({ page, context }) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  await openConnectSheet(page);
-  await page.getByRole("tab", { name: "Use your Claude plan" }).click();
-  await page.getByLabel("Claude's answer").fill(
-    [
-      "Here is the updated list.",
-      "",
-      "```",
-      "CS2",
-      '{"parts":[{"label":"Side","qty":2,"lengthIn":30,"widthIn":12,"grain":true,"bandLong":1,"bandShort":0}]}',
-      "```",
-    ].join("\n"),
-  );
-  await page.getByRole("button", { name: "Read answer" }).click();
-  const card = page.getByRole("article", { name: /Replace the pieces in/ });
-  await expect(card).toBeVisible();
-  await card.getByRole("button", { name: "Approve" }).click();
-  await page.getByRole("dialog", { name: "Connect your AI" }).getByRole("button", { name: "Close" }).click();
-  const ask = page.getByRole("complementary", { name: "Ask AI" });
-  if (await ask.isVisible()) await ask.getByRole("button", { name: "Close" }).click();
-  await expect(page.getByRole("listitem").filter({ hasText: "Side" })).toBeVisible();
-});
-
 test("the page sets a content security policy", async ({ page }) => {
   const errors: string[] = [];
   page.on("console", (msg) => {

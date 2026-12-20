@@ -1,29 +1,25 @@
-import { useCallback, useEffect, useRef, useState, type JSX } from "react";
-import type { JobPart } from "@cabinet-studio/shop";
-import { ApprovalCard, type Decision } from "../ui/ApprovalCard";
+import { useCallback, useEffect, useState, type JSX } from "react";
 import { Dialog } from "../ui/Dialog";
 import { btnPrimary, btnQuiet, focusRing } from "../ui/cls";
 import { pickModel } from "./model";
 import { startOpenRouterConnect } from "./openrouter";
 import { PROVIDERS, type Connection, type ProviderId } from "./types";
 import { validateKey, reasonMessage } from "./validate";
-import { claudePlanPrompt, parseHandoff } from "./handoff";
 import { cn } from "cn";
 import { useAi } from "./context";
-import { AddToClaude } from "./AddToClaude";
+import { ConnectClaude } from "./ConnectClaude";
 import { ShopAiPanel } from "./ShopAiPanel";
 
 export interface ConnectSheetProps {
   open: boolean;
   notice?: string;
-  openJob?: { name: string; parts: JobPart[] };
-  onApplyParts: (parts: Omit<JobPart, "id">[]) => void;
   onClose: () => void;
-  /** The signed-in shop. Adds the shop's AI and the Claude connector, which need the server. */
+  /** The signed-in shop. Adds Connect to Claude and the shop's AI, which need the server. */
   shopId?: string;
+  shopName?: string;
 }
 
-type TabId = "one-click" | "my-key" | "claude-plan" | "shop" | "add-claude";
+type TabId = "claude" | "one-click" | "my-key" | "shop";
 
 const inputCls =
   "min-h-11 w-full rounded-xl border border-edge bg-panel px-3 " + focusRing;
@@ -31,19 +27,17 @@ const inputCls =
 const tabLabels: { id: TabId; label: string }[] = [
   { id: "one-click", label: "One click" },
   { id: "my-key", label: "Use my key" },
-  { id: "claude-plan", label: "Use your Claude plan" },
-];
-
-const shopTabLabels: { id: TabId; label: string }[] = [
-  { id: "shop", label: "For the whole shop" },
-  { id: "add-claude", label: "Add to Claude" },
 ];
 
 export function ConnectSheet(props: ConnectSheetProps): JSX.Element {
-  const { open, notice, openJob, onApplyParts, onClose, shopId } = props;
-  const tabs = shopId ? [...tabLabels, ...shopTabLabels] : tabLabels;
+  const { open, notice, onClose, shopId, shopName } = props;
+  // Signed in, Claude comes first: it needs no provider key. The shop's AI is for owners and admins.
+  const tabs: { id: TabId; label: string }[] = shopId
+    ? [{ id: "claude", label: "Connect to Claude" }, ...tabLabels, { id: "shop", label: "For the whole shop" }]
+    : tabLabels;
+  const firstTab: TabId = shopId ? "claude" : "one-click";
 
-  const [tab, setTab] = useState<TabId>("one-click");
+  const [tab, setTab] = useState<TabId>(firstTab);
   const { connection, setConnection: setConnection_ } = useAi();
   const [models, setModels] = useState<string[] | null>(null);
 
@@ -58,53 +52,16 @@ export function ConnectSheet(props: ConnectSheetProps): JSX.Element {
   const [connectedMsg, setConnectedMsg] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
 
-  const [copied, setCopied] = useState(false);
-  const [claudeAnswer, setClaudeAnswer] = useState("");
-  const [reading, setReading] = useState(false);
-  const [handoffError, setHandoffError] = useState("");
-  const [handoffResult, setHandoffResult] = useState<{
-    parts: Omit<JobPart, "id">[];
-  } | null>(null);
-  const [approvalDecision, setApprovalDecision] = useState<Decision>("pending");
-
   useEffect(() => {
     if (open) {
-      setTab("one-click");
+      setTab(firstTab);
       setModels(null);
       setKey("");
       setRemember(false);
       setConnectedMsg("");
       setErrorMsg("");
-      setCopied(false);
-      setClaudeAnswer("");
-      setReading(false);
-      setHandoffError("");
-      setHandoffResult(null);
-      setApprovalDecision("pending");
     }
-  }, [open]);
-
-  const copyTimer = useRef<ReturnType<typeof setTimeout>>(null);
-  const handleCopy = useCallback(() => {
-    const text = claudePlanPrompt(
-      openJob ?? { name: "New job" },
-      openJob?.parts ?? [],
-    );
-    navigator.clipboard.writeText(text).then(
-      () => {
-        setCopied(true);
-        if (copyTimer.current) clearTimeout(copyTimer.current);
-        copyTimer.current = setTimeout(() => setCopied(false), 2000);
-      },
-      () => setHandoffError("Couldn't copy. Allow clipboard access and try again."),
-    );
-  }, [openJob]);
-
-  useEffect(() => {
-    return () => {
-      if (copyTimer.current) clearTimeout(copyTimer.current);
-    };
-  }, []);
+  }, [open, firstTab]);
 
   const handleCheck = useCallback(async () => {
     setChecking(true);
@@ -144,31 +101,6 @@ export function ConnectSheet(props: ConnectSheetProps): JSX.Element {
     },
     [connection, setConnection_],
   );
-
-  const handleReadAnswer = useCallback(async () => {
-    setReading(true);
-    setHandoffError("");
-    setHandoffResult(null);
-    setApprovalDecision("pending");
-    const result = parseHandoff(claudeAnswer);
-    if (result.ok) {
-      setHandoffResult({ parts: result.parts });
-    } else {
-      setHandoffError(result.message);
-    }
-    setReading(false);
-  }, [claudeAnswer]);
-
-  const handleApprove = useCallback(() => {
-    if (handoffResult) {
-      onApplyParts(handoffResult.parts);
-      setApprovalDecision("approved");
-    }
-  }, [handoffResult, onApplyParts]);
-
-  const handleDecline = useCallback(() => {
-    setApprovalDecision("declined");
-  }, []);
 
   return (
     <Dialog open={open} title="Connect your AI" onClose={onClose}>
@@ -375,89 +307,16 @@ export function ConnectSheet(props: ConnectSheetProps): JSX.Element {
         </button>
       </div>
 
-      {/* Use your Claude plan */}
-      <div
-        role="tabpanel"
-        id="connect-panel-claude-plan"
-        aria-labelledby="connect-tab-claude-plan"
-        hidden={tab !== "claude-plan"}
-      >
-        <p className="mb-4 text-[15px] text-mute">
-          Have a Claude Pro or Max plan? Use it without an API key: Claude does
-          the thinking, you paste the answer back.
-        </p>
-
-        <ol className="mb-4 ml-5 list-decimal space-y-4 text-[15px]">
-          <li>
-            <p className="mb-2 font-medium">Copy the prompt</p>
-            {openJob ? (
-              <button
-                type="button"
-                className={cn(btnQuiet, "text-sm")}
-                onClick={handleCopy}
-              >
-                {copied ? "Copied" : "Copy prompt"}
-              </button>
-            ) : (
-              <p className="text-mute">
-                Open a job first to send its pieces.
-              </p>
-            )}
-          </li>
-          <li>
-            <p className="mb-2 font-medium">Open Claude</p>
-            <a
-              href="https://claude.ai/new"
-              target="_blank"
-              rel="noreferrer"
-              className="text-saw-ink underline"
-            >
-              Open Claude
-            </a>
-            <p className="mt-1 text-mute">
-              In Claude Desktop or the mobile app, start a new chat and paste it
-              there.
-            </p>
-          </li>
-          <li>
-            <p className="mb-2 font-medium">Paste Claude's answer</p>
-            {handoffError && (
-              <p role="alert" className="mb-2 text-warn">
-                {handoffError}
-              </p>
-            )}
-            <textarea
-              className={cn(inputCls, "min-h-24 resize-y")}
-              value={claudeAnswer}
-              onChange={(e) => setClaudeAnswer(e.target.value)}
-              aria-label="Claude's answer"
-              placeholder="Paste the answer Claude gave you here…"
-            />
-            <button
-              type="button"
-              className={cn(btnQuiet, "mt-2")}
-              disabled={reading || !claudeAnswer.trim() || !openJob}
-              onClick={handleReadAnswer}
-            >
-              {reading ? "Reading…" : "Read answer"}
-            </button>
-            {handoffResult && (
-              <div className="mt-3">
-                <ApprovalCard
-                  title={`Replace the pieces in ${openJob?.name ?? "this job"}?`}
-                  detail={`${handoffResult.parts.length} pieces from Claude's answer.`}
-                  decision={approvalDecision}
-                  onApprove={handleApprove}
-                  onDecline={handleDecline}
-                />
-              </div>
-            )}
-          </li>
-        </ol>
-      </div>
-
       {shopId && (
         <>
+          <div
+            role="tabpanel"
+            id="connect-panel-claude"
+            aria-labelledby="connect-tab-claude"
+            hidden={tab !== "claude"}
+          >
+            {tab === "claude" && <ConnectClaude origin={window.location.origin} shopId={shopId} shopName={shopName ?? ""} />}
+          </div>
           <div
             role="tabpanel"
             id="connect-panel-shop"
@@ -476,14 +335,6 @@ export function ConnectSheet(props: ConnectSheetProps): JSX.Element {
                 }}
               />
             )}
-          </div>
-          <div
-            role="tabpanel"
-            id="connect-panel-add-claude"
-            aria-labelledby="connect-tab-add-claude"
-            hidden={tab !== "add-claude"}
-          >
-            {tab === "add-claude" && <AddToClaude origin={window.location.origin} />}
           </div>
         </>
       )}

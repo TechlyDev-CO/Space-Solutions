@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { BackendError, type Backend, type Row } from "./backend";
-import { hashToken, randomToken } from "./crypto";
+import { hashToken, last4, randomToken } from "./crypto";
 import { requireUser } from "./gateway";
 import { HttpError, json, originOf, readForm, readJson, type Router } from "./http";
 
@@ -13,6 +13,8 @@ import { HttpError, json, originOf, readForm, readJson, type Router } from "./ht
 export const SCOPES = ["shop:read", "shop:write"] as const;
 export const ACCESS_SECONDS = 60 * 60;
 export const REFRESH_SECONDS = 30 * 24 * 60 * 60;
+/** Marks a Cabinet Studio API key, so a leaked one is easy to recognize. */
+export const API_KEY_PREFIX = "csk_";
 
 export interface GrantInfo {
   grant: string;
@@ -240,6 +242,32 @@ export function addOAuthRoutes(router: Router, backend: Backend): void {
       challenge: granted.challenge,
     });
     return json({ redirect: addQuery(granted.redirectUri, { code, state: granted.state, iss: origin }) });
+  });
+
+  // A Cabinet Studio API key, for Claude apps that send a header instead of signing in. Shown once, stored hashed.
+  router.on("POST", "/api/keys", async (request) => {
+    const { user } = await requireUser(backend, request);
+    const body = await readJson<{ shop?: string; name?: string; write?: boolean }>(request);
+    const shop = Number(body.shop);
+    if (!Number.isSafeInteger(shop) || shop <= 0) throw new HttpError(400, "Pick a shop.");
+    const key = `${API_KEY_PREFIX}${randomToken(32)}`;
+    try {
+      const id = await backend.rpc("api_key_create", {
+        p_user: user,
+        p_shop: shop,
+        p_name: String(body.name ?? "").slice(0, 100),
+        p_write: Boolean(body.write),
+        p_hash: hashToken(key),
+        p_last4: last4(key),
+      });
+      return json({ id, key }, 201);
+    } catch (error) {
+      if (error instanceof BackendError && /not allowed/.test(error.message))
+        throw new HttpError(403, "You're not a member of that shop.");
+      if (error instanceof BackendError && /too many keys/.test(error.message))
+        throw new HttpError(409, "You have 20 keys. Remove one you don't use first.");
+      throw error;
+    }
   });
 
   router.on("POST", "/oauth/token", async (request) => {
