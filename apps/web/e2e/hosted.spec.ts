@@ -297,7 +297,8 @@ test("the cut list follows the project pieces and a plan made elsewhere is never
     await page.getByRole("button", { name: "Remove", exact: true }).first().click();
   await page.getByRole("tab", { name: "Cut list" }).click();
   await expect(page.getByText("Add pieces to see a cut list.")).toBeVisible();
-  await expect.poll(() => saves.at(-1)?.pieces ?? []).toEqual([]);
+  // A null pieces value means "unchanged"; require an explicit empty list.
+  await expect.poll(() => saves.filter((save) => save.pieces !== null).at(-1)?.pieces).toEqual([]);
 });
 
 function emptyChoices() {
