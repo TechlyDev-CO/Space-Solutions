@@ -62,6 +62,7 @@ export interface CustomSheet {
 /** Customer step and per-piece choices. Stored with the job, beside the part list. */
 /** A published, encrypted cut plan kept with a project, such as one laid out in another optimizer. */
 export interface SavedGuide {
+  progressId?: string;
   id: string;
   key: string;
   sheets: number;

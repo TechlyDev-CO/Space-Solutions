@@ -51,6 +51,7 @@ async function refresh() {
       ),
       element("h2", job.title),
       element("strong", job.shop + " / " + job.project),
+      element("small", job.member ? "Project team" : "Assigned task only"),
       element("p", job.brief),
     );
     if (!ticket) row.append(button("Start task", change("take"), true));

@@ -6,11 +6,13 @@ import { shopSaves } from "../apps/web/src/shop-saves.ts";
 import { emptyBook, emptyDetails } from "../apps/web/src/book.ts";
 register("./ts-shop-loader.mjs", import.meta.url);
 const { callCommand, emptySession } = await import("../packages/shop/src/commands.ts");
-const db = new PGlite();
-await db.exec(`create role authenticated; create role anon; create schema auth; create table auth."user"(id text primary key);
-create function auth.uid() returns text language sql as $$select current_setting('app.who')$$;
+import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
+const db = new PGlite({ extensions: { pgcrypto } });
+await db.exec(`create role authenticated; create role anon; create schema auth; create table auth."user"(id text primary key,name text,email text,"emailVerified" boolean);
+create function auth.uid() returns text language sql as $$select nullif(current_setting('app.who',true),'')$$;
 grant usage on schema auth to authenticated;
-insert into auth."user" values ('a'),('b');`);
+insert into auth."user"(id) values ('a'),('b');
+insert into auth."user" values ('c','Admin','admin@example.test',true);`);
 const migrations = new URL("../migrations/", import.meta.url);
 for (const f of readdirSync(migrations)
   .filter((name) => name.endsWith(".sql"))
@@ -22,9 +24,7 @@ for (const role of ["anon", "authenticated"]) {
   await db.exec(`set role ${role}`);
   await assert.rejects(db.exec("select * from cut_guides"));
   await assert.rejects(db.exec("insert into cut_guides(payload) values ('other')"));
-  const read = async (id) => (await db.query("select read_cut_guide($1) as value", [id])).rows[0].value;
-  assert.equal(await read(guideId), "encrypted");
-  assert.equal(await read("00000000-0000-4000-8000-000000000023"), null);
+  if (role === "anon") await assert.rejects(db.query("select read_cut_guide($1)", [guideId]));
   await db.exec("reset role");
 }
 await db.exec("set role authenticated; set app.who='a'");
@@ -33,8 +33,7 @@ assert.equal((await db.query("insert into businesses(name) values('A') returning
 await db.exec(`
 insert into clients(business_id,name) values(1,'X');
 insert into projects(business_id,client_id,name) values(1,1,'Run');
-update projects set view_token='00000000-0000-4000-8000-000000000001',presentation='{"name":"Library"}' where id=1;
-insert into quotes(business_id,project_id,token,snapshot) values (1,1,'secret','{"quote":{"totalCents":15000}}');
+reset role; update cut_guides set project_id=1; set role authenticated;
 select save_cabinet_parts(1,1,'[{"id":"abc","label":"A","lengthIn":34,"widthIn":14,"qty":2,"grain":true,"bandLong":0,"bandShort":0}]','{"boxColorId":"white"}');
 insert into documents(business_id,project_id,kind,title,image) values(1,1,'render','View','data:image/jpeg;base64,abc');`);
 assert.equal((await db.query("select piece_key from parts")).rows[0].piece_key, "abc");
@@ -133,7 +132,26 @@ console.log("Repeated imports, failed writes, retry and concurrent edits passed"
 await db.exec("set app.who='b'");
 await assert.rejects(db.exec("select save_cabinet_parts(1,1,'[]',null)"));
 assert.equal((await db.query("select * from documents")).rows.length, 0);
-await db.exec("set app.who='a'; insert into memberships(business_id,user_id,role) values(1,'b','member'); set app.who='b'");
+await db.exec(
+  "set app.who='a'; insert into memberships(business_id,user_id,role) values(1,'b','member'); set app.who='b'",
+);
+assert.equal((await db.query("select * from documents")).rows.length, 0);
+const resource = async (sql, args = []) => (await db.query("select " + sql + " as result", args)).rows[0].result;
+assert.equal(await resource("read_cut_guide($1)", [guideId]), null);
+await assert.rejects(resource("set_project_access(1,0,'company','[]')"));
+await assert.rejects(db.exec("update projects set visibility='company'"));
+await db.exec("set app.who='a'");
+assert.equal(await resource("read_cut_guide($1)", [guideId]), "encrypted");
+await resource("set_project_access(1,0,'selected',$1)", [JSON.stringify([{ id: "b", share: false }])]);
+await assert.rejects(resource("set_project_access(1,0,'company','[]')"));
+await db.exec("set app.who='b'");
+assert.equal(await resource("read_cut_guide($1)", [guideId]), "encrypted");
+assert.equal(await resource("project_access(1,'share')"), false);
+await assert.rejects(resource("share_resource(1,'design','Test','{}',1,'',false,false)"));
+await db.exec("set app.who='a'");
+await resource("set_project_access(1,1,'company',$1)", [JSON.stringify([{ id: "b", share: true }])]);
+await db.exec("set app.who='b'");
+assert.equal(await resource("project_access(1,'share')"), true);
 assert.equal((await db.query("select * from documents")).rows.length, 1);
 await db.exec("select save_cabinet_parts(1,1,null,'{}')");
 assert.equal((await db.query("update businesses set name='Not allowed' returning id")).rows.length, 0);
@@ -180,54 +198,68 @@ assert.equal((await db.query("select * from documents")).rows.length, 0);
 await db.exec("set app.who='a'");
 assert.equal(await value("(select image from documents where title='Door study')"), jpeg);
 console.log("Assignments, claims, scoped drawings and atomic preview publication passed");
-await db.exec("set role anon");
-await assert.rejects(db.exec("select * from projects"));
-assert.deepEqual((await db.query("select cabinet_view('00000000-0000-4000-8000-000000000001') as v")).rows[0].v, {
-  name: "Library",
-});
-assert.equal((await db.query("select cabinet_view('00000000-0000-4000-8000-000000000002') as v")).rows[0].v, null);
-assert.equal(
-  (await db.query("select respond_quote('secret','accepted','Client') as result")).rows[0].result.status,
-  "accepted",
-);
-assert.equal((await db.query("select respond_quote('secret','declined','') as result")).rows[0].result.status, "accepted");
-console.log("SQL migrations, role isolation, atomic rollback and quote response passed");
-const token = "00000000-0000-4000-8000-000000000001";
-const messages = () => value("view_thread($1)", [token]);
-const reply = (team) => value("reply_view($1,'Visitor','Hello',$2)", [token, team]);
-await assert.rejects(inbox());
-await assert.rejects(reply(false));
-await db.exec(
-  `set role authenticated;set app.who='a';update projects set presentation='{"feedback":true}' where id=1;set app.who='';set role anon`,
-);
-await assert.rejects(reply(true));
-await reply(false);
-await db.exec("set role authenticated;set app.who='b'");
-await assert.rejects(reply(true));
-assert.deepEqual(await value("awaiting_reply()"), []);
+await value("invite_shop_member(1,'admin@example.test','admin')");
+await db.exec("set app.who='c'");
+assert.equal(await value("project_access(1,'manage')"), true);
+await assert.rejects(value("set_project_access(1,2,'private','[]')"));
 await db.exec("set app.who='a'");
-assert.equal((await value("awaiting_reply()"))[0].body, "Hello");
-assert.equal((await value("awaiting_reply()"))[0].token, token);
-assert.equal(await value("publish_view(1,null,gen_random_uuid(),'{}')"), false);
-await reply(true);
+await value("set_project_access(1,2,'private','[]')");
+await db.exec("set app.who='c'");
+assert.equal(await value("project_access(1)"), false);
+assert.deepEqual(await inbox(), []);
+await db.exec("set app.who='a'");
+const publish = (kind, data, pass = "", comments = false) =>
+  value("share_resource(1,$1,'Preview',$2,7,$3,false,$4)", [kind, JSON.stringify(data), pass, comments]);
+const guest = (token, pass = "", op = "open", team = false) =>
+  value("open_resource($1,$2,$3,'Guest','Hello',$4)", [token, pass, op, team]);
+const pass = "example passphrase";
+const token = await publish("cut", { sheets: [{}], pdf: "private", excel: "private" }, pass, true);
+const quote = await publish("quote", { quote: { totalCents: 15000 } }, pass);
+const design = await publish("design", { name: "Library" });
+await db.exec("set app.who='';set role anon");
+await assert.rejects(db.exec("select * from projects"));
+await assert.rejects(db.exec("select * from resource_links"));
+await assert.rejects(value("customer_quote($1)", [quote]));
+await assert.rejects(value("view_thread($1)", [token]));
+await assert.rejects(value("change_link(1,$1,false)", [token]));
+assert.equal((await guest(design)).snapshot.name, "Library");
+assert.equal((await guest(token)).locked, true);
+assert.equal((await guest(token, "wrong", "thread")).locked, true);
+assert.equal(await guest(token, "", "comment", true), null);
+assert.deepEqual((await guest(token, pass)).snapshot, { sheets: [{}] });
+assert.equal((await guest(token, pass, "comment")).length, 1);
+assert.equal((await guest(quote, "", "accepted")).locked, true);
+assert.equal((await guest(quote, pass, "accepted")).status, "accepted");
+assert.equal((await guest(quote, pass, "declined")).status, "accepted");
+await db.exec("set role authenticated;set app.who='b'");
 assert.deepEqual(await value("awaiting_reply()"), []);
-assert.deepEqual(
-  (await messages()).map((m) => m.team),
-  [false, true],
+assert.equal(await guest(token, "", "thread", true), null);
+await assert.rejects(value("change_link(1,$1,true)", [token]));
+await db.exec("set app.who='a'");
+assert.equal((await value("awaiting_reply()"))[0].token, token);
+assert.equal((await guest(token, "", "comment", true))[1].team, true);
+assert.deepEqual(await value("awaiting_reply()"), []);
+const successor = await value("change_link(1,$1,true)", [token]);
+assert.equal(await guest(token, pass), null);
+assert.deepEqual(await guest(successor, pass, "thread"), []);
+await assert.rejects(value("change_link(1,$1,false)", [token]));
+await value("change_link(1,$1,false)", [successor]);
+assert.equal(await guest(successor, pass), null);
+assert.equal(await guest(successor, pass, "comment"), null);
+await db.exec("reset role; update resource_links set expires_at=now()-interval '1 second';set role authenticated");
+assert.equal(await guest(quote, pass, "accepted"), null);
+assert.equal(await guest(design), null);
+const summary = await value("access_summary(1)");
+assert.equal(summary.links.length, 0);
+assert.ok(summary.history.some((e) => e.event === "Revoked"));
+console.log(
+  "Private projects, selected people, encrypted guides, expiring links, guest actions and revocation passed",
 );
-const successor = "00000000-0000-4000-8000-000000000003";
-assert.equal(await value("publish_view(1,$1,$2,$3)", [token, successor, JSON.stringify({ feedback: true })]), true);
-assert.equal(await value("publish_view(1,$1,null,null)", [token]), false);
-assert.equal(await value("publish_view(1,$1,gen_random_uuid(),'{}')", [token]), false);
-assert.deepEqual(await value("view_thread($1)", [successor]), []);
-await db.exec("set app.who='b'");
-assert.equal(await value("publish_view(1,$1,null,null)", [successor]), false);
-await db.exec("set role anon");
-await assert.rejects(value("publish_view(1,$1,null,null)", [successor]));
-assert.equal(await messages(), null);
-await assert.rejects(reply(false));
-console.log("View-only links, guest and team attribution and revocation passed");
-await db.exec("set role authenticated;set app.who='a'");
+const fileLink = await publish("image", { images: [] });
+await assert.rejects(value("make_private(1,0)"));
+assert.equal((await guest(fileLink)).kind, "image");
+await value("make_private(1,3)");
+assert.equal(await guest(fileLink), null);
 const unfinished = await value("request_work(1,'install','Measure doorway','',null,'b',null)");
 await db.exec("set app.who='b'");
 await act(unfinished, "take");
@@ -237,6 +269,6 @@ assert.equal(history.find((t) => t.id === task).state, "done");
 assert.equal(history.find((t) => t.id === task).result, "OK");
 assert.equal(history.find((t) => t.id === unfinished).state, "queued");
 await act(unfinished, "take");
-assert.equal(await value("publish_view(1,$1,null,null)", [successor]), true);
+
 console.log("Stale publications rejected, task history retained and abandoned claims released");
 await db.close();

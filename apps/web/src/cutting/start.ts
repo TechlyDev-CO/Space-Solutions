@@ -1,14 +1,10 @@
-import { getBackend } from "../backend";
+import { bytes,loadGuide } from "./saved";
 import { makePlan, type Snapshot } from "./plan";
 import { mountGuide } from "./player";
 import shell from "./shell.html?raw";
 import "./player.css";
 
 const root = document.getElementById("root")!;
-function bytes(base64: string) {
-  return Uint8Array.from(atob(base64.replaceAll("-", "+").replaceAll("_", "/")), (c) => c.charCodeAt(0));
-}
-
 // A previous viewer on another origin can offer a one-time checklist import.
 // Never change a checklist silently, or replace checks already made here.
 function offerProgress(plan: ReturnType<typeof makePlan>, id: string, value: string) {
@@ -59,20 +55,13 @@ async function openGuide(): Promise<{ id: string; snapshot: Snapshot }> {
     const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
     return { id: btoa(String.fromCharCode(...digest)), snapshot };
   }
-  // Fragment keys stay in the browser. The anonymous RPC accepts just the ID.
+  // Fragment keys stay in the browser. The signed-in workspace supplies the session.
   const match = /^#([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})\.([A-Za-z0-9_-]{43})$/.exec(
     location.hash.split("~")[0],
   );
   if (!match) throw new Error("Missing link");
   const [, id, secret] = match;
-  const backend = getBackend();
-  if (!backend) throw new Error("Backend unavailable");
-  const { data, error } = await backend.rpc("read_cut_guide", { tok: id });
-  if (error || typeof data !== "string") throw new Error("Guide unavailable");
-  const packet = bytes(data);
-  const key = await crypto.subtle.importKey("raw", bytes(secret), "AES-GCM", false, ["decrypt"]);
-  const json = await crypto.subtle.decrypt({ name: "AES-GCM", iv: packet.slice(0, 12) }, key, packet.slice(12));
-  return { id, snapshot: JSON.parse(new TextDecoder().decode(json)) };
+  return {id,snapshot:await loadGuide(id,secret)};
 }
 
 function download(id: string, name: string, type: string, content?: string) {
@@ -105,7 +94,7 @@ async function start() {
     mountGuide(plan, id);
   } catch {
     root.innerHTML =
-      "<main><h1>Couldn’t open this cut guide</h1><p>Check your connection and open the complete link again. If it has been revoked, ask the sender for a new one.</p><button>Try again</button></main>";
+      "<main><h1>Couldn’t open this cut guide</h1><p>This private link may have changed. Sign in and open the saved plan from your project.</p><a href='/'>Go to sign in</a> <button>Try again</button></main>";
     root.querySelector("button")!.onclick = () => location.reload();
   }
 }

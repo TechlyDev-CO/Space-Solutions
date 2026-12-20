@@ -1,3 +1,5 @@
+import { ManageAccess, PublishButton } from "../access/ManageAccess";
+import { loadGuide } from "../cutting/saved";
 import { Work } from "../Work";
 import { useMemo, useState, useEffect, type ReactNode } from "react";
 import { ShareView } from "./ShareView";
@@ -89,6 +91,8 @@ function ready(details: JobDetails | undefined, materials: Material[]): JobDetai
 }
 
 export function JobFlow(props: JobFlowProps) {
+  const [canShare, setCanShare] = useState(false);
+  const [images, setImages] = useState<string[]>([]);
   const [shared, setShared] = useState<string[]>([]);
   const [step, setStep] = useState(props.start === "design" ? "designer" : props.start ? "pieces" : "customer");
   const [importing, setImporting] = useState(props.start === "import");
@@ -114,7 +118,11 @@ export function JobFlow(props: JobFlowProps) {
       <div className="ss-ui mx-auto flex w-full max-w-4xl flex-col gap-5 py-4 pb-36">
         <header className="flex flex-col gap-2">
           <p className="text-sm text-mute">
-            <button type="button" className="font-medium underline-offset-2 hover:underline" onClick={props.onProjects}>
+            <button
+              type="button"
+              className="font-medium underline-offset-2 hover:underline"
+              onClick={props.onProjects}
+            >
               Projects
             </button>
             {" › "}
@@ -126,6 +134,16 @@ export function JobFlow(props: JobFlowProps) {
               {pieceCount} piece{pieceCount === 1 ? "" : "s"} · {sheetCount} sheet{sheetCount === 1 ? "" : "s"}
             </span>
           </div>
+          {props.remote && (
+            <div>
+              <ManageAccess
+                pid={props.projectId}
+                name={props.projectName}
+                onPermission={setCanShare}
+                focusDiscussion={props.focusDiscussion}
+              />
+            </div>
+          )}
           <div className="flex flex-wrap gap-1" role="tablist" aria-label="Project">
             {SURFACES.map((item) => {
               const Icon = item.icon;
@@ -147,7 +165,10 @@ export function JobFlow(props: JobFlowProps) {
           </div>
         </header>
         {details.savedGuide ? (
-          <section className="studio-panel flex flex-wrap items-center justify-between gap-3" aria-label="Saved cut plan">
+          <section
+            className="studio-panel flex flex-wrap items-center justify-between gap-3"
+            aria-label="Saved cut plan"
+          >
             <div>
               <h2 className="text-lg font-semibold">Saved cut plan</h2>
               <p className="text-sm text-mute">
@@ -161,7 +182,20 @@ export function JobFlow(props: JobFlowProps) {
                 · {details.savedGuide.stock}
               </p>
             </div>
-            <GuideButton saved={details.savedGuide} />
+            <div className="flex flex-wrap gap-2">
+              <GuideButton saved={details.savedGuide} />
+              {canShare && (
+                <PublishButton
+                  pid={props.projectId}
+                  label="Share cut guide"
+                  title={"Cut guide · " + props.projectName}
+                  prepare={async () => ({
+                    kind: "cut",
+                    snapshot: await loadGuide(details.savedGuide!.id, details.savedGuide!.key),
+                  })}
+                />
+              )}
+            </div>
           </section>
         ) : null}
         {props.surface === "cabinets" ? (
@@ -170,8 +204,8 @@ export function JobFlow(props: JobFlowProps) {
         {run.layoutChanged && step !== "designer" && (
           <div role="alert" className="studio-panel space-y-3">
             <p>
-              These pieces no longer match the layout. Regenerate the cabinet run or keep your edits and remove the drawing.
-              Existing shared links keep their saved version.
+              These pieces no longer match the layout. Regenerate the cabinet run or keep your edits and remove the
+              drawing. Existing shared links keep their saved version.
             </p>
             <div className="flex flex-wrap gap-3">
               <button
@@ -205,13 +239,58 @@ export function JobFlow(props: JobFlowProps) {
               {scene ? "Edit cabinet layout" : "Create a floor plan and walkthrough"}
             </button>
             {props.design}
-            <ShareView
-              focusDiscussion={props.focusDiscussion}
-              scene={scene}
-              documents={props.documents}
-              projectId={props.projectId}
-              projectName={props.projectName}
-            />
+            {props.remote ? (
+              (canShare && scene) || props.documents.length > 0 ? (
+                <section className="studio-panel space-y-3">
+                  <h2 className="text-lg font-semibold">
+                    {canShare ? "Share with a client or installer" : "Project images"}
+                  </h2>
+                  {canShare && scene && (
+                    <p>The floor plan and walkthrough will be included. Select any images to show with them.</p>
+                  )}
+                  {props.documents.map((doc) => (
+                    <label key={doc.id} className="flex items-center gap-3">
+                      <input
+                        type="checkbox"
+                        hidden={!canShare}
+                        disabled={!canShare}
+                        checked={images.includes(doc.id)}
+                        onChange={(e) =>
+                          setImages(e.target.checked ? [...images, doc.id] : images.filter((id) => id !== doc.id))
+                        }
+                      />
+                      <img className="size-14 rounded-lg object-cover" alt="" src={doc.image} />
+                      {doc.title}
+                    </label>
+                  ))}
+                  {canShare && (scene || props.documents.some((d) => images.includes(d.id))) && (
+                    <PublishButton
+                      pid={props.projectId}
+                      label="Share design"
+                      title={"Design · " + props.projectName}
+                      prepare={() => ({
+                        kind: "design",
+                        snapshot: {
+                          name: props.projectName,
+                          scene,
+                          images: props.documents
+                            .filter((d) => images.includes(d.id) && d.image)
+                            .map((d) => ({ image: d.image!, title: d.title })),
+                        },
+                      })}
+                    />
+                  )}
+                </section>
+              ) : null
+            ) : (
+              <ShareView
+                focusDiscussion={props.focusDiscussion}
+                scene={scene}
+                documents={props.documents}
+                projectId={props.projectId}
+                projectName={props.projectName}
+              />
+            )}
           </>
         ) : null}
         {props.surface === "tasks" && (
@@ -224,7 +303,30 @@ export function JobFlow(props: JobFlowProps) {
             onDesign={() => props.onSurface("design")}
           />
         )}
-        {props.surface === "files" ? props.files : null}
+        {props.surface === "files" ? (
+          <>
+            {props.files}
+            {canShare && props.documents.length > 0 && (
+              <section className="studio-panel space-y-3">
+                <h2 className="text-lg font-semibold">Share an individual file</h2>
+                {props.documents.map((d) => (
+                  <div key={d.id} className="flex flex-wrap items-center justify-between gap-2">
+                    <span>{d.title}</span>
+                    <PublishButton
+                      pid={props.projectId}
+                      title={d.title}
+                      label="Share image"
+                      prepare={() => ({
+                        kind: "image",
+                        snapshot: { name: d.title, images: [{ image: d.image!, title: d.title }] },
+                      })}
+                    />
+                  </div>
+                ))}
+              </section>
+            )}
+          </>
+        ) : null}
         {props.surface === "cabinets" && step === "designer" && (
           <Designer
             parts={props.parts}
@@ -283,8 +385,8 @@ export function JobFlow(props: JobFlowProps) {
         ) : null}
         {props.surface === "cabinets" && step === "cut" && run.missingStock ? (
           <p role="alert">
-            Some pieces have unavailable stock. Check the material and finish in Customer or reimport those pieces before
-            cutting.
+            Some pieces have unavailable stock. Check the material and finish in Customer or reimport those pieces
+            before cutting.
           </p>
         ) : props.surface === "cabinets" && step === "cut" ? (
           <>
@@ -312,13 +414,15 @@ export function JobFlow(props: JobFlowProps) {
                   defaultValue={props.settings.stock.kerfIn}
                   disabled={props.locked("stock.kerfIn")}
                   onBlur={(e) => {
-                    if (e.target.value && e.target.validity.valid) props.change("stock.kerfIn", e.target.valueAsNumber);
+                    if (e.target.value && e.target.validity.valid)
+                      props.change("stock.kerfIn", e.target.valueAsNumber);
                     else e.target.value = String(props.settings.stock.kerfIn);
                   }}
                 />
               </label>
             </div>
             <CutStep
+              canShare={canShare}
               projectId={props.projectId}
               groups={run.groups}
               chosen={run.chosen}
@@ -356,8 +460,16 @@ export function JobFlow(props: JobFlowProps) {
             totalLabel={total == null ? "So far" : "Total"}
             missingPrices={run.estimate.missing.length}
             onBack={index > 0 ? () => setStep(STEPS[index - 1].id) : undefined}
-            nextDisabled={step === "send" && (total == null || props.sending)}
-            nextLabel={index < STEPS.length - 1 ? `Next: ${STEPS[index + 1].label}` : "Create client link"}
+            nextDisabled={step === "send" && (total == null || props.sending || (props.remote && !canShare))}
+            nextLabel={
+              index < STEPS.length - 1
+                ? `Next: ${STEPS[index + 1].label}`
+                : props.remote
+                  ? canShare
+                    ? "Review sharing"
+                    : "Sharing restricted"
+                  : "Create client link"
+            }
             onNext={() => {
               if (index < STEPS.length - 1) setStep(STEPS[index + 1].id);
               else {

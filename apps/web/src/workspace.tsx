@@ -11,7 +11,10 @@ const root = createRoot(document.getElementById("root")!);
 
 const params = new URLSearchParams(location.search);
 const viewToken = params.get("view");
-if (viewToken) {
+if(params.has("share")){
+  void import("./access/SharedResource").then(({SharedResource})=>root.render(<SharedResource token={location.hash.slice(1)}/>));
+  window.addEventListener("hashchange",()=>location.reload());
+} else if (viewToken) {
   root.render(<SharedView token={viewToken} />);
 } else if (params.has("guide") && !params.has("token") && !params.has("quote")) {
   void import("./guided/Planner").then(({ Planner }) => root.render(<StrictMode><Planner /></StrictMode>));

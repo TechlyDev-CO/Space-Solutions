@@ -5,6 +5,7 @@ import { btnPrimary, btnQuiet } from "./ui/cls";
 
 export function Team({ shopId, saving }: { shopId: string; saving: boolean }) {
   const backend = getBackend();
+  const [role, setRole] = useState("member");
   const [shops, setShops] = useState<Array<{ id: number; name: string; owner_id: string }>>([]);
   const [members, setMembers] = useState<Array<{ userId: string; role: string }>>([]);
   const [me, setMe] = useState("");
@@ -15,7 +16,11 @@ export function Team({ shopId, saving }: { shopId: string; saving: boolean }) {
   useEffect(() => {
     if (!backend) return;
     let cancel = false;
-    Promise.all([backend.auth.getSession(), backend.from("businesses").select("id,name,owner_id"), listMembers(shopId)])
+    Promise.all([
+      backend.auth.getSession(),
+      backend.from("businesses").select("id,name,owner_id"),
+      listMembers(shopId),
+    ])
       .then(([session, rows, team]) => {
         if (cancel) return;
         if (rows.error) throw Error();
@@ -33,7 +38,11 @@ export function Team({ shopId, saving }: { shopId: string; saving: boolean }) {
     if (
       !window.confirm(
         add
-          ? "Give " + id + " access to all clients, projects and costs in this shop?"
+          ? "Add " +
+              id +
+              (role === "admin"
+                ? " as an administrator with access to all non-private projects and their costs?"
+                : " as a designer with access to company projects and costs?")
           : "Remove " + id + " from this shop?",
       )
     )
@@ -43,8 +52,8 @@ export function Team({ shopId, saving }: { shopId: string; saving: boolean }) {
     try {
       const table = backend.from("memberships");
       const result = add
-        ? await table.insert({ business_id: Number(shopId), user_id: id, role: "member" })
-        : await table.delete().eq("business_id", Number(shopId)).eq("user_id", id).eq("role", "member");
+        ? await backend.rpc("invite_shop_member", { bid: Number(shopId), account: id, member_role: role })
+        : await table.delete().eq("business_id", Number(shopId)).eq("user_id", id).in("role", ["member", "admin"]);
       if (result.error) throw Error();
       setMembers(await listMembers(shopId));
     } catch {
@@ -80,9 +89,9 @@ export function Team({ shopId, saving }: { shopId: string; saving: boolean }) {
       )}
       {me && <p className="break-all">Your account ID · {me}</p>}
       <p>
-        Owners manage shop settings, materials and membership. Designers can edit all clients and projects and see internal
-        costs. Use Work to assign a specific task to a worker or installer without adding them here.
-        Share a view or invite feedback from Design.
+        Owners manage shop membership. Administrators manage non-private projects. Designers see the client list,
+        company projects and projects shared with them, including costs. Use Work to assign a specific task to a
+        worker or installer without adding them here. Share a view or invite feedback from Design.
       </p>
       {owner && (
         <>
@@ -94,19 +103,27 @@ export function Team({ shopId, saving }: { shopId: string; saving: boolean }) {
             }}
           >
             <label>
-              Existing designer’s account ID
-              <input required name="id" autoComplete="off" placeholder="From their Shop → Team screen" />
+              Verified email or account ID
+              <input required name="id" autoComplete="off" placeholder="Existing account only" />
+            </label>
+            <label>
+              Role
+              <select value={role} onChange={(e) => setRole(e.target.value)}>
+                <option value="member">Designer</option>
+                <option value="admin">Administrator</option>
+              </select>
             </label>
             <button className={btnPrimary} disabled={busy}>
-              Add designer
+              Invite {role === "admin" ? "administrator" : "designer"}
             </button>
+            <p className="text-sm text-mute">This grants access immediately. No invitation email is sent.</p>
           </form>
           {members.map((m) => (
             <div key={m.userId} className="flex items-center justify-between gap-3 border-t py-2">
               <span className="break-all">
-                {m.role === "owner" ? "Owner" : "Designer"} · {m.userId}
+                {m.role === "owner" ? "Owner" : m.role === "admin" ? "Administrator" : "Designer"} · {m.userId}
               </span>
-              {m.role === "member" && (
+              {m.role !== "owner" && (
                 <button className={btnQuiet} disabled={busy} onClick={() => void membership(m.userId, false)}>
                   Remove
                 </button>
