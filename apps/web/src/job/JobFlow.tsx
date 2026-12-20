@@ -191,6 +191,7 @@ export function JobFlow(props: JobFlowProps) {
                   title={"Cut guide · " + props.projectName}
                   prepare={async () => ({
                     kind: "cut",
+                    sourceGuide: details.savedGuide!.id,
                     snapshot: await loadGuide(details.savedGuide!.id, details.savedGuide!.key),
                   })}
                 />

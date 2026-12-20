@@ -16,8 +16,47 @@ insert into auth."user" values ('c','Admin','admin@example.test',true);`);
 const migrations = new URL("../migrations/", import.meta.url);
 for (const f of readdirSync(migrations)
   .filter((name) => name.endsWith(".sql"))
-  .sort())
+  .sort()) {
+  if (f.endsWith("_project_access.sql")) {
+    await db.exec(`
+      insert into businesses(id,name,owner_id) overriding system value values(900,'Legacy shop','a');
+      insert into memberships values(900,'b','member');
+      insert into clients(id,business_id,name) overriding system value values(900,900,'Legacy client');
+      insert into projects(id,client_id,business_id,name) overriding system value values(900,900,900,'Legacy job');
+      insert into work_items(project_id,title,brief,kind,state,taken_by,ticket)
+        values(900,'Measure','Verify wall','install','working','b',gen_random_uuid());
+      insert into quotes(project_id,business_id,token,snapshot)
+        values(900,900,'retired','{"quote":{"projectName":"Original","totalCents":12345,"lines":[]},"documents":[]}');
+    `);
+  }
   await db.exec(readFileSync(new URL(f, migrations), "utf8"));
+}
+assert.deepEqual((await db.query("select state,ticket,taken_by from work_items where project_id=900")).rows, [
+  { state: "queued", ticket: null, taken_by: null },
+]);
+await db.exec("set role authenticated; set app.who='a'");
+const legacy = (await db.query("select access_summary(900) as info")).rows[0].info.offers[0];
+assert.equal(legacy.name, "Original");
+const reissue = () =>
+  db.query("select share_resource(900,'existing_quote','Original',$1,7,'',false,false) as tok", [
+    JSON.stringify({ quoteId: legacy.id, quote: { totalCents: 99999 } }),
+  ]);
+const first = (await reissue()).rows[0].tok;
+await assert.rejects(reissue());
+await db.query("select change_link(900,$1,false)", [first]);
+const second = (await reissue()).rows[0].tok;
+assert.notEqual(first, second);
+await db.exec("set role anon;set app.who=''");
+const openOffer = (tok) => db.query("select open_resource($1,'','accepted','Buyer','',false) as response", [tok]);
+assert.equal((await openOffer(first)).rows[0].response, null);
+assert.equal((await openOffer(second)).rows[0].response.snapshot.quote.totalCents, 12345);
+await db.exec("set role authenticated;set app.who='a'");
+assert.deepEqual((await db.query("select id::text,status from quotes where project_id=900")).rows, [
+  { id: legacy.id, status: "accepted" },
+]);
+await assert.rejects(reissue());
+await db.exec("reset role;delete from businesses where id=900;set app.who=''");
+console.log("Migration releases stranded claims and reissues the original quote without changing its terms");
 const guideId = "00000000-0000-4000-8000-000000000022";
 await db.query("insert into cut_guides(id, payload) values ($1,'encrypted')", [guideId]);
 for (const role of ["anon", "authenticated"]) {
@@ -155,7 +194,12 @@ assert.equal(await resource("project_access(1,'share')"), true);
 assert.equal((await db.query("select * from documents")).rows.length, 1);
 await db.exec("select save_cabinet_parts(1,1,null,'{}')");
 assert.equal((await db.query("update businesses set name='Not allowed' returning id")).rows.length, 0);
-await db.exec("set app.who='a'; delete from memberships where user_id='b'; set app.who='b'");
+assert.equal((await db.query("delete from clients where id=1 returning id")).rows.length, 0);
+const dropped = await resource("request_work(1,'build','Panel','',null,null,null)");
+await resource("change_work($1,'take',null,'',null)", [dropped]);
+await db.exec("set app.who='a'; delete from memberships where user_id='b'");
+assert.equal((await resource("work_inbox()")).find((t) => t.id === dropped).state, "queued");
+await db.exec("set app.who='b'");
 assert.equal((await db.query("select * from projects")).rows.length, 0);
 const value = async (sql, args = []) => (await db.query("select " + sql + " as result", args)).rows[0].result;
 const inbox = () => value("work_inbox()");
@@ -203,15 +247,56 @@ await db.exec("set app.who='c'");
 assert.equal(await value("project_access(1,'manage')"), true);
 await assert.rejects(value("set_project_access(1,2,'private','[]')"));
 await db.exec("set app.who='a'");
+const pool = await value(request.replace("'b'", "null"));
+const direct = await value(request.replace("'b'", "'c'"));
+await db.exec("set app.who='c'");
+await act(pool, "take");
+await act(direct, "take");
+const oldTicket = (await inbox()).find((t) => t.id === pool).ticket;
+await db.exec("set app.who='a'");
 await value("set_project_access(1,2,'private','[]')");
 await db.exec("set app.who='c'");
 assert.equal(await value("project_access(1)"), false);
-assert.deepEqual(await inbox(), []);
+assert.deepEqual(
+  (await inbox()).map((t) => t.id),
+  [direct],
+);
+await act(direct, "release", (await inbox())[0].ticket);
+assert.equal(await value("work_scene($1,$2)", [pool, oldTicket]), null);
+await assert.rejects(act(pool, "finish", oldTicket, jpeg));
 await db.exec("set app.who='a'");
+assert.equal((await inbox()).find((t) => t.id === pool).state, "queued");
+await act(pool, "take");
+const newTicket = (await inbox()).find((t) => t.id === pool).ticket;
+assert.notEqual(oldTicket, newTicket);
+assert.equal((await value("work_scene($1,$2)", [pool, newTicket])).units, "in");
+await assert.rejects(act(pool, "finish", oldTicket, jpeg));
+await act(pool, "finish", newTicket, jpeg);
 const publish = (kind, data, pass = "", comments = false) =>
   value("share_resource(1,$1,'Preview',$2,7,$3,false,$4)", [kind, JSON.stringify(data), pass, comments]);
 const guest = (token, pass = "", op = "open", team = false) =>
   value("open_resource($1,$2,$3,'Guest','Hello',$4)", [token, pass, op, team]);
+await assert.rejects(
+  db.exec(`insert into projects(business_id,client_id,name,job_details)
+ values(1,1,'Copy','{"savedGuide":{"id":"foreign"}}')`),
+);
+await assert.rejects(db.exec(`update projects set job_details='{"savedGuide":{"id":"foreign"}}' where id=1`));
+const saved = { guideId, plan: { sheets: [{}], pdf: "attachment" } };
+await assert.rejects(publish("saved_cut", saved));
+await db.exec("reset role");
+await db.query(
+  "update projects set job_details=jsonb_build_object('savedGuide',jsonb_build_object('id',$1::text)) where id=1",
+  [guideId],
+);
+await db.exec(
+  `set role authenticated; update projects set job_details='{"savedGuide":{"id":"foreign"}}' where id=1`,
+);
+assert.equal(await value("(select job_details#>>'{savedGuide,id}' from projects where id=1)"), guideId);
+await assert.rejects(publish("saved_cut", { ...saved, guideId: "foreign" }));
+const savedLink = await value("share_resource(1,'saved_cut','Plan',$1,7,'',true,false)", [JSON.stringify(saved)]);
+assert.deepEqual((await guest(savedLink)).snapshot, saved.plan);
+const local = await value("share_resource(1,'cut','Local',$1,7,'',true,false)", [JSON.stringify(saved.plan)]);
+assert.deepEqual((await guest(local)).snapshot, { sheets: [{}] });
 const pass = "example passphrase";
 const token = await publish("cut", { sheets: [{}], pdf: "private", excel: "private" }, pass, true);
 const quote = await publish("quote", { quote: { totalCents: 15000 } }, pass);
@@ -251,6 +336,7 @@ assert.equal(await guest(quote, pass, "accepted"), null);
 assert.equal(await guest(design), null);
 const summary = await value("access_summary(1)");
 assert.equal(summary.links.length, 0);
+assert.equal(summary.history.filter((e) => e.event === "Quote response").length, 1);
 assert.ok(summary.history.some((e) => e.event === "Revoked"));
 console.log(
   "Private projects, selected people, encrypted guides, expiring links, guest actions and revocation passed",

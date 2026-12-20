@@ -191,8 +191,12 @@ export async function resetSample(businessId: string) {
   if (existing.error) throw new Error(explain(existing.error, "The sample could not be reset."));
   for (const row of (existing.data ?? []) as Array<{ id: number; name: string }>) {
     if (row.name !== "Sample kitchen" && row.name !== "Demo Builders" && row.name !== "Demo Homes") continue;
-    const removed = await backend().from("clients").delete().eq("id", row.id);
+    const removed = await backend().from("clients").delete()
+      .eq("business_id", Number(businessId)).eq("id", row.id).select("id");
     if (removed.error) throw new Error(explain(removed.error, "The sample could not be reset."));
+    if (removed.data?.length !== 1 || String(removed.data[0].id) !== String(row.id)) {
+      throw new Error("The sample changed or you no longer have permission to reset it. Reload and try again.");
+    }
   }
   for (const sample of SAMPLE_CLIENTS) {
     const client = await insertLayer("clients", {

@@ -4,12 +4,12 @@ import type { Snapshot } from "../cutting/plan";
 import type { Scene } from "../job/design";
 
 export type Draft =
-  | { kind: "cut"; snapshot: Snapshot }
+  | { kind: "cut"; sourceGuide?: string; snapshot: Snapshot }
   | {
       kind: "design" | "image";
       snapshot: { name: string; scene?: Scene; images: { image: string; title: string }[] };
     }
-  | { kind: "quote"; snapshot: Pick<SentQuote, "quote" | "documents" | "scene"> };
+  | { kind: "quote"; offerId?: string; snapshot: Pick<SentQuote, "quote" | "documents" | "scene"> };
 
 export type Shared = Draft & { comments: boolean; downloads: boolean; status?: string; signer?: string };
 export type Person = {
@@ -27,6 +27,7 @@ export type Summary = {
   version: number;
   mode: "private" | "selected" | "company";
   people: Person[];
+  offers?: { id: string; name: string | null }[];
   links: {
     token: string | null;
     label: string;
