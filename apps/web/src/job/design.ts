@@ -2,6 +2,7 @@ import { generateObject, NoObjectGeneratedError, type LanguageModel } from "ai";
 import { z } from "zod";
 import type { Connection } from "../ai/types";
 import { createModel } from "../ai/model";
+import { sessionToken } from "../ai/shopApi";
 import type { JobPart } from "@cabinet-studio/shop";
 
 export interface RunDesign {
@@ -137,7 +138,7 @@ export async function suggestLayout(
   connection: Connection,
   brief: string,
   r: RunDesign,
-  modelFor: (c: Connection) => LanguageModel = createModel,
+  modelFor: (c: Connection) => LanguageModel = (c) => createModel(c, undefined, sessionToken),
 ) {
   let object;
   try {

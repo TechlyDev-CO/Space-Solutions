@@ -2,6 +2,19 @@
 
 Design: `docs/superpowers/specs/2026-12-20-ai-chat-and-provider-connections-design.md`. Phase 1 shipped in PR #14.
 
+## Status
+
+Built: tasks 1 to 9. Checked by server tests (fake backend, the MCP SDK client), the PGlite SQL tests, browser tests,
+and a run of the whole connector flow against the local Amplify stack (register, authorize, consent, token, refresh,
+refresh reuse, tool reads and a proposal). Not yet checked on a deployed preview:
+
+- that the app's role may call the backend as `service_role` from the server;
+- that runtime variables, `AI_SECRET` included, reach the server. The backend address and publishable key are also
+  baked into the bundle at build time, since both are public;
+- adding the connector in Claude against the preview URL.
+
+`oauth-store.ts` was folded into `oauth.ts`: the store is the `Backend` table calls.
+
 ## The server-runtime decision
 
 Amplify can run one Node.js server beside a static site (`@aws-amplifygen3/adapter-nodejs`, "static site plus API").

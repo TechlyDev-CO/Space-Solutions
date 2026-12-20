@@ -21,6 +21,8 @@ export interface Connection {
   remember: boolean;
   /** ISO time the key stops working, when the provider told us. */
   expiresAt?: string;
+  /** The shop's own AI: calls go through Cabinet Studio's gateway with the shop's key, and `key` is empty. */
+  via?: { shopId: string };
 }
 
 /** The two browser stores, injectable so tests can use fakes. */

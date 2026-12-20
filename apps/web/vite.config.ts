@@ -18,6 +18,13 @@ export default defineConfig({
   },
   server: {
     fs: { allow: [root, path.resolve(root, "../..")] },
+    // apps/server answers these in production. In development run it with: pnpm --filter @cabinet-studio/server dev
+    proxy: Object.fromEntries(
+      ["/api", "/mcp", "/oauth", "/.well-known"].map((prefix) => [
+        prefix,
+        { target: process.env.CABINET_SERVER_URL ?? "http://127.0.0.1:3010", xfwd: true },
+      ]),
+    ),
   },
   resolve: {
     alias: [

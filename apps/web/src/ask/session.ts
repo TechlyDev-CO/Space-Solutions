@@ -1,5 +1,5 @@
 import type { Material, Settings } from "@cabinet-studio/settings";
-import { emptySession, type JobPart, type ShopSession } from "@cabinet-studio/shop";
+import { callCommand, emptySession, type JobPart, type ShopSession } from "@cabinet-studio/shop";
 
 export interface ShopSnapshot {
   projects: Array<{ id: string; name: string; customer: string }>;
@@ -138,4 +138,24 @@ export function writeback(before: ShopSession, after: ShopSession, materials: Ma
       .filter((job) => !before.jobs.some((prev) => prev.id === job.id))
       .map((job) => ({ id: job.id, name: job.name, customer: job.customer })),
   };
+}
+
+/**
+ * A change Claude proposed through the connector, run now that the person approved it. Same command path and the same
+ * writeback as an approval in the chat, against the shop as it is in this tab.
+ */
+export function applyProposal(
+  shop: ShopSnapshot,
+  command: string,
+  args: Record<string, unknown>,
+): { ok: true; change: ShopWriteback } | { ok: false; error: string } {
+  const before = sessionFromShop(shop);
+  const clean = { ...args };
+  delete clean.who;
+  const outcome = callCommand(before, command, { ...clean, approved: true }, "claude");
+  if (!outcome.ok) {
+    const error = (outcome.result as { error?: unknown } | null)?.error;
+    return { ok: false, error: typeof error === "string" ? error : "That change couldn't be applied." };
+  }
+  return { ok: true, change: writeback(before, outcome.session, shop.materials) };
 }

@@ -47,6 +47,7 @@ import {
 import { clearValue, loadState, saveState, seedState, toggleLock, writeLayer, type WorkspaceState } from "./model";
 import { AskPanel, chatKey } from "./ask/AskPanel";
 import { ConnectSheet } from "./ai/ConnectSheet";
+import { ConnectorConsent } from "./ai/ConnectorConsent";
 import { AiContext, type AiContextValue } from "./ai/context";
 import { clearConnection, loadConnection, migrateLegacyKey, saveConnection } from "./ai/connections";
 import { DEFAULT_MODEL } from "./ai/model";
@@ -125,6 +126,16 @@ export function App() {
   const [surface, setSurface] = useState<ProjectSurface>("cabinets");
   const resetToken = new URLSearchParams(window.location.search).get("token");
   const quoteToken = new URLSearchParams(window.location.search).get("quote");
+  // Claude's connector sends the person here to approve it. The request id is ours; the server made it.
+  const [connectorRequest, setConnectorRequest] = useState(
+    () => new URLSearchParams(window.location.search).get("connector") ?? "",
+  );
+  function closeConnectorRequest() {
+    const url = new URL(window.location.href);
+    url.searchParams.delete("connector");
+    window.history.replaceState(null, "", url);
+    setConnectorRequest("");
+  }
 
   // The person's own AI connection. Stored per shop in this browser, never sent to the shop backend.
   const aiScope = remote ? `shop:${shopId}` : "local";
@@ -970,6 +981,7 @@ export function App() {
             Sign in to the shop
           </h1>
           <p className="text-sm text-muted-foreground">Use your invitation email and password to open your projects.</p>
+          {connectorRequest ? <p role="status" className="text-sm">Sign in to connect Claude to your shop.</p> : null}
         </div>
         {notice ? <Notice notice={notice} /> : null}
         <Card>
@@ -999,6 +1011,17 @@ export function App() {
         </Card>
         <a className="examples-entry" href="?guide">Plan a cabinet job without signing in →</a>
         <a className="examples-entry" href="?examples">Explore examples without signing in <span aria-hidden="true">→</span></a>
+        </div>
+      </div>
+    );
+  }
+
+  if (remote && connectorRequest && shopId) {
+    return (
+      <div className="welcome">
+        <div className="mx-auto flex w-full max-w-md flex-col gap-3 p-6">
+          <ConnectorConsent requestId={connectorRequest} shops={[{ id: shopId, name: businessName }]} defaultShop={shopId} />
+          <Button type="button" variant="link" onClick={closeConnectorRequest}>Go to the shop</Button>
         </div>
       </div>
     );
@@ -1039,6 +1062,7 @@ export function App() {
             settings={(project ? effectiveOf("project") : effectiveOf("shop")) ?? null}
             locks={project?.layer.locks ?? []}
             openJobId={project?.id ?? ""}
+            shopId={remote ? shopId : undefined}
             onWrite={applyClaude}
             onClose={() => setAskOpen(false)}
           />
@@ -1420,6 +1444,7 @@ export function App() {
           setBook((current) => ({ ...current, parts: { ...current.parts, [projectId]: next } }));
         }}
         onClose={() => setConnectOpen(false)}
+        shopId={remote && shopId ? shopId : undefined}
       />
     </Shell>
     </AiContext.Provider>

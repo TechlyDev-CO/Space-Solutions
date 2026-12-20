@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "tsc --noEmit --pretty false && node build.mjs",
-    "dev": "node build.mjs --watch",
+    "dev": "node build.mjs && CABINET_SERVER=1 node dist/server.mjs",
     "test": "vitest run"
   },
   "dependencies": {

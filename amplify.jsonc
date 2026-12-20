@@ -3,8 +3,10 @@
   "name": "cabinet-studio",
   "deploy": {
     "install": "pnpm install --frozen-lockfile",
-    "build": "ulimit -n \"$(ulimit -Hn)\"; pnpm --filter @cabinet-studio/settings test && pnpm --filter @cabinet-studio/cutlist test && pnpm --filter @cabinet-studio/shop test && pnpm --filter @cabinet-studio/web test && pnpm --filter @cabinet-studio/web build",
-    "output_directory": "apps/web/dist"
+    // The adapter runs the root build script (all tests, the web app, the server bundle), then packages the server
+    // beside the static app. The server answers only these paths; everything else is the static app.
+    "build": "ulimit -n \"$(ulimit -Hn)\"; pnpm exec adapter-nodejs build --entrypoint apps/server/dist/server.mjs --route /api --route /mcp --route /oauth --route /.well-known --static-dir apps/web/dist",
+    "output_directory": ".amplify"
   },
   "env": {
     "preview": {

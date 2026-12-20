@@ -19,6 +19,12 @@ const options = {
     "@cabinet-studio/cutlist": path.join(root, "../../packages/cutlist/src/index.ts"),
     "@cabinet-studio/shop": path.join(root, "../../packages/shop/src/index.ts"),
   },
+  // The backend address and publishable key are public (the web bundle carries them too). The build has them; they
+  // are the fallback in case the runtime doesn't. AI_SECRET is never baked in.
+  define: {
+    __BUILD_BACKEND_URL__: JSON.stringify(process.env.AMPLIFY_BACKEND_URL ?? ""),
+    __BUILD_PUBLISHABLE_KEY__: JSON.stringify(process.env.AMPLIFY_BACKEND_PUBLISHABLE_KEY ?? ""),
+  },
   logLevel: "info",
 };
 

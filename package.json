@@ -6,6 +6,7 @@
     "build": "pnpm --filter @cabinet-studio/settings test && pnpm --filter @cabinet-studio/cutlist test && pnpm --filter @cabinet-studio/shop test && pnpm --filter @cabinet-studio/server test && pnpm --filter @cabinet-studio/web test && pnpm --filter @cabinet-studio/web build && pnpm --filter @cabinet-studio/server build"
   },
   "devDependencies": {
+    "@aws-amplifygen3/adapter-nodejs": "1.0.0",
     "@electric-sql/pglite": "0.6.3"
   }
 }
