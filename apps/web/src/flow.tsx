@@ -232,7 +232,7 @@ export function QuoteScreen({
   );
 }
 
-function QuoteLines({ quote }: { quote: CustomerQuote }) {
+export function QuoteLines({ quote }: { quote: CustomerQuote }) {
   return (
     <dl className="grid gap-2">
       {quote.lines.map((line) => (

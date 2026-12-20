@@ -1,3 +1,4 @@
+import { readLink } from "../access/api";
 import { sampleToken, sampleView, threadKey, withViews } from "./sample-view";
 import { useEffect, useRef, useState } from "react";
 import { getBackend } from "../backend";
@@ -70,11 +71,13 @@ export function WaitingForReply({
 export function Discussion({
   token,
   team = false,
+  passphrase = "",
   focus = false,
   example,
 }: {
   token: string;
   team?: boolean;
+  passphrase?: string;
   focus?: boolean;
   example?: { messages: Message[]; post: (message: Message) => void };
 }) {
@@ -97,9 +100,9 @@ export function Discussion({
     const current = ++counter.current;
     try {
       const response = backend
-        ? await backend.rpc("view_thread", { tok: token })
+        ? { data: await readLink<Message[] | null>(token, passphrase, "thread", "", "", team), error: null }
         : { data: enabled(token) ? localMessages(token) : null, error: null };
-      if (response.error) throw Error();
+      if (response.error || (response.data && !Array.isArray(response.data))) throw Error();
       if (current === counter.current) {
         setMessages(response.data as Message[] | null);
         setError("");
@@ -135,7 +138,10 @@ export function Discussion({
       {messages?.length === 0 && <p>No comments yet. Ask a question or suggest a change.</p>}
       <ol className="space-y-3">
         {messages?.map((message, i) => (
-          <li key={i} className={"max-w-[92%] rounded-xl p-3 " + (message.team ? "ml-auto bg-saw-soft" : "bg-ply")}>
+          <li
+            key={i}
+            className={"max-w-[92%] rounded-xl p-3 " + (message.team ? "ml-auto bg-saw-soft" : "bg-ply")}
+          >
             <div className="mb-1 text-sm">
               <strong>{message.team ? "Project team" : "Guest · " + message.author}</strong> ·{" "}
               <time dateTime={message.sent}>{new Date(message.sent).toLocaleString()}</time>
@@ -167,15 +173,18 @@ export function Discussion({
                   example.post({ author: sender, team, body: message, sent: new Date().toISOString() });
                   setError("");
                 } else if (backend) {
-                  const { error, data } = await backend.rpc("reply_view", { tok: token, sender, message, as_team: team });
-                  if (error || data !== true) throw Error();
+                  const data = await readLink(token, passphrase, "comment", sender, message, team);
+                  if (!Array.isArray(data)) throw Error();
                 } else {
                   await withViews(() => {
                     const current = localMessages(token);
                     if (!enabled(token) || current.length >= 100) throw Error();
                     localStorage.setItem(
                       threadKey(token),
-                      JSON.stringify([...current, { author: sender, team, body: message, sent: new Date().toISOString() }]),
+                      JSON.stringify([
+                        ...current,
+                        { author: sender, team, body: message, sent: new Date().toISOString() },
+                      ]),
                     );
                   });
                 }

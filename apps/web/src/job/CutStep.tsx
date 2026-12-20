@@ -1,3 +1,4 @@
+import { PublishButton } from "../access/ManageAccess";
 import { GuideButton } from "../cutting/GuideButton";
 import { useState } from "react";
 import type { GroupResult, GroupSize } from "@cabinet-studio/cutlist";
@@ -14,6 +15,7 @@ import { downloadText, usd } from "./money";
 
 interface CutStepProps {
   projectId?: string;
+  canShare?: boolean;
   guided?: boolean;
   groups: GroupResult[];
   chosen: Record<string, GroupSize | null>;
@@ -25,7 +27,19 @@ interface CutStepProps {
   onUnits: (units: Settings["units"]) => void;
 }
 
-export function CutStep({ projectId = "practice", guided, groups, chosen, materials, details, settings, kerfLabel, onDetails, onUnits }: CutStepProps) {
+export function CutStep({
+  projectId = "practice",
+  canShare,
+  guided,
+  groups,
+  chosen,
+  materials,
+  details,
+  settings,
+  kerfLabel,
+  onDetails,
+  onUnits,
+}: CutStepProps) {
   checkCommand("cutlist.run", { groups: groups.length });
   const [key, setKey] = useState(groups[0]?.key ?? "");
   const active = groups.find((group) => group.key === key) ?? groups[0];
@@ -139,16 +153,18 @@ export function CutStep({ projectId = "practice", guided, groups, chosen, materi
         <p className="text-sm text-mute">
           {active.sheetCount} sheet{active.sheetCount === 1 ? "" : "s"}, {active.result.cutCount} cuts,{" "}
           {displaySize(active.result.cutLengthIn, settings.units)} of cutting.
-          {!guided && <span className="print:hidden">
-            {size?.cost == null ? (
-              <>
-                {" "}
-                Sheet price <PriceNeeded />.
-              </>
-            ) : (
-              <> {usd.format(size.cost)} per sheet.</>
-            )}
-          </span>}
+          {!guided && (
+            <span className="print:hidden">
+              {size?.cost == null ? (
+                <>
+                  {" "}
+                  Sheet price <PriceNeeded />.
+                </>
+              ) : (
+                <> {usd.format(size.cost)} per sheet.</>
+              )}
+            </span>
+          )}
           {active.unplaced.length
             ? ` Does not fit: ${active.unplaced.map((part) => `${part.label} (${part.reason})`).join("; ")}.`
             : ""}
@@ -157,7 +173,8 @@ export function CutStep({ projectId = "practice", guided, groups, chosen, materi
       {sheet && size ? (
         <div className="space-y-3">
           <h3 className="font-semibold">
-            {active.label} · {displaySize(sheet.lengthIn, settings.units)} × {displaySize(sheet.widthIn, settings.units)}
+            {active.label} · {displaySize(sheet.lengthIn, settings.units)} ×{" "}
+            {displaySize(sheet.widthIn, settings.units)}
           </h3>
           <div className="flex flex-wrap gap-3 items-center justify-between">
             <label className="font-semibold print:hidden">
@@ -179,19 +196,49 @@ export function CutStep({ projectId = "practice", guided, groups, chosen, materi
               Sheet {sheet.index} of {sheets.length}
             </span>
             <span>
-              {sheet.placements.length} pieces · {((100 * sheet.partSqIn) / (sheet.lengthIn * sheet.widthIn)).toFixed(1)}%
-              used
+              {sheet.placements.length} pieces ·{" "}
+              {((100 * sheet.partSqIn) / (sheet.lengthIn * sheet.widthIn)).toFixed(1)}% used
             </span>
             <span>
-              Kerf {displaySize(settings.stock.kerfIn, settings.units)} · Trim {displaySize(size.trimIn, settings.units)}
+              Kerf {displaySize(settings.stock.kerfIn, settings.units)} · Trim{" "}
+              {displaySize(size.trimIn, settings.units)}
             </span>
           </div>
-          {active.result.mode === "panel_saw" && !active.unplaced.length && sheets.every(s => s.cuts.length > 0) && (
-            <GuideButton projectId={projectId} snapshot={{
-              version: 1, title: active.label, sheets, trim: size.trimIn,
-              kerf: settings.stock.kerfIn, metric: settings.units.display === "mm",
-            }} />
-          )}
+          {active.result.mode === "panel_saw" &&
+            !active.unplaced.length &&
+            sheets.every((s) => s.cuts.length > 0) && (
+              <div className="flex flex-wrap gap-2">
+                <GuideButton
+                  projectId={projectId}
+                  snapshot={{
+                    version: 1,
+                    title: active.label,
+                    sheets,
+                    trim: size.trimIn,
+                    kerf: settings.stock.kerfIn,
+                    metric: settings.units.display === "mm",
+                  }}
+                />
+                {canShare && (
+                  <PublishButton
+                    pid={projectId}
+                    label="Share cut guide"
+                    title={"Cut guide · " + active.label}
+                    prepare={() => ({
+                      kind: "cut",
+                      snapshot: {
+                        version: 1,
+                        title: active.label,
+                        sheets,
+                        trim: size.trimIn,
+                        kerf: settings.stock.kerfIn,
+                        metric: settings.units.display === "mm",
+                      },
+                    })}
+                  />
+                )}
+              </div>
+            )}
           <SheetPlayer
             key={active.key + ":" + sheet.index}
             kerf={settings.stock.kerfIn}
@@ -217,7 +264,11 @@ export function CutStep({ projectId = "practice", guided, groups, chosen, materi
           >
             CSV
           </button>
-          <button type="button" className="min-h-11 rounded-full border border-edge px-4" onClick={() => window.print()}>
+          <button
+            type="button"
+            className="min-h-11 rounded-full border border-edge px-4"
+            onClick={() => window.print()}
+          >
             Print this sheet / PDF
           </button>
         </div>

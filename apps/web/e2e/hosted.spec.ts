@@ -168,6 +168,7 @@ test("hosted render handoff returns a new desktop preview to the open project", 
     const req = route.request(),
       name = new URL(req.url()).pathname.split("/").at(-1)!;
     const base = { id: 1, business_id: 1, settings: {}, locks: [] };
+    if (name === "access_summary") return route.fulfill({ json: { mode: "company", publish: true, manage: false, links: [], people: [], history: [] } });
     if (name === "request_work") {
       expect(req.postDataJSON()).toEqual({
         pid: 42,

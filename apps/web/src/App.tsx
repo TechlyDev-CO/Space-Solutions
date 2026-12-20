@@ -1,3 +1,4 @@
+import { PublishDialog } from "./access/ManageAccess";
 import { Planner } from "./guided/Planner";
 import type { GuidedJob } from "./guided/draft";
 import { Work } from "./Work";
@@ -37,7 +38,6 @@ import {
 import { Guide, type Change, type Scope } from "./guide";
 import {
   addDocument,
-  addQuote,
   finishPicture,
   loadRemoteBook,
   projectImages,
@@ -107,6 +107,7 @@ export function App() {
   const [shopId, setShopId] = useState("");
   const [guiding, setGuiding] = useState(false);
   const [members, setMembers] = useState<Array<{ userId: string; role: string }>>([]);
+  const [pendingShare,setPendingShare] = useState<SentQuote>();
   const [draftQuote, setDraftQuote] = useState<CustomerQuote | null>(null);
   const [place, setPlace] = useState<Place>({ id: "projects" });
   useEffect(() => { if (place.id !== "projects") setGuiding(false); }, [place.id]);
@@ -439,6 +440,7 @@ export function App() {
     localStorage.removeItem("cabinet-studio-claude-key");
     setBook(emptyBook());
     setAskOpen(false);
+    setPendingShare(undefined);
     setDraftQuote(null);
     mcpShopIds.current.clear();
     setState(emptyState());
@@ -619,13 +621,8 @@ export function App() {
         .map(({kind,title,image})=>({kind,title,image})),
       signer: "",
     };
-    setBusy(true);
-    try {
-      if (remote) await addQuote(shopId,sent);
-      setBook(current=>({...current,quotes:[...current.quotes,sent]}));
-    } catch (error) {
-      setNotice({tone:"error",text:error instanceof Error ? error.message : "The quote could not be saved."});
-    } finally {setBusy(false);}
+    if(remote) setPendingShare(sent);
+    else setBook(current=>({...current,quotes:[...current.quotes,sent]}));
   }
 
   async function fileNote(kind: DocNote["kind"], title: string, image?:string) {
@@ -986,6 +983,10 @@ export function App() {
         ) : null
       }
     >
+      {pendingShare && <PublishDialog pid={pendingShare.projectId} title={"Quote · "+pendingShare.projectName}
+        draft={{kind:"quote",snapshot:{quote:pendingShare.quote,scene:pendingShare.scene,documents:pendingShare.documents}}}
+        onCreated={()=>setBook(current=>({...current,quotes:[...current.quotes,pendingShare]}))}
+        onClose={()=>setPendingShare(undefined)}/>}
       {sync.error ? (
         <div className="saving max-w-sm border border-edge shadow" role="alert">
           <p>Unsaved changes. {sync.error}</p>
@@ -1063,7 +1064,7 @@ export function App() {
           materialMap={book.materialMap}
           quoteLink={(() => {
             const sent = [...book.quotes].reverse().find((item) => item.projectId === project.id);
-            return sent ? `${window.location.origin}${window.location.pathname}?quote=${sent.token}` : "";
+            return sent && !remote ? `${window.location.origin}${window.location.pathname}?quote=${sent.token}` : "";
           })()}
           onParts={(parts) => {
             const projectId = project.id;
@@ -1299,7 +1300,7 @@ export function App() {
           quote={draftQuote}
           link={(() => {
             const sent = [...book.quotes].reverse().find((item) => item.projectId === project.id);
-            return sent ? `${window.location.origin}${window.location.pathname}?quote=${sent.token}` : "";
+            return sent && !remote ? `${window.location.origin}${window.location.pathname}?quote=${sent.token}` : "";
           })()}
           onSend={() => void sendQuote()}
           onBack={() => setPlace({ id: "project" })}

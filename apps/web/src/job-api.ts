@@ -139,18 +139,6 @@ export async function addDocument(businessId: string, note: DocNote) {
   return String((data[0] as { id: number }).id);
 }
 
-export async function addQuote(businessId: string, quote: SentQuote) {
-  const { error } = await client().from("quotes").insert({
-    business_id: Number(businessId),
-    project_id: Number(quote.projectId),
-    token: quote.token,
-    status: quote.status,
-    signer: "",
-    snapshot: { quote: quote.quote, documents: quote.documents, scene: quote.scene },
-  });
-  if (error) fail("The quote could not be sent.");
-}
-
 export async function finishPicture(id: string, picture: string) {
   const { error } = await client().from("picture_jobs").update({ status: "done", picture }).eq("id", Number(id));
   if (error) fail("The picture job could not be finished.");

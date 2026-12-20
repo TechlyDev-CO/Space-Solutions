@@ -377,7 +377,7 @@ export function Work({ example, projects, project, scene, initialRender, onOpen,
               <>
                 <label>
                   Assign by account ID (optional)
-                  <input name="recipient" placeholder="Leave blank for the shop team" maxLength={200} />
+                  <input name="recipient" placeholder="Leave blank for the project team" maxLength={200} />
                 </label>
                 <p className="text-sm text-mute">
                   Anyone assigned can see this task, shop and project names, plus any attached scene. Ask them for their ID

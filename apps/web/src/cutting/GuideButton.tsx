@@ -34,6 +34,18 @@ export function GuideButton(props: Source) {
       );
     }
     window.addEventListener("message", send);
+    if ("saved" in props && props.saved.progressId) {
+      // A revoked address may still have the operator's checklist on this device.
+      try {
+        for (const suffix of ["", "-interval"]) {
+          const old = localStorage.getItem("cabinet-guide:" + props.saved.progressId + suffix);
+          const next = "cabinet-guide:" + props.saved.id + suffix;
+          if (old && !localStorage.getItem(next)) localStorage.setItem(next, old);
+        }
+      } catch {
+        /* Storage is optional. */
+      }
+    }
     modal.showModal();
     child.src = src;
     return () => window.removeEventListener("message", send);
@@ -52,7 +64,7 @@ export function GuideButton(props: Source) {
           className="m-auto h-dvh w-screen max-h-none max-w-none bg-ply p-0 text-ink"
         >
           <div className="flex h-full flex-col">
-            <button className="min-h-11 self-start px-4" type="button" onClick={() => dialog.current?.close()}>
+            <button type="button" className="min-h-11 self-start px-4" onClick={() => dialog.current?.close()}>
               {"saved" in props ? "← Back to project" : "← Back to cut list"}
             </button>
             <iframe

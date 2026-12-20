@@ -84,7 +84,15 @@ function Plan({ run, color }: { run: RunDesign; color: string }) {
   );
 }
 
-export function Presentation({ scene, desktop = false }: { scene: Scene; desktop?: boolean }) {
+export function Presentation({
+  scene,
+  desktop = false,
+  downloads = true,
+}: {
+  scene: Scene;
+  desktop?: boolean;
+  downloads?: boolean;
+}) {
   const [walk, setWalk] = useState(false);
   const host = useRef<HTMLDivElement>(null);
   const { run, box, front } = scene;
@@ -92,10 +100,10 @@ export function Presentation({ scene, desktop = false }: { scene: Scene; desktop
   return (
     <section className="studio-panel space-y-4">
       <div className="flex flex-wrap gap-2">
-        <button className={btnQuiet} aria-pressed={!walk} onClick={() => setWalk(false)}>
+        <button type="button" className={btnQuiet} aria-pressed={!walk} onClick={() => setWalk(false)}>
           Floor plan
         </button>
-        <button className={btnQuiet} aria-pressed={walk} onClick={() => setWalk(true)}>
+        <button type="button" className={btnQuiet} aria-pressed={walk} onClick={() => setWalk(true)}>
           3D walkthrough
         </button>
       </div>
@@ -118,14 +126,17 @@ export function Presentation({ scene, desktop = false }: { scene: Scene; desktop
       </div>
       <p className="text-sm text-mute">
         Single wall · {sizes.map((size, i) => "C" + (i + 1) + " " + size + "″").join(", ")} · {run.depth}″ deep ×{" "}
-        {run.height}″ high{run.doors ? " plus " + run.thickness + "″ door depth" : ""}. Confirm field dimensions and
-        clearances.
+        {run.height}″ high{run.doors ? " plus " + run.thickness + "″ door depth" : ""}. Confirm field dimensions
+        and clearances.
       </p>
       <div className="flex flex-wrap gap-2">
-        {!walk && (
+        {!walk && downloads && (
           <button
             className={btnQuiet}
-            onClick={() => downloadText("cabinet-plan.svg", host.current!.querySelector("svg")!.outerHTML, "image/svg+xml")}
+            type="button"
+            onClick={() =>
+              downloadText("cabinet-plan.svg", host.current!.querySelector("svg")!.outerHTML, "image/svg+xml")
+            }
           >
             Save floor plan
           </button>
@@ -133,6 +144,7 @@ export function Presentation({ scene, desktop = false }: { scene: Scene; desktop
         {desktop && (
           <button
             className={btnQuiet}
+            type="button"
             onClick={() =>
               downloadText(
                 "cabinet-scene.json",
@@ -147,7 +159,8 @@ export function Presentation({ scene, desktop = false }: { scene: Scene; desktop
       </div>
       {desktop && (
         <p className="text-sm text-mute">
-          In Cabinet Studio Desktop, select Choose scene &amp; render and open the downloaded JSON file. Blender saves the PNG on your computer.
+          In Cabinet Studio Desktop, select Choose scene &amp; render and open the downloaded JSON file. Blender
+          saves the PNG on your computer.
         </p>
       )}
     </section>
