@@ -190,10 +190,3 @@ button,summary { touch-action:manipulation; }
   .job-tabs button { padding:0 10px; font-size:14px; gap:6px; }
   .job-tabs button svg { display:none; }
 }
-
-/* A plan from another tool, offered once as pieces */
-.plan-import { display:grid; grid-template-columns:auto 1fr auto; gap:14px; align-items:center; padding:16px 18px; border:1px dashed var(--edge); border-radius:14px; background:var(--panel); }
-.plan-import>svg { width:28px; height:28px; color:var(--saw-ink); }
-.plan-import h2 { font-size:17px; font-weight:600; }
-.plan-import p { font-size:14px; color:var(--mute); }
-@media(max-width:560px) { .plan-import { grid-template-columns:auto 1fr; } .plan-import>button { grid-column:1/-1; } }

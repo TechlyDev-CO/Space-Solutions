@@ -219,7 +219,7 @@ test("hosted render handoff returns a new desktop preview to the open project", 
   await expect(page.getByRole("checkbox", { name: "Oak option" })).toBeVisible();
 });
 
-test("a plan made elsewhere becomes pieces once, and the cut list is made from those pieces", async ({ page }) => {
+test("the cut list follows the project pieces and a plan made elsewhere is never shown", async ({ page }) => {
   const jwt = ["{}", JSON.stringify({ sub: "owner", exp: Math.floor(Date.now() / 1000) + 3600 }), "test"]
     .map((text) => Buffer.from(text).toString("base64url"))
     .join(".");
@@ -278,19 +278,26 @@ test("a plan made elsewhere becomes pieces once, and the cut list is made from t
   });
   await page.goto("/");
   await page.getByRole("button", { name: /Open Workbook job/ }).click({ timeout: 15000 });
-  const card = page.getByRole("region", { name: "Cut plan from another tool" });
-  await expect(card).toContainText("4 panels from another tool");
-  await card.getByRole("button", { name: "Use as pieces" }).click();
-  await expect(card).toHaveCount(0);
-  await expect.poll(() => saves.at(-1)?.pieces?.map(({ label, lengthIn, widthIn, qty }) => ({ label, lengthIn, widthIn, qty }))).toEqual([
-    { label: "Shelf", lengthIn: 10, widthIn: 12, qty: 4 },
-  ]);
-  expect(saves.at(-1)?.choices.savedGuide).toEqual(savedGuide);
+  // No pieces: no cut plan, even though one is attached in the database.
+  await expect(page.getByText("panels from another tool")).toHaveCount(0);
   await page.getByRole("tab", { name: "Cut list" }).click();
-  await expect(page.getByText(/4 pieces ·/).first()).toBeVisible();
-  // With pieces in the project, the plan from elsewhere is not offered again.
+  await expect(page.getByText("Add pieces to see a cut list.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Open cut guide" })).toHaveCount(0);
+  // Adding pieces makes the plan; adding more updates it; removing them all clears it.
+  for (const line of ["2 shelves 14 x 36", "4 sides 23 x 30"]) {
+    await page.getByRole("tab", { name: "Pieces" }).click();
+    await page.getByRole("button", { name: "Type them" }).click();
+    await page.getByPlaceholder("6 shelves 14 x 36").fill(line);
+    await page.getByRole("dialog").getByRole("button", { name: "Add", exact: true }).click();
+    await page.getByRole("tab", { name: "Cut list" }).click();
+    await expect(page.getByText(line.startsWith("2") ? /^2 pieces ·/ : /^6 pieces ·/).first()).toBeVisible();
+  }
   await page.getByRole("tab", { name: "Pieces" }).click();
-  await expect(page.getByRole("region", { name: "Cut plan from another tool" })).toHaveCount(0);
+  while (await page.getByRole("button", { name: "Remove", exact: true }).count())
+    await page.getByRole("button", { name: "Remove", exact: true }).first().click();
+  await page.getByRole("tab", { name: "Cut list" }).click();
+  await expect(page.getByText("Add pieces to see a cut list.")).toBeVisible();
+  await expect.poll(() => saves.at(-1)?.pieces ?? []).toEqual([]);
 });
 
 function emptyChoices() {

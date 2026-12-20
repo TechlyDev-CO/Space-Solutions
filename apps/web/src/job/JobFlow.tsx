@@ -1,6 +1,4 @@
 import { ManageAccess, PublishButton } from "../access/ManageAccess";
-import { loadGuide } from "../cutting/saved";
-import { piecesFromPlan } from "../cutting/plan-pieces";
 import { Work } from "../Work";
 import { useMemo, useRef, useState, useEffect, type ReactNode } from "react";
 import { ShareView } from "./ShareView";
@@ -96,8 +94,6 @@ export function JobFlow(props: JobFlowProps) {
   const { surface: step, onSurface: setStep } = props;
   const tools = useRef<HTMLDivElement>(null);
   const [importing, setImporting] = useState(props.start === "import");
-  const [loadingPlan, setLoadingPlan] = useState(false);
-  const [planError, setPlanError] = useState("");
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [step]);
@@ -170,36 +166,6 @@ export function JobFlow(props: JobFlowProps) {
             ))}
           </div>
         </header>
-        {details.savedGuide && !props.parts.length ? (
-          <section className="plan-import" aria-label="Cut plan from another tool">
-            <GridIcon aria-hidden />
-            <div>
-              <h2>{details.savedGuide.panels} panels from another tool</h2>
-              <p>Turn them into pieces. The cut list is then made from your pieces.</p>
-              {planError && <p role="alert" className="text-warn">{planError}</p>}
-            </div>
-            <button
-              className="studio-action"
-              disabled={loadingPlan}
-              onClick={async () => {
-                setPlanError("");
-                setLoadingPlan(true);
-                try {
-                  const pieces = piecesFromPlan(await loadGuide(details.savedGuide!.id, details.savedGuide!.key));
-                  if (!pieces.length) throw new Error("empty");
-                  props.onParts(pieces);
-                  setStep("pieces");
-                } catch {
-                  setPlanError("Couldn't read that plan. Add the pieces instead.");
-                } finally {
-                  setLoadingPlan(false);
-                }
-              }}
-            >
-              {loadingPlan ? "Loading…" : "Use as pieces"}
-            </button>
-          </section>
-        ) : null}
         {run.layoutChanged && step !== "designer" && (
           <div role="alert" className="studio-panel space-y-3">
             <p>
