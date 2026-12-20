@@ -835,7 +835,7 @@ export function App() {
       setPlace({ id: "projects" });
       return;
     }
-    if (!shopId || sync.pending) return;
+    if (!owner || !sampleSeedEnabled() || !shopId || busy || sync.pending) return;
     setBusy(true);
     try {
       await resetSample(shopId);
@@ -983,7 +983,7 @@ export function App() {
         ) : null
       }
     >
-      {pendingShare && <PublishDialog pid={pendingShare.projectId} title={"Quote · "+pendingShare.projectName}
+      {pendingShare && <PublishDialog key={pendingShare.token} pid={pendingShare.projectId} title={"Quote · "+pendingShare.projectName}
         draft={{kind:"quote",snapshot:{quote:pendingShare.quote,scene:pendingShare.scene,documents:pendingShare.documents}}}
         onCreated={()=>setBook(current=>({...current,quotes:[...current.quotes,pendingShare]}))}
         onClose={()=>setPendingShare(undefined)}/>}
@@ -1172,8 +1172,8 @@ export function App() {
             <div className="flex max-w-lg flex-col gap-4">
               <BackupPanel onImport={(text) => void importBackup(text)} />
               <MembersScreen members={remote ? members : [{ userId: "this browser", role: "owner" }]} />
-              {!remote || sampleSeedEnabled() ? (
-                <Button type="button" variant="ghost" className="self-start" onClick={() => void resetShop()}>
+              {!remote || (owner && sampleSeedEnabled()) ? (
+                <Button type="button" variant="ghost" className="self-start" disabled={remote && (busy || sync.pending)} onClick={() => void resetShop()}>
                   Reset sample clients
                 </Button>
               ) : null}

@@ -17,6 +17,7 @@ test("project manager limits designers, publishes a protected file, and retires 
     people: [{ id: "designer", role: "member", included: false, share: false }],
     links: [] as { token: string; label: string; kind: string; expires: string; locked: boolean }[],
     history: [],
+    offers: [{ id: "8", name: "Original estimate" }],
   };
   const photo = "data:image/jpeg;base64," + (await page.screenshot({ type: "jpeg" })).toString("base64");
   let publication: { snapshot: unknown; passphrase: string; lifetime: number; files: boolean };
@@ -40,6 +41,32 @@ test("project manager limits designers, publishes a protected file, and retires 
       clients: [{ ...row, name: "Client" }],
       projects: [{ ...row, name: "Alcove", client_id: 1 }],
       documents: [{ id: 7, project_id: 1, kind: "render", title: "Oak preview", image: photo }],
+      quotes: [
+        {
+          id: 8,
+          project_id: 1,
+          status: "sent",
+          token: "internal",
+          snapshot: {
+            quote: { projectName: "Original estimate", totalCents: 15000, lines: [] },
+            documents: [],
+            scene: {
+              run: {
+                width: 72,
+                height: 34,
+                depth: 24,
+                roomDepth: 100,
+                count: 2,
+                shelves: 1,
+                doors: true,
+                thickness: 0.75,
+              },
+              box: { name: "White", color: "#ffffff" },
+              front: { name: "Oak", color: "#bca986" },
+            },
+          },
+        },
+      ],
       access_summary: summary,
     };
     if (table === "set_project_access") {
@@ -55,6 +82,11 @@ test("project manager limits designers, publishes a protected file, and retires 
       return r.fulfill({ status: 204 });
     }
     if (table === "share_resource") {
+      if (req.postDataJSON().category === "existing_quote") {
+        expect(req.postDataJSON().snapshot).toEqual({ quoteId: "8" });
+        summary.offers = [];
+        return r.fulfill({ json: randomUUID() });
+      }
       publication = req.postDataJSON();
       expect(publication.passphrase).toEqual(pass);
       expect(publication.lifetime).toBe(7);
@@ -98,6 +130,7 @@ test("project manager limits designers, publishes a protected file, and retires 
   await page.getByRole("button", { name: "Share image" }).click();
   await modal.getByText("Preview what they’ll see").click();
   await expect(modal.getByRole("img")).toBeVisible();
+  expect(await modal.getByRole("img").evaluate((node) => node.closest("form") === null)).toBe(true);
   await modal.getByLabel("Require a password").check();
   await modal.getByLabel("Link password").fill(pass);
   await modal.getByRole("button", { name: "Create shared link" }).click();
@@ -123,4 +156,48 @@ test("project manager limits designers, publishes a protected file, and retires 
   await expect(modal.getByRole("status")).toContainText("revoked");
   await expect(modal.getByText(/No active links/)).toBeVisible();
   await guest.close();
+
+  await modal.getByRole("button", { name: /Reissue quote #8/ }).click();
+  const preview = page.getByRole("dialog", { name: "Share outside the project" });
+  await preview.getByText("Preview what they’ll see").click();
+  await expect(preview.getByText("$150.00")).toBeVisible();
+  await preview.getByRole("button", { name: "3D walkthrough" }).click();
+  await expect(preview.getByLabel("Walk left or right")).toBeVisible();
+  const save = preview.getByRole("button", { name: "Save view" });
+  await expect(save).toHaveCount(0);
+  await preview.getByLabel("Show download buttons").check();
+  await expect(save).toHaveAttribute("type", "button");
+  expect(await save.evaluate((node) => node.closest("form") === null)).toBe(true);
+  await save.click();
+  await expect(preview).toBeVisible();
+  expect(summary.offers).toHaveLength(1);
+  await preview.getByRole("button", { name: "Create shared link" }).click();
+  await page.getByRole("dialog", { name: "Link created" }).getByRole("button", { name: "Done" }).click();
+  await expect(modal.getByRole("button", { name: /Reissue quote #8/ })).toHaveCount(0);
+});
+
+test("a filtered sample deletion stops the reset before any replacements are created", async ({ page }) => {
+  const writes: string[] = [];
+  await page.route("**/auth/**", (r) => r.fulfill({ json: null }));
+  await page.route("**/rest/**", (r) => {
+    const req = r.request();
+    if (req.method() !== "GET") writes.push(req.method());
+    if (req.method() === "DELETE") {
+      const query = new URL(req.url()).searchParams;
+      expect(query.get("business_id")).toBe("eq.1");
+      expect(query.get("id")).toBe("eq.5");
+      expect(query.get("select")).toBe("id");
+    }
+    return r.fulfill({ json: req.method() === "GET" ? [{ id: 5, name: "Sample kitchen" }] : [] });
+  });
+  await page.goto("/");
+  const failure = await page.evaluate(async (path) => {
+    const { resetSample } = await import(path);
+    return resetSample("1").then(
+      () => "",
+      (error: Error) => error.message,
+    );
+  }, "/src/api.ts");
+  expect(failure).toContain("no longer have permission");
+  expect(writes).toEqual(["DELETE"]);
 });

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { panels, type Scene } from "./design";
 import { btnQuiet } from "../ui/cls";
 
-export default function Room({ scene }: { scene: Scene }) {
+export default function Room({ scene, downloads = true }: { scene: Scene; downloads?: boolean }) {
   const host = useRef<HTMLDivElement>(null);
   const [unavailable, setUnavailable] = useState(false);
   const [position, setPosition] = useState(50);
@@ -27,7 +27,15 @@ export default function Room({ scene }: { scene: Scene }) {
         const camera = new T.PerspectiveCamera(54, 1, 0.05, 6000);
         const { width: w, height: h, depth: d, roomDepth } = scene.run;
         const objects: InstanceType<typeof T.Mesh>[] = [];
-        function block(x: number, y: number, z: number, width: number, height: number, depth: number, color: string) {
+        function block(
+          x: number,
+          y: number,
+          z: number,
+          width: number,
+          height: number,
+          depth: number,
+          color: string,
+        ) {
           const mesh = new T.Mesh(
             new T.BoxGeometry(width, height, depth),
             new T.MeshStandardMaterial({ color, roughness: 0.64 }),
@@ -49,7 +57,13 @@ export default function Room({ scene }: { scene: Scene }) {
         key.target.position.set(w / 2, h / 2, d / 2);
         key.castShadow = true;
         const size = Math.max(w, h, d) + 20;
-        Object.assign(key.shadow.camera, { left: -size, right: size, top: size, bottom: -size, far: 5 * size + 500 });
+        Object.assign(key.shadow.camera, {
+          left: -size,
+          right: size,
+          top: size,
+          bottom: -size,
+          far: 5 * size + 500,
+        });
         key.shadow.mapSize.set(2048, 2048);
         key.shadow.normalBias = 0.05;
         world.add(key, key.target);
@@ -112,19 +126,22 @@ export default function Room({ scene }: { scene: Scene }) {
           Step back
           <input type="range" value={distance} onChange={(e) => setDistance(+e.target.value)} />
         </label>
-        <button
-          className={btnQuiet}
-          onClick={() => {
-            const canvas = host.current?.querySelector("canvas");
-            if (!canvas) return;
-            const link = document.createElement("a");
-            link.href = canvas.toDataURL();
-            link.download = "cabinet-view.png";
-            link.click();
-          }}
-        >
-          Save view
-        </button>
+        {downloads && (
+          <button
+            type="button"
+            className={btnQuiet}
+            onClick={() => {
+              const canvas = host.current?.querySelector("canvas");
+              if (!canvas) return;
+              const link = document.createElement("a");
+              link.href = canvas.toDataURL();
+              link.download = "cabinet-view.png";
+              link.click();
+            }}
+          >
+            Save view
+          </button>
+        )}
       </div>
     </div>
   );

@@ -109,7 +109,7 @@ export function Presentation({
       </div>
       {walk ? (
         <Suspense fallback={<p>Loading 3D…</p>}>
-          <Room scene={scene} />
+          <Room scene={scene} downloads={downloads} />
         </Suspense>
       ) : (
         <div ref={host}>

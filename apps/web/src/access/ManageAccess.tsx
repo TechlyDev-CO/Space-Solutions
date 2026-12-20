@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import LockKeyhole from "lucide-react/icons/lock-keyhole";
 import Link2 from "lucide-react/icons/link-2";
 import Users from "lucide-react/icons/users";
 import History from "lucide-react/icons/history";
 import ShieldCheck from "lucide-react/icons/shield-check";
+import { getBackend } from "../backend";
 import { Dialog } from "../ui/Dialog";
 import { btnPrimary, btnQuiet } from "../ui/cls";
 import { Discussion } from "../job/Discussion";
@@ -64,41 +65,7 @@ export function PublishDialog({ pid, title, draft, onClose, onCreated }: Publica
           </button>
         </div>
       ) : (
-        <form
-          className="studio-form"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            if (busy) return;
-            const form = new FormData(e.currentTarget);
-            const passphrase = String(form.get("password") ?? "");
-            if (locked && (passphrase.trim().length < 12 || new TextEncoder().encode(passphrase).length > 72)) {
-              setError("Use at least 12 characters and no more than 72 bytes.");
-              return;
-            }
-            setError("");
-            setBusy(true);
-            try {
-              const next = await call<string>("share_resource", {
-                pid: Number(pid),
-                category: draft.kind,
-                title: title.slice(0, 200),
-                snapshot: draft.snapshot,
-                lifetime: Number(form.get("days")),
-                passphrase,
-                files,
-                feedback: comments,
-              });
-              if (!next) throw Error();
-              setToken(next);
-              onCreated?.();
-              window.dispatchEvent(new Event(refresh));
-            } catch {
-              setError("Link not created. Check your sharing permissions, connection and file sizes.");
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
+        <div className="studio-form">
           <p className="break-words font-semibold">{title}</p>
           <p className="rounded-xl bg-ply p-3 text-sm">
             Anyone with the link{locked ? " and password" : ""} can open this snapshot without signing in. The rest
@@ -110,51 +77,90 @@ export function PublishDialog({ pid, title, draft, onClose, onCreated }: Publica
               <ResourcePreview resource={{ ...draft, comments, downloads: files }} />
             </div>
           </details>
-          <label>
-            Expires after
-            <select name="days" defaultValue="7">
-              {[1, 7, 14, 30, 90].map((d) => (
-                <option key={d} value={d}>
-                  {d} {d === 1 ? "day" : "days"}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex items-center gap-2">
-            <input type="checkbox" checked={locked} onChange={(e) => setLocked(e.target.checked)} />
-            Require a password
-          </label>
-          {locked && (
+          <form
+            className="studio-form"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (busy) return;
+              const form = new FormData(e.currentTarget);
+              const passphrase = String(form.get("password") ?? "");
+              if (locked && (passphrase.trim().length < 12 || new TextEncoder().encode(passphrase).length > 72)) {
+                setError("Use at least 12 characters and no more than 72 bytes.");
+                return;
+              }
+              setError("");
+              setBusy(true);
+              try {
+                const next = await call<string>("share_resource", {
+                  pid: Number(pid),
+                  title: title.slice(0, 200),
+                  ...(draft.kind === "quote" && draft.offerId
+                    ? { category: "existing_quote", snapshot: { quoteId: draft.offerId } }
+                    : draft.kind === "cut" && draft.sourceGuide
+                      ? { category: "saved_cut", snapshot: { guideId: draft.sourceGuide, plan: draft.snapshot } }
+                      : { category: draft.kind, snapshot: draft.snapshot }),
+                  lifetime: Number(form.get("days")),
+                  passphrase,
+                  files,
+                  feedback: comments,
+                });
+                if (!next) throw Error();
+                setToken(next);
+                onCreated?.();
+                window.dispatchEvent(new Event(refresh));
+              } catch {
+                setError("Link not created. Check your sharing permissions, connection and file sizes.");
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
             <label>
-              Link password
-              <input
-                autoComplete="new-password"
-                name="password"
-                type="password"
-                minLength={12}
-                required
-                placeholder="At least 12 characters"
-              />
+              Expires after
+              <select name="days" defaultValue="7">
+                {[1, 7, 14, 30, 90].map((d) => (
+                  <option key={d} value={d}>
+                    {d} {d === 1 ? "day" : "days"}
+                  </option>
+                ))}
+              </select>
             </label>
-          )}
-          {includeFiles && (
             <label className="flex items-center gap-2">
-              <input type="checkbox" checked={files} onChange={(e) => setFiles(e.target.checked)} />
-              {draft.kind === "cut" ? "Include PDF and Excel downloads" : "Show download buttons"}
+              <input type="checkbox" checked={locked} onChange={(e) => setLocked(e.target.checked)} />
+              Require a password
             </label>
-          )}
-          <label className="flex items-center gap-2">
-            <input type="checkbox" checked={comments} onChange={(e) => setComments(e.target.checked)} />
-            Allow comments
-          </label>
-          <p className="text-sm text-mute">
-            People can still capture visible content. Revoking a link stops future access.
-          </p>
-          {error && <p role="alert">{error}</p>}
-          <button type="submit" className={btnPrimary} disabled={busy}>
-            {busy ? "Creating…" : "Create shared link"}
-          </button>
-        </form>
+            {locked && (
+              <label>
+                Link password
+                <input
+                  autoComplete="new-password"
+                  name="password"
+                  type="password"
+                  minLength={12}
+                  required
+                  placeholder="At least 12 characters"
+                />
+              </label>
+            )}
+            {includeFiles && (
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={files} onChange={(e) => setFiles(e.target.checked)} />
+                {draft.kind === "cut" ? "Include PDF and Excel downloads" : "Show download buttons"}
+              </label>
+            )}
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={comments} onChange={(e) => setComments(e.target.checked)} />
+              Allow comments
+            </label>
+            <p className="text-sm text-mute">
+              People can still capture visible content. Revoking a link stops future access.
+            </p>
+            {error && <p role="alert">{error}</p>}
+            <button type="submit" className={btnPrimary} disabled={busy}>
+              {busy ? "Creating…" : "Create shared link"}
+            </button>
+          </form>
+        </div>
       )}
     </Dialog>
   );
@@ -214,6 +220,8 @@ export function ManageAccess({
   focusDiscussion: string;
 }) {
   const [info, setInfo] = useState<Summary>();
+  const [offer, setOffer] = useState<Extract<Draft, { kind: "quote" }>>();
+  const offerRequest = useRef(0);
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<Tab>("People");
   const [busy, setBusy] = useState(false);
@@ -250,6 +258,28 @@ export function ManageAccess({
       setOpen(true);
     }
   }, [focusDiscussion]);
+  async function previewOffer(id: string) {
+    const request = ++offerRequest.current;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const { data, error } = await getBackend()!
+        .from("quotes")
+        .select("snapshot")
+        .eq("id", id)
+        .eq("project_id", Number(pid))
+        .eq("status", "sent");
+      const snapshot = data?.[0]?.snapshot;
+      if (error || !Array.isArray(snapshot?.quote?.lines) || !Array.isArray(snapshot?.documents)) throw Error();
+      if (request === offerRequest.current) setOffer({ kind: "quote", offerId: id, snapshot });
+    } catch {
+      if (request === offerRequest.current)
+        setError("Could not load the original quote. Reopen Manage access to check its status.");
+    } finally {
+      setBusy(false);
+    }
+  }
   async function perform(action: () => Promise<unknown>, message: string) {
     setBusy(true);
     setNotice("");
@@ -289,7 +319,15 @@ export function ManageAccess({
         )}
       </button>
       {open && (
-        <Dialog open title="Manage access" onClose={() => setOpen(false)}>
+        <Dialog
+          open
+          title="Manage access"
+          onClose={() => {
+            offerRequest.current++;
+            setOpen(false);
+            setOffer(undefined);
+          }}
+        >
           <div className="space-y-4 text-sm">
             <h4 className="break-words text-base font-semibold">{name}</h4>
             <div className="flex flex-wrap gap-1 rounded-xl bg-ply p-1">
@@ -364,6 +402,26 @@ export function ManageAccess({
                     No active links. Choose Share on a cut guide, design, image or quote to create one.
                   </p>
                 )}
+                {!!info.offers?.length && (
+                  <section className="space-y-2 border-t pt-3">
+                    <strong>Pending quotes without a link</strong>
+                    <p>
+                      Review the original price and files before creating a new link. Changes to the project won’t
+                      affect this quote.
+                    </p>
+                    {info.offers.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className={btnQuiet}
+                        disabled={busy}
+                        onClick={() => void previewOffer(item.id)}
+                      >
+                        Reissue quote #{item.id} · {item.name || name}
+                      </button>
+                    ))}
+                  </section>
+                )}
                 {info.links.map((link, i) => (
                   <section className="space-y-3 border-t py-3" key={link.token ?? i}>
                     <strong className="block break-words">{link.label}</strong>
@@ -433,6 +491,14 @@ export function ManageAccess({
             )}
           </div>
         </Dialog>
+      )}
+      {open && offer && (
+        <PublishDialog
+          pid={pid}
+          draft={offer}
+          title={"Quote · " + offer.snapshot.quote.projectName}
+          onClose={() => setOffer(undefined)}
+        />
       )}
     </>
   );
