@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 test("design lists repeated pictures once", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: /Next up/ }).click();
+  await page.getByRole("button", { name: "Open project" }).click();
   await page.getByRole("tab", { name: "Design" }).click();
   await expect(page.getByRole("heading", { name: "Design" })).toBeVisible();
   await page.getByRole("button", { name: "New picture" }).click();
@@ -23,17 +23,16 @@ test("design lists repeated pictures once", async ({ page }) => {
 
 test("the sample kitchen job has parts, a cut list, a price, and pictures", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: /Next up/ }).click();
+  await page.getByRole("button", { name: "Open project" }).click();
   await expect(page.getByRole("heading", { name: "Sample kitchen" })).toBeVisible();
-  await page.getByRole("button", { name: "Next: Pieces" }).click();
   const side = page.getByRole("listitem").filter({ hasText: "B1-Side-L" });
   await expect(side).toContainText("30 1/2 in × 23 1/4 in");
   await page.getByRole("button", { name: "Next: Cut list" }).click();
   await expect(page.getByRole("heading", { name: "Cut list" })).toBeVisible();
   await expect(page.getByRole("tab", { name: /Melamine 3\/4, White/ })).toBeVisible();
   await expect(page.getByRole("tab", { name: /Melamine 3\/4, Maple/ })).toBeVisible();
-  await page.getByRole("button", { name: "Next: Price" }).click();
-  await expect(page.getByRole("heading", { name: "Price" })).toBeVisible();
+  await page.getByRole("button", { name: "Next: Cost & Joist" }).click();
+  await expect(page.getByRole("heading", { name: "Cost" })).toBeVisible();
   await expect(page.getByText("Make it")).toBeVisible();
   await page.getByRole("tab", { name: "Design" }).click();
   await expect(page.getByText("Kitchen", { exact: true })).toBeVisible();
@@ -41,12 +40,14 @@ test("the sample kitchen job has parts, a cut list, a price, and pictures", asyn
 
 test("a cabinet job accepts a typed piece", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: /Next up/ }).click();
-  await expect(page.getByText("Quote name")).toBeVisible();
+  await page.getByRole("button", { name: "Open project" }).click();
+  await page.getByRole("button", { name: "Menu" }).click();
   await expect(page.getByRole("button", { name: "Simple" })).toBeVisible();
-  const next = page.getByRole("button", { name: "Next: Pieces" });
-  await expect(next).toBeVisible();
-  await next.click();
+  await page.getByRole("button", { name: "Menu" }).click();
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("button", { name: "Project details" }).click();
+  await expect(page.getByText("Quote name")).toBeVisible();
+  await page.getByRole("button", { name: "Back to pieces" }).click();
   await page.getByRole("button", { name: "Type them" }).click();
   await page.getByPlaceholder("6 shelves 14 x 36").fill("6 shelves 14 x 36");
   await page.getByRole("dialog").getByRole("button", { name: "Add", exact: true }).click();
@@ -104,7 +105,7 @@ test("ask ai streams, reads an attached file and asks before a change", async ({
   });
   await page.addInitScript((value) => sessionStorage.setItem("cabinet-studio-ai:local", value), anthropicConnection);
   await page.goto("/");
-  await page.getByRole("button", { name: /Next up/ }).click();
+  await page.getByRole("button", { name: "Open project" }).click();
   await page.getByRole("button", { name: "Ask AI" }).click();
   const panel = page.getByRole("complementary", { name: "Ask AI" });
   await expect(panel).toBeVisible();
@@ -124,13 +125,12 @@ test("ask ai streams, reads an attached file and asks before a change", async ({
   await expect(panel.getByText("Added 2 test shelves.")).toBeVisible();
   expect(bodies[1]).toContain("The person approved pieces.add.");
   await panel.getByRole("button", { name: "Close" }).click();
-  await page.getByRole("button", { name: "Next: Pieces" }).click();
   await expect(page.getByText("Test shelf").first()).toBeVisible();
 });
 
 test("ask ai without a connection offers to connect", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: /Next up/ }).click();
+  await page.getByRole("button", { name: "Open project" }).click();
   await page.getByRole("button", { name: "Ask AI" }).click();
   const panel = page.getByRole("complementary", { name: "Ask AI" });
   await expect(panel.getByLabel("Message")).toHaveCount(0);
@@ -138,10 +138,10 @@ test("ask ai without a connection offers to connect", async ({ page }) => {
   await expect(page.getByRole("dialog", { name: "Connect your AI" })).toBeVisible();
   await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
   const wide = (page.viewportSize()?.width ?? 0) >= 1000;
-  if (wide) await expect(page.getByRole("button", { name: "Next: Pieces" })).toBeVisible();
+  if (wide) await expect(page.getByRole("button", { name: "Next: Cut list" })).toBeVisible();
   await panel.getByRole("button", { name: "Close" }).click();
   await expect(page.getByRole("complementary", { name: "Ask AI" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Next: Pieces" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Next: Cut list" })).toBeVisible();
 });
 
 test("a job created through the Cabinet Studio MCP shows up in the shop", async ({ page }) => {
@@ -165,8 +165,7 @@ test("a job created through the Cabinet Studio MCP shows up in the shop", async 
     return added;
   });
   expect(imported.added).toBe(1);
-  await page.getByRole("button", { name: "Open Sample from MCP Panel saw" }).click();
-  await page.getByRole("button", { name: "Next: Pieces" }).click();
+  await page.getByRole("button", { name: /Open Sample from MCP/ }).click();
   await expect(page.getByRole("listitem").filter({ hasText: "MCP-Shelf" })).toContainText("34 1/2 in × 24 in");
   await page.getByRole("tab", { name: "Design" }).click();
   await expect(page.getByRole("article").getByText("Floor plan", { exact: true })).toBeVisible();
@@ -174,10 +173,10 @@ test("a job created through the Cabinet Studio MCP shows up in the shop", async 
 
 test("the shop opens the price book, a backup, and every setting", async ({ page }) => {
   await page.goto("/");
+  await page.getByRole("button", { name: "Menu" }).click();
   await page.getByRole("button", { name: "Expert", exact: true }).click();
-  const menu = page.getByRole("button", { name: "Menu" });
-  if (await menu.isVisible()) await menu.click();
-  await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: "Shop", exact: true }).click();
+  if ((page.viewportSize()?.width ?? 0) < 780) await page.locator("#site-menu").getByRole("button", { name: "Materials & rates" }).click();
+  else await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: "Materials & rates" }).click();
   await page.getByRole("tab", { name: "Data" }).click();
   await expect(page.getByRole("heading", { name: "Cabinet Quote backup" })).toBeVisible();
   await page.getByRole("tab", { name: "Price book" }).click();

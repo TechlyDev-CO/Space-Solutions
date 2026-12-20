@@ -4,17 +4,25 @@ Plan, cut, price and present cabinet jobs.
 
 Start from a Cabinet Vision export, design a cabinet run with AI, or enter pieces by hand. Jump between steps as the job changes.
 
-1. **Pieces** – import a Cabinet Vision CUT or Collada export, a CSV, or type pieces in.
-2. **Cut list** – a step-by-step cutting plan per sheet for a panel saw or CNC, or a subcontract estimate.
-3. **Price** – cost per piece, total cost of the job, and a suggested sale price. Missing rates are flagged.
-4. **Present** – floor plan, 3D walkthrough, renders and separate design and quote links.
+Each project has four tabs:
+
+1. **Design** – floor plan, 3D walkthrough and renders, or design a cabinet run from wall measurements.
+2. **Pieces** – import a Cabinet Vision CUT or Collada export, a CSV, or type pieces in.
+3. **Cut list** – a step-by-step cutting plan per sheet for a panel saw or CNC, or a subcontract estimate.
+4. **Cost & Joist** – cost per piece, total cost of the job and a suggested sale price, plus a ready-to-copy Joist line. Missing rates are flagged.
+
+Project details, files, tasks and the client quote link are under **More**.
+
+## Hand off to Joist
+
+Cabinet Studio does not connect to Joist: Joist has no public API. When the price is complete, **Cost & Joist** shows one customer-facing line (item name, description, quantity 1, rate) with a Copy button per field and an **Open Joist** link. Paste it into a new or existing Joist estimate. If sales tax is already in the rate, leave tax off that line in Joist. Internal costs and the breakdown never appear in the copied text. Save the **Joist estimate #** on the project to find it again from the Projects search. Edits after copying do not reach Joist: copy again.
 
 ## Plan with your own materials
 
-Open **Projects** to save work to a shop, or try `/?guide` without signing in. The public guide keeps the draft in memory until you leave. Describe a job such as “Design three open bookcases for a 90-inch wall”, paste a CS1 layout from Claude Desktop, import an export, or type “6 shelves 28.5 x 14.5”. Guided chat recognizes common descriptions locally. Claude Desktop runs separately under the user's account.
+Choose **New project → Guided setup** to save work to a shop, or try `/?guide` without signing in. The public guide keeps the draft in memory until you leave. Describe a job such as “Design three open bookcases for a 90-inch wall”, paste a CS1 layout from Claude Desktop, import an export, or type “6 shelves 28.5 x 14.5”. Guided chat recognizes common descriptions locally. Claude Desktop runs separately under the user's account.
 
 - **Answers** lets you change earlier choices and suggested settings, including dimensions, sheet size, grain, kerf and pricing. A generated run uses the measured thickness for sides, shelves and the applied back. Slab doors may use a different finish at the same thickness. Imported and typed pieces keep their dimensions.
-- **Manage materials → New material** adds a reusable panel, finish and sheet size to the shop. Choose **Another sheet material** inside a job for one-off stock. Saving a guided job keeps its measured materials and prices with that project.
+- **Materials & rates → New material** adds a reusable panel, finish and sheet size to the shop. Choose **Another sheet material** inside a job for one-off stock. Saving a guided job keeps its measured materials and prices with that project.
 - Check direction before cutting. The guide preserves grain locks from imports. A direction lock does not match veneer patterns across neighboring parts. Check individual edge codes, face finishing, joinery, tool clearances and hardware allowances before quoting or machining.
 - The optimizer works with rectangular panels. Individual boards need a separate lumber takeoff for usable widths, defects and milling losses. Allow for seasonal movement even on ready-made solid panels.
 
@@ -34,7 +42,7 @@ The private cut viewer needs both an authenticated project session and its encry
 
 ## Try a workflow
 
-Choose **Explore examples** on the sign-in or Projects screen, or open `/?examples`. The seven examples use fictional data. Changes live in memory until you reload or reset the example. No account or API key is needed.
+Choose **Explore examples** on the sign-in screen or in the menu, or open `/?examples`. The seven examples use fictional data. Changes live in memory until you reload or reset the example. No account or API key is needed.
 
 - **Utility room** — inspect a mapped Cabinet Vision CUT export, compare two finishes, change the markup and download a client quote or internal cost report.
 - **Workshop shelving** — step through 30 panel saw cuts across four sheets, print the guide or compare CNC nesting. The layout CSV contains placements only. Verify toolpaths in CAM.
@@ -44,7 +52,7 @@ The examples never call an AI provider, publish a link or send a message to anot
 
 ## Work with a team
 
-- **Plan team work** opens project tasks immediately. **Share an existing design** takes you straight to the gallery. Both paths work without a cabinet layout or prices.
+- **New project → More options** has **Plan team work**, which opens project tasks immediately, and **Share an existing design**, which takes you straight to the gallery. Both paths work without a cabinet layout or prices.
 - **Work** brings shop tasks and direct assignments together. Choose a type, write a brief and set an optional due date. Leave the account ID blank for project work, or get an installer’s ID from their Work page. Direct assignment grants access to the task, shop and project names, and any attached scene. If a team member loses project access, their unassigned work returns to the queue with its drawing intact. The old claim ticket expires immediately. Shop membership grants much broader access, including costs.
 - Open **Tasks** in a project to request a render with a snapshot of its current layout and finishes. A later edit does not silently change a queued render. Cancel and recreate a task to change that snapshot.
 - [Desktop setup](apps/desktop/README.md) covers local Blender rendering and handoffs to other design tools. The web and desktop apps use the same Amplify Gen 3 backend. Task claims and preview publication are handled by database functions. Original CAD files and full-resolution renders stay on the workstation.

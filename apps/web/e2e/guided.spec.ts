@@ -4,6 +4,10 @@ async function answer(page: Page, value: string) {
   await page.locator(".gd-input :is(input,textarea)").fill(value);
   await page.getByRole("button", { name: /^Continue/ }).click();
 }
+async function openGuide(page: Page) {
+  await page.getByRole("button", { name: "New project" }).click();
+  await page.getByRole("button", { name: /^Guided setup/ }).click();
+}
 async function chat(page: Page, text: string) {
   await page.getByLabel("Describe your project").fill(text);
   await page.getByRole("button", { name: "Start guided project" }).click();
@@ -14,6 +18,15 @@ async function edit(page: Page, label: RegExp) {
 }
 async function fits(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+}
+async function openMaterials(page: Page) {
+  await expect(page.getByRole("heading", { name: "Projects", exact: true })).toBeVisible();
+  if ((page.viewportSize()?.width ?? 0) < 780) {
+    await page.getByRole("button", { name: "Menu" }).click();
+    await page.locator("#site-menu").getByRole("button", { name: "Materials & rates" }).click();
+  } else {
+    await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: "Materials & rates" }).click();
+  }
 }
 test("a measured plywood run recalculates and MDF can replace it without carrying stock settings", async ({ page }) => {
   await page.goto("/?guide");
@@ -93,6 +106,7 @@ test("a short quote asks for relevant rates and excludes unselected edge and ins
 
 test("CS1 handoff accepts separate door stock and saves both materials on the project", async ({ page }) => {
   await page.goto("/");
+  await openGuide(page);
   await chat(page, "CS1|60|72|16|2|3|doors");
   await page.getByText("A cutting plan", { exact: true }).click();
   await page.getByText("Birch plywood 3/4", { exact: true }).click();
@@ -110,10 +124,9 @@ test("CS1 handoff accepts separate door stock and saves both materials on the pr
   await page.getByLabel("Project name").fill("Studio cabinets");
   await page.getByLabel("New client name").fill("Studio client");
   await page.getByRole("button", { name: "Create project" }).click();
-  await expect(page.getByRole("button", { name: "Next: Pieces" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Next: Cut list" })).toBeVisible();
   await page.reload();
   await page.getByRole("button", { name: /Studio cabinets/ }).click();
-  await page.getByRole("button", { name: "Next: Pieces" }).click();
   await page.getByRole("button", { name: "Next: Cut list" }).click();
   await expect(page.getByRole("tab", { name: /Birch plywood/ })).toBeVisible();
   await expect(page.getByRole("tab", { name: /Oak veneer/ })).toBeVisible();
@@ -142,7 +155,7 @@ test("a CSV grain lock survives rotation settings and a zero-edge import skips f
 
 test("shop stock setup makes a complete custom panel and it appears in the guide", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Manage materials" }).click();
+  await openMaterials(page);
   await page.getByRole("button", { name: "New material", exact: true }).click();
   await page.getByText("Laminate", { exact: true }).click();
   await answer(page, "Compact panel");
@@ -156,6 +169,7 @@ test("shop stock setup makes a complete custom panel and it appears in the guide
   await page.getByRole("button", { name: "Save material" }).click();
   await expect(page.getByText("Graphite", { exact: true })).toBeVisible();
   await page.reload();
+  await openGuide(page);
   await chat(page, "4 panels 48 x 24");
   await page.getByText("A cutting plan", { exact: true }).click();
   await page.getByText("Compact panel", { exact: true }).click();

@@ -2,6 +2,17 @@ export function WelcomeArt() {
   return (
     <div className="welcome-art">
       <strong>Cabinet Studio</strong>
+      <CabinetArt />
+      <div>
+        <h2>From the drawing to the job site.</h2>
+        <p>Plan the build, coordinate your crew and walk clients through the design.</p>
+      </div>
+    </div>
+  );
+}
+
+export function CabinetArt() {
+  return (
       <svg viewBox="0 0 640 420" aria-hidden="true" fill="none" stroke="#123931" strokeWidth="2" strokeLinejoin="round">
         <defs>
           <pattern id="veneer" width="12" height="80" patternUnits="userSpaceOnUse">
@@ -45,10 +56,5 @@ export function WelcomeArt() {
         <path d="M234 114V88c0-25 34-17 34 1v12" strokeWidth="9" stroke="#a58050" />
         <path d="M232 114V88c0-25 34-17 34 1v12" strokeWidth="3" stroke="#ffdfa1" />
       </svg>
-      <div>
-        <h2>From the drawing to the job site.</h2>
-        <p>Plan the build, coordinate your crew and walk clients through the design.</p>
-      </div>
-    </div>
   );
 }

@@ -122,7 +122,7 @@ export function App() {
   const [start, setStart] = useState<Start | null>(null);
   const [renderRequest,setRenderRequest]=useState(false);
   const [focusDiscussion,setFocusDiscussion]=useState("");
-  const [surface, setSurface] = useState<ProjectSurface>("cabinets");
+  const [surface, setSurface] = useState<ProjectSurface>("pieces");
   const resetToken = new URLSearchParams(window.location.search).get("token");
   const quoteToken = new URLSearchParams(window.location.search).get("quote");
 
@@ -619,7 +619,7 @@ export function App() {
       setState(current => ({ ...current, projects: [...current.projects, created], clientId, projectId: created.id }));
       setRenderRequest(false);
       setFocusDiscussion("");
-      setSurface(mode==="tasks"?"tasks":mode==="present"?"design":"cabinets");
+      setSurface(mode === "tasks" ? "tasks" : mode === "present" ? "design" : mode === "design" ? "designer" : "pieces");
       setStart(guided || mode==="tasks"||mode==="present"?null:mode);
       setPlace({ id: "project" });
     } catch (error) {
@@ -1018,7 +1018,8 @@ export function App() {
     <Shell
       section={navOf(place)}
       onNavigate={(id) => {
-        if (id === "shop") setPlace({ id: "shop", tab: "setup" });
+        setGuiding(false);
+        if (id === "shop") setPlace({ id: "shop", tab: "materials" });
         else setPlace({ id });
       }}
       showSignOut={remote}
@@ -1062,14 +1063,15 @@ export function App() {
         setState(current=>({...current,clientId:target.clientId,projectId:id}));
         setStart(null);
         setFocusDiscussion(discussion??"");
-        setSurface(discussion?"design":"cabinets");
+        setSurface(discussion?"design":"pieces");
         setPlace({id:"project"});
       }}/>}
       {place.id === "projects" ? (
         <ProjectsScreen
+          currentId={state.projectId}
           guiding={guiding}
+          onGuide={setGuiding}
           guide={<Planner global={state.global} clients={state.clients} catalog={book.materials} savedMap={book.materialMap} busy={busy}
-            onActive={setGuiding}
             onSave={(id,name,customer,job)=>createProject(id,name,"manual",customer,job)} />}
           sample={!remote}
           clients={state.clients}
@@ -1095,7 +1097,7 @@ export function App() {
             setStart(null);
             setState((current) => ({ ...current, clientId, projectId }));
             setFocusDiscussion("");
-            setSurface("cabinets");
+            setSurface("pieces");
             setPlace({ id: "project" });
           }}
           onCreate={createProject}
@@ -1104,7 +1106,6 @@ export function App() {
             setBook((current) => ensureSample(current, true));
             setPlace({ id: "projects" });
           }}
-          onMaterials={() => setPlace({ id: "shop", tab: "materials" })}
           onQuickCut={() => setPlace({ id: "cutlist" })}
         />
       ) : null}

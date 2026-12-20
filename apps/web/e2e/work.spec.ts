@@ -2,14 +2,15 @@ import { test, expect, type Page } from "@playwright/test";
 
 async function create(page: Page, mode: string) {
   await page.goto("/");
-  await page.getByRole("button", { name: mode }).click();
+  await page.getByRole("button", { name: "New project" }).click();
+  await page.getByText("More options").click();
+  await page.getByRole("button", { name: new RegExp("^" + mode) }).click();
   await page.getByLabel("Project name").fill("Window seat");
   await page.getByLabel("Client name").fill("Private contact");
   await page.getByRole("button", { name: "Create project" }).click();
 }
 async function work(page: Page) {
-  const menu = page.getByRole("button", { name: "Menu", exact: true });
-  if (await menu.isVisible()) await menu.click();
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
   await page.getByRole("button", { name: "Work", exact: true }).click();
 }
 
@@ -122,7 +123,8 @@ test("assistant render and CAD requests follow their named project and CAD requi
     await api.call("render.scene", { jobId: "builders-bath" });
     await api.call("cad.export", { jobId: "builders-bath" });
   });
-  await page.getByRole("tab", { name: "Tasks" }).click();
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("button", { name: "Tasks" }).click();
   await expect(page.getByText("No tasks yet")).toBeVisible();
   await work(page);
   await expect(page.getByText(/Sample shop \/ Bath/)).toHaveCount(2);

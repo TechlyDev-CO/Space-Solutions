@@ -2,6 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 
 async function start(page: Page, mode: RegExp) {
   await page.goto("/");
+  await page.getByRole("button", { name: "New project" }).click();
   await page.getByRole("button", { name: mode }).click();
   await page.getByLabel("Project name").fill("Library wall");
   await page.getByLabel("Client name").fill("Sample client");
@@ -9,7 +10,7 @@ async function start(page: Page, mode: RegExp) {
 }
 
 test("import to multi-sheet cut plan, rates and a client-only quote", async ({ page }) => {
-  await start(page, /Import Cabinet Vision/);
+  await start(page, /^Import Cabinet Vision/);
   const input = page.getByLabel("Cabinet export");
   await input.setInputFiles({
     name: "parts.csv",
@@ -32,7 +33,7 @@ test("import to multi-sheet cut plan, rates and a client-only quote", async ({ p
   await page.emulateMedia({ media: "screen" });
   await page.getByRole("button", { name: "Next cut", exact: true }).click();
   await expect(page.getByText(/Cut 1 of/)).toBeVisible();
-  await page.getByRole("button", { name: "Next: Price" }).click();
+  await page.getByRole("button", { name: "Next: Cost & Joist" }).click();
   await expect(page.getByText(/Partial total/)).toBeVisible();
   for (const [label, rate] of [
     ["Labor ($/hour)", "40"],
@@ -49,13 +50,14 @@ test("import to multi-sheet cut plan, rates and a client-only quote", async ({ p
   await expect(page.getByText(/Suggested sale/)).toBeVisible();
   await page.getByText("Cost per piece").click();
   await expect(page.getByRole("cell", { name: "Shelf", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Next: Present" }).click();
+  await page.getByRole("tab", { name: "Design" }).click();
   await page
     .locator('input[name="image"]')
     .setInputFiles({ name: "View.png", mimeType: "image/png", buffer: await page.screenshot() });
   await page.getByRole("button", { name: "Save image" }).click();
   await expect(page.getByRole("article").getByText("View.png", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Next: Send" }).click();
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("button", { name: "Client quote" }).click();
   await page.getByLabel("Include View.png").check();
   const pdf = page.waitForEvent("download");
   await page.getByRole("button", { name: "Quote PDF" }).click();
@@ -103,7 +105,7 @@ test("AI suggests a layout inside measured bounds and waits for review", async (
       JSON.stringify({ provider: "anthropic", key: "test-only", model: "claude-opus-5-5", label: "Anthropic (Claude)", remember: false }),
     ),
   );
-  await start(page, /Design with AI/);
+  await start(page, /^Design cabinets/);
   await page.getByRole("button", { name: "Preview my layout" }).click();
   await expect(page.getByText(/Enter positive dimensions/)).toBeVisible();
   for (const [label, n] of [
@@ -141,8 +143,7 @@ test("AI suggests a layout inside measured bounds and waits for review", async (
   await guest.reload();
   await expect(guest.getByText(/view is unavailable/)).toBeVisible();
   await guest.close();
-  await page.getByRole("tab", { name: "Cabinets" }).click();
-  await page.getByRole("navigation", { name: "Cabinet job" }).getByRole("button", { name: "Pieces" }).click();
+  await page.getByRole("tab", { name: "Pieces" }).click();
   await page.getByRole("button", { name: "List", exact: true }).click();
   await page.getByRole("button", { name: "Remove", exact: true }).first().click();
   await expect(page.getByText(/no longer match the layout/)).toBeVisible();
@@ -154,20 +155,21 @@ test("AI suggests a layout inside measured bounds and waits for review", async (
 });
 
 test("oversized parts block sharing", async ({ page }) => {
-  await start(page, /Import Cabinet Vision/);
+  await start(page, /^Import Cabinet Vision/);
   await page.getByLabel("Cabinet export").setInputFiles({
     name: "parts.csv",
     mimeType: "text/csv",
     buffer: Buffer.from("part,length,width,qty\nOversize,122,60,1"),
   });
-  await page.getByRole("navigation", { name: "Cabinet job" }).getByRole("button", { name: "Price" }).click();
+  await page.getByRole("tab", { name: "Cost & Joist" }).click();
   await expect(page.getByText(/Fit every piece/)).toBeVisible();
-  await page.getByRole("navigation", { name: "Cabinet job" }).getByRole("button", { name: "Send" }).click();
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("button", { name: "Client quote" }).click();
   await expect(page.getByRole("button", { name: "Create client link" })).toBeDisabled();
 });
 
 test("Cabinet Vision CUT separates panel quantities from hardware", async ({ page }) => {
-  await start(page, /Import Cabinet Vision/);
+  await start(page, /^Import Cabinet Vision/);
   const row = (hardware: boolean) => {
     const fields = Array(46).fill("0");
     Object.assign(fields, {
@@ -200,12 +202,12 @@ test("Cabinet Vision CUT separates panel quantities from hardware", async ({ pag
   await page.getByLabel(/Sample oak/).selectOption({ index: 1 });
   await page.getByRole("button", { name: "Add pieces", exact: true }).click();
   await expect(page.getByText(/2 pieces · 1 sheets?/)).toBeVisible();
-  await page.getByRole("navigation", { name: "Cabinet job" }).getByRole("button", { name: "Price" }).click();
+  await page.getByRole("tab", { name: "Cost & Joist" }).click();
   await expect(page.getByText(/Hinge 110/).first()).toBeVisible();
 });
 
 test("detailed renders are reduced to a shareable image", async ({ page }) => {
-  await start(page, /Enter pieces manually/);
+  await start(page, /^Enter pieces manually/);
   await page.getByRole("tab", { name: "Design" }).click();
   await page.locator('input[name="image"]').evaluate(async (input: HTMLInputElement) => {
     const canvas = document.createElement("canvas");

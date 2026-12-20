@@ -70,14 +70,14 @@ test("hosted edits survive a failed save and reload", async ({ page }) => {
   expect(queries.some((q) => q.includes("image") || q.includes("snapshot"))).toBe(false);
   await open.click();
   await expect.poll(() => queries.includes("documents id,kind,title,image")).toBe(true);
-  await page.getByRole("button", { name: "Next: Pieces" }).click();
   await page.getByRole("button", { name: "Type them" }).click();
   await page.getByPlaceholder("6 shelves 14 x 36").fill("6 shelves 14 x 36");
   await page.getByRole("dialog").getByRole("button", { name: "Add", exact: true }).click();
   const retry = page.getByRole("button", { name: "Retry save" });
   await expect(retry).toBeVisible();
   expect(await page.evaluate(() => !window.dispatchEvent(new Event("beforeunload", { cancelable: true })))).toBe(true);
-  await page.getByRole("navigation", { name: "Cabinet job" }).getByRole("button", { name: "Customer" }).click();
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("button", { name: "Project details" }).click();
   await page.getByLabel("Phone").fill("555");
   await expect.poll(() => saves.length).toBe(2);
   await expect(retry).toBeVisible();
@@ -89,9 +89,11 @@ test("hosted edits survive a failed save and reload", async ({ page }) => {
   expect(await page.evaluate(() => window.dispatchEvent(new Event("beforeunload", { cancelable: true })))).toBe(true);
   await page.reload();
   await open.click();
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("button", { name: "Project details" }).click();
   await expect(page.getByLabel("Phone")).toHaveValue("555");
   await expect(page.getByText(/6 pieces ·/)).toBeVisible();
-  await page.getByRole("button", { name: "Next: Pieces" }).click();
+  await page.getByRole("button", { name: "Back to pieces" }).click();
   await page.getByRole("button", { name: "Import a file" }).click();
   const fields = Array(46).fill("0");
   Object.assign(fields, {
@@ -283,7 +285,8 @@ test("a project keeps its saved cut plan, opens it in place and keeps it through
   await expect(guide.locator("#card0 [data-panel]")).toHaveCount(4);
   await expect(guide.locator("#title")).toHaveText("Workbook plan");
   await page.getByRole("button", { name: "← Back to project" }).click();
-  await page.getByRole("navigation", { name: "Cabinet job" }).getByRole("button", { name: "Customer" }).click();
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("button", { name: "Project details" }).click();
   await page.getByLabel("Phone").fill("555");
   await expect.poll(() => saves.at(-1)?.choices.phone).toBe("555");
   expect(saves.at(-1)?.choices.savedGuide).toEqual(savedGuide);

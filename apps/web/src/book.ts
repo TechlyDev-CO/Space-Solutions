@@ -72,6 +72,7 @@ export interface SavedGuide {
 }
 
 export interface JobDetails {
+  joistReference?: string;
   /** The plan the shop cuts from when it was not made from this project's pieces. */
   savedGuide?: SavedGuide;
   /** Measured stock and prices for this job only. */

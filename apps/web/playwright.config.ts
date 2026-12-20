@@ -9,7 +9,7 @@ export default defineConfig({
     {
       command: "pnpm exec vite preview --host 127.0.0.1 --port 4174",
       url: "http://127.0.0.1:4174",
-      reuseExistingServer: false,
+      reuseExistingServer: !process.env.CI,
       timeout: 120_000,
     },
     {
@@ -20,7 +20,7 @@ export default defineConfig({
         AMPLIFY_BACKEND_PUBLISHABLE_KEY: "test-only",
         CABINET_SAMPLE_SEED: "0",
       },
-      reuseExistingServer: false,
+      reuseExistingServer: !process.env.CI,
     },
   ],
   projects: [

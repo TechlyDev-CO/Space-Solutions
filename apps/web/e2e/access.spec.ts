@@ -126,7 +126,8 @@ test("project manager limits designers, publishes a protected file, and retires 
   await modal.getByRole("button", { name: "Save changes" }).click();
   await expect(modal.getByRole("status")).toContainText("saved");
   await modal.getByRole("button", { name: "Close" }).click();
-  await page.getByRole("tab", { name: "Files" }).click();
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("button", { name: "Files" }).click();
   await page.getByRole("button", { name: "Share image" }).click();
   await modal.getByText("Preview what they’ll see").click();
   await expect(modal.getByRole("img")).toBeVisible();
