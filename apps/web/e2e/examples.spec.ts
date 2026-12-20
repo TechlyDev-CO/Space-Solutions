@@ -9,6 +9,7 @@ async function scene(page: Page) {
 
 test("open a mapped CUT job and compare cabinet cost with the client PDF", async ({ page }) => {
   await page.goto("/");
+  await page.getByRole("button", { name: "Menu" }).click();
   await page.getByRole("link", { name: "Explore examples" }).click();
   await expect(page.locator('main a[href^="?examples="]')).toHaveCount(7);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -20,14 +21,15 @@ test("open a mapped CUT job and compare cabinet cost with the client PDF", async
   await expect(page.getByRole("tab", { name: /White · 2 sheets/ })).toBeVisible();
   await page.getByRole("tab", { name: /Maple · 1 sheet/ }).click();
   await page.getByRole("button", { name: /Review costs/ }).click();
-  await expect(page.getByText(/Cabinet cost \$276.59/)).toBeVisible();
+  const summary = page.getByRole("region", { name: "Pricing summary" });
+  await expect(summary).toContainText(/Cabinet cost\s*\$276\.59/);
   await page.getByRole("button", { name: "Quote", exact: true }).click();
   await expect(page.getByText("Total: $509.57")).toBeVisible();
   const pdf = page.waitForEvent("download");
   await page.getByRole("button", { name: "Quote PDF" }).click();
   expect((await pdf).suggestedFilename()).toBe("utility-room-example-quote.pdf");
   await page.goto("/?examples=quote");
-  await expect(page.getByText(/Cabinet cost \$276.59/)).toBeVisible();
+  await expect(page.getByRole("region", { name: "Pricing summary" })).toContainText(/Cabinet cost\s*\$276\.59/);
 });
 
 test("play the saw sequence and compare the CNC layout", async ({ page }) => {

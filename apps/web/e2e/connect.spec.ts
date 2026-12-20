@@ -8,7 +8,7 @@ const cors = {
 
 async function openConnectSheet(page: Page) {
   await page.goto("/");
-  await page.getByRole("button", { name: /Next up/ }).click();
+  await page.getByRole("button", { name: "Open project" }).click();
   await page.getByRole("button", { name: "Ask AI" }).click();
   await page.getByRole("complementary", { name: "Ask AI" }).getByRole("button", { name: "Connect your AI" }).click();
   await expect(page.getByRole("dialog", { name: "Connect your AI" })).toBeVisible();
@@ -117,7 +117,6 @@ test("claude plan handoff asks before replacing pieces", async ({ page, context 
   await page.getByRole("dialog", { name: "Connect your AI" }).getByRole("button", { name: "Close" }).click();
   const ask = page.getByRole("complementary", { name: "Ask AI" });
   if (await ask.isVisible()) await ask.getByRole("button", { name: "Close" }).click();
-  await page.getByRole("button", { name: "Next: Pieces" }).click();
   await expect(page.getByRole("listitem").filter({ hasText: "Side" })).toBeVisible();
 });
 

@@ -27,7 +27,6 @@ interface Props {
   savedMap?: JobBook["materialMap"];
   busy?: boolean;
   onSave?: (clientId: string, name: string, customer: string, job: GuidedJob) => Promise<void>;
-  onActive?: (started: boolean) => void;
 }
 const samples = sampleMaterials();
 const label = (q: Question) =>
@@ -200,7 +199,7 @@ function Result({ data, edit }: { data: ReturnType<typeof draft>; edit: (id: str
   );
 }
 
-export function Planner({ catalog, global, clients = [], savedMap = {}, onSave, busy, onActive }: Props) {
+export function Planner({ catalog, global, clients = [], savedMap = {}, onSave, busy }: Props) {
   const materials = catalog?.length ? catalog : samples;
   const [a, set] = useState<Answers>({});
   const [file, setFile] = useState<ImportData>();
@@ -236,7 +235,6 @@ export function Planner({ catalog, global, clients = [], savedMap = {}, onSave, 
     search("");
   }, [current?.id, home]);
   function apply(values: Answers) {
-    onActive?.(true);
     set((prev) => ({ ...prev, ...values }));
     edit("");
     open("");
@@ -265,7 +263,6 @@ export function Planner({ catalog, global, clients = [], savedMap = {}, onSave, 
     confirmClient("");
     assign("");
     rename("");
-    onActive?.(false);
   }
   function chat() {
     const values = brief(text, materials);

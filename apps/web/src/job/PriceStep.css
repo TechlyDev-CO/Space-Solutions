@@ -1,0 +1,51 @@
+/* Scoped to the Price step. Uses the shared tokens from ui/tokens.css. */
+.price-step .ps-tile {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+.price-step .ps-tile dt {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--mute);
+}
+.price-step .ps-tile dd {
+  font-size: clamp(18px, 2.4vw, 22px);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.price-step .ps-tile[data-best] {
+  border-color: var(--saw);
+  background: var(--good-soft);
+}
+
+.price-step .ps-group {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+.price-step .ps-group legend {
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--mute);
+}
+
+/* An empty rate reads as "still to fill in", never as zero. */
+.price-step .ps-rate[data-empty] input:not(:disabled) {
+  border-color: var(--warn);
+  background: var(--warn-soft);
+}
+.price-step .ps-rate input:disabled {
+  background: var(--ply);
+  color: var(--mute);
+}

@@ -2,27 +2,27 @@ import { useState, type ReactNode } from "react";
 import type { ClientRecord, ProjectRecord } from "./model";
 import type { JobBook } from "./book";
 import { Dialog } from "./ui/Dialog";
-import { btnPrimary, btnQuiet } from "./ui/cls";
-import { FolderIcon } from "./lib/icons";
+import { btnPrimary } from "./ui/cls";
+import { ArrowRightIcon, BoxIcon, ChevronRightIcon, CuboidIcon, FolderIcon, GridIcon, ImageIcon, ListChecksIcon, PlusIcon, SearchIcon, SparklesIcon, UploadIcon } from "./lib/icons";
+import { CabinetArt } from "./WelcomeArt";
 
 export type Start = "import" | "design" | "manual" | "tasks" | "present";
 const choices = {
-  import: ["Import Cabinet Vision", "Bring in a CUT, Collada or CSV export."],
-  design: ["Design with AI", "Turn wall measurements into a cabinet run."],
-  tasks: ["Plan team work","Start with a task list."],
-  present: ["Share an existing design","Start with images from your own tools."],
-  manual: ["Enter pieces manually", "Start with a blank cut list."],
-};
+  design: ["Design cabinets", "Start with wall measurements. AI suggestions are optional.", CuboidIcon],
+  import: ["Import Cabinet Vision", "Load a CUT, Collada or CSV file.", UploadIcon],
+  manual: ["Enter pieces manually", "Start with an empty list or spreadsheet.", BoxIcon],
+  present: ["Share an existing design", "Add drawings or images from another tool.", ImageIcon],
+  tasks: ["Plan team work", "Create a task list for the shop.", ListChecksIcon],
+} as const;
 
 export function ProjectsScreen({
-  guide, guiding,
+  guide, guiding, onGuide, currentId,
   clients,
   groups,
   sample,
   onOpen,
   onCreate,
   onReset,
-  onMaterials,
   onQuickCut,
   book,
   busy,
@@ -37,102 +37,125 @@ export function ProjectsScreen({
   onOpen: (clientId: string, projectId: string) => void;
   onCreate: (clientId: string, name: string, start: Start, customer: string) => Promise<void>;
   onReset: () => void;
-  onMaterials: () => void;
+  currentId: string;
+  onGuide: (active: boolean) => void;
   onQuickCut: () => void;
 }) {
   const [query, search] = useState("");
+  const [creating, setCreating] = useState(false);
   const [start, choose] = useState<Start | null>(null);
   const [clientId, pick] = useState("");
   const projects = groups.flatMap(({ client, projects }) => projects.map((job) => ({ ...job, client })));
   const filtered = projects.filter(({ client, project }) =>
-    (client.name + " " + project.name).toLowerCase().includes(query.trim().toLowerCase()),
+    [client.name, project.name, book.details[project.id]?.joistReference].join(" ").toLowerCase().includes(query.trim().toLowerCase()),
   );
+  const current = projects.find(({ project }) => project.id === currentId) ?? projects[0];
+  const count = (id: string) => (book.parts[id] ?? []).reduce((n, p) => n + p.qty, 0);
+  function close() {
+    setCreating(false);
+    choose(null);
+    pick("");
+  }
+  function option(id: Start) {
+    const [label, hint, Icon] = choices[id];
+    return (
+      <button className="start-option" onClick={() => choose(id)}>
+        <Icon />
+        <span><strong>{label}</strong><small>{hint}</small></span>
+        <ChevronRightIcon />
+      </button>
+    );
+  }
+  if (guiding) return (
+    <div className="mx-auto w-full max-w-5xl">
+      <button className="min-h-11 font-medium text-saw-ink" onClick={() => onGuide(false)}>← Projects</button>
+      {guide}
+    </div>
+  );
+  const quantity = current ? count(current.project.id) : 0;
   return (
     <div className="projects mx-auto w-full max-w-5xl">
-      {!guiding && <div className="flex items-center justify-between gap-3">
+      <div className="project-heading">
         <h1>Projects</h1>
-        <button className={btnQuiet} onClick={onQuickCut}>
-          Quick cut list
-        </button>
-      </div>}
-      {guide}
-      {!guiding && <>
-      <div className="project-shortcuts">
-        <button onClick={()=>choose("import")}>Import Cabinet Vision</button>
-        <button onClick={()=>choose("design")}>Design with AI</button>
-        <button onClick={()=>choose("tasks")}>Plan team work</button>
-        <button onClick={()=>choose("present")}>Share an existing design</button>
-        <button onClick={() => choose("manual")}>
-          Enter pieces manually
-        </button>
-        <button onClick={onMaterials}>
-          Manage materials
-        </button>
+        <button className="quick-cut" onClick={onQuickCut}><GridIcon /> Quick cut list</button>
+        <button className="new-project" onClick={() => setCreating(true)}><PlusIcon /> New project</button>
       </div>
-      <a className="mt-3 inline-block font-semibold underline underline-offset-4" href="?examples">Explore examples</a>
-      <section className="mt-10">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-xl font-semibold">
-            Your projects <span className="text-mute">{filtered.length}</span>
-          </h2>
-          <input
-            type="search"
-            aria-label="Search projects"
-            className="studio-input"
-            placeholder="Search by project or client"
-            value={query}
-            onChange={(event) => search(event.target.value)}
-          />
-        </div>
-        <ul className="project-list">
-          {filtered.map(({ client, project, line }) => {
-            const count = (book.parts[project.id] ?? []).reduce((n, p) => n + p.qty, 0);
-            const quote = book.quotes.filter((q) => q.projectId === project.id).at(-1);
-            return (
-              <li key={project.id}>
-                <button
-                  aria-label={`${projects[0]?.project.id === project.id ? "Next up · " : ""}Open ${project.name} ${line}`}
-                  onClick={() => onOpen(client.id, project.id)}
-                >
-                  {project.cover ? (
-                    <img src={project.cover} alt="" />
-                  ) : (
-                    <span className="folder">
-                      <FolderIcon className="size-5" />
-                    </span>
-                  )}
-                  <span>
-                    <strong>{project.name}</strong>
-                    <small>{client.name}</small>
-                  </span>
-                  <span className="method">{line}</span>
-                  <span className="stage">
-                    {quote ? "Quote " + quote.status : count ? count + " piece" + (count === 1 ? "" : "s") : "New"}
-                  </span>
-                  <span aria-hidden="true">›</span>
-                </button>
-              </li>
-            );
-          })}
-          {!filtered.length && (
-            <li className="p-6 text-mute">
-              {query
-                ? "No matching projects. Try a client name."
-                : "Choose a starting point above to create your first project."}
-            </li>
-          )}
-        </ul>
-        {sample && (
-          <p className="mt-4 text-sm text-mute">
-            Sample workspace · Saved in this browser only.{" "}
-            <button className="underline" onClick={onReset}>
-              Reset sample
-            </button>
+      <section className="project-feature">
+        <div>
+          <p className="feature-label">{current ? "Continue working" : "Cabinet Studio"}</p>
+          <h2>{current?.project.name ?? "Start your first project"}</h2>
+          <p className="feature-info">
+            {current ? [
+              current.client.name !== current.project.name && current.client.name,
+              quantity > 0 && quantity + (quantity === 1 ? " piece" : " pieces"),
+              current.line.split(" · ")[0],
+            ].filter(Boolean).join("  ·  ") : "Design a cabinet run, import a file or enter your pieces."}
           </p>
-        )}
+          <button onClick={() => current ? onOpen(current.client.id, current.project.id) : setCreating(true)}>
+            {current ? "Open project" : "Get started"} <ArrowRightIcon />
+          </button>
+        </div>
+        <CabinetArt />
       </section>
-      <Dialog open={!!start} title={start ? choices[start][0] : ""} onClose={() => choose(null)}>
-        {start && (
+      {projects.length > 0 && (
+        <section>
+          <div className="project-toolbar">
+            <h2>All projects <span>{projects.length}</span></h2>
+            <label>
+              <SearchIcon />
+              <input type="search" aria-label="Search projects" placeholder="Search projects, clients or Joist #" value={query} onChange={(e) => search(e.target.value)} />
+            </label>
+          </div>
+          <ul className="project-list">
+            {filtered.map(({ client, project, line }) => {
+              const pieces = count(project.id);
+              const reference = book.details[project.id]?.joistReference;
+              const quote = book.quotes.filter((q) => q.projectId === project.id).at(-1);
+              return (
+                <li key={project.id}>
+                  <button aria-label={`Open ${project.name} ${line} · ${client.name}${reference ? " · Joist #" + reference : ""}`} onClick={() => onOpen(client.id, project.id)}>
+                    {project.cover ? <img src={project.cover} alt="" /> : <span className="folder"><FolderIcon className="size-5" /></span>}
+                    <span>
+                      <strong>{project.name}</strong>
+                      <small>{client.name === project.name ? line.split(" · ").slice(0, 2).join(" · ") : client.name}</small>
+                    </span>
+                    <span className="method">{reference ? "Joist #" + reference : client.name === project.name ? "" : line}</span>
+                    <span className="stage" data-active={!!(pieces || quote || reference)}>
+                      {reference ? <span className="mobile-reference">Joist #{reference}</span> : null}
+                      {quote ? "Quote " + quote.status : pieces ? pieces + (pieces === 1 ? " piece" : " pieces") : "New"}
+                    </span>
+                    <ChevronRightIcon className="size-4" />
+                  </button>
+                </li>
+              );
+            })}
+            {!filtered.length && <li className="p-6 text-mute">No projects match your search. <button className="underline" onClick={() => search("")}>Clear search</button></li>}
+          </ul>
+        </section>
+      )}
+      {sample && (
+        <p className="mt-4 text-sm text-mute">
+          Sample workspace · Saved in this browser only.{" "}
+          <button className="underline" onClick={onReset}>Reset sample</button>
+        </p>
+      )}
+      <Dialog open={creating} title={start ? choices[start][0] : "New project"} onClose={close}>
+        {!start ? (
+          <div className="grid gap-2">
+            {option("design")}
+            {option("import")}
+            {option("manual")}
+            <button className="start-option" onClick={() => onGuide(true)}>
+              <SparklesIcon />
+              <span><strong>Guided setup</strong><small>Describe the job and work through it step by step.</small></span>
+              <ChevronRightIcon />
+            </button>
+            <details>
+              <summary className="text-sm text-mute">More options</summary>
+              <div className="grid gap-2">{option("present")}{option("tasks")}</div>
+            </details>
+          </div>
+        ) : (
           <form
             className="studio-form"
             onSubmit={(event) => {
@@ -143,6 +166,7 @@ export function ProjectsScreen({
               if (name && (clientId || customer)) void onCreate(clientId, name, start, customer);
             }}
           >
+            <button type="button" className="self-start text-sm font-medium text-saw-ink" onClick={() => choose(null)}>← Change starting point</button>
             <label>
               Project name
               <input name="project" placeholder="Pantry cabinets" required maxLength={120} />
@@ -170,7 +194,6 @@ export function ProjectsScreen({
           </form>
         )}
       </Dialog>
-      </>}
     </div>
   );
 }

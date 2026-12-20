@@ -53,12 +53,12 @@ export function CustomerStep({ clientName, projectName, materials, details, onCh
   return (
     <div className="flex flex-col gap-5">
       <div>
-        <h2 className="text-2xl font-semibold">Customer</h2>
+        <h2 className="text-2xl font-semibold">Project details</h2>
         <p className="text-mute">{clientName}</p>
       </div>
       <label className="flex flex-col gap-1">
         <span className="text-sm font-medium">Quote name</span>
-        <input className="min-h-11 rounded-card border border-edge bg-panel px-3" value={details.quoteName || projectName} onChange={(event) => set("quoteName", event.target.value)} />
+        <input className="min-h-11 rounded-card border border-edge bg-panel px-3" placeholder={projectName} value={details.quoteName} onChange={(event) => set("quoteName", event.target.value)} />
       </label>
       <label className="flex flex-col gap-1">
         <span className="text-sm font-medium">Phone</span>
