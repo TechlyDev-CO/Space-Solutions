@@ -10,6 +10,8 @@ import { validateKey, reasonMessage } from "./validate";
 import { claudePlanPrompt, parseHandoff } from "./handoff";
 import { cn } from "cn";
 import { useAi } from "./context";
+import { AddToClaude } from "./AddToClaude";
+import { ShopAiPanel } from "./ShopAiPanel";
 
 export interface ConnectSheetProps {
   open: boolean;
@@ -17,9 +19,11 @@ export interface ConnectSheetProps {
   openJob?: { name: string; parts: JobPart[] };
   onApplyParts: (parts: Omit<JobPart, "id">[]) => void;
   onClose: () => void;
+  /** The signed-in shop. Adds the shop's AI and the Claude connector, which need the server. */
+  shopId?: string;
 }
 
-type TabId = "one-click" | "my-key" | "claude-plan";
+type TabId = "one-click" | "my-key" | "claude-plan" | "shop" | "add-claude";
 
 const inputCls =
   "min-h-11 w-full rounded-xl border border-edge bg-panel px-3 " + focusRing;
@@ -30,8 +34,14 @@ const tabLabels: { id: TabId; label: string }[] = [
   { id: "claude-plan", label: "Use your Claude plan" },
 ];
 
+const shopTabLabels: { id: TabId; label: string }[] = [
+  { id: "shop", label: "For the whole shop" },
+  { id: "add-claude", label: "Add to Claude" },
+];
+
 export function ConnectSheet(props: ConnectSheetProps): JSX.Element {
-  const { open, notice, openJob, onApplyParts, onClose } = props;
+  const { open, notice, openJob, onApplyParts, onClose, shopId } = props;
+  const tabs = shopId ? [...tabLabels, ...shopTabLabels] : tabLabels;
 
   const [tab, setTab] = useState<TabId>("one-click");
   const { connection, setConnection: setConnection_ } = useAi();
@@ -199,8 +209,8 @@ export function ConnectSheet(props: ConnectSheetProps): JSX.Element {
         </div>
       )}
 
-      <div role="tablist" className="mb-4 flex gap-1" aria-label="Connect method">
-        {tabLabels.map((t) => (
+      <div role="tablist" className="mb-4 flex flex-wrap gap-1" aria-label="Connect method">
+        {tabs.map((t) => (
           <button
             key={t.id}
             role="tab"
@@ -445,6 +455,38 @@ export function ConnectSheet(props: ConnectSheetProps): JSX.Element {
           </li>
         </ol>
       </div>
+
+      {shopId && (
+        <>
+          <div
+            role="tabpanel"
+            id="connect-panel-shop"
+            aria-labelledby="connect-tab-shop"
+            hidden={tab !== "shop"}
+          >
+            <p className="mb-4 text-[15px] text-mute">
+              An owner or admin connects one key for the shop. Everyone in the shop chats with it, up to a monthly limit.
+            </p>
+            {tab === "shop" && (
+              <ShopAiPanel
+                shopId={shopId}
+                onUse={(next) => {
+                  setConnection_(next);
+                  onClose();
+                }}
+              />
+            )}
+          </div>
+          <div
+            role="tabpanel"
+            id="connect-panel-add-claude"
+            aria-labelledby="connect-tab-add-claude"
+            hidden={tab !== "add-claude"}
+          >
+            {tab === "add-claude" && <AddToClaude origin={window.location.origin} />}
+          </div>
+        </>
+      )}
     </Dialog>
   );
 }

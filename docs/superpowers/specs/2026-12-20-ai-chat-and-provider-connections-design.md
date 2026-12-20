@@ -197,8 +197,11 @@ tokens are single-use). For the remote MCP: OAuth 2.1 with PKCE, resource indica
 
 ## Decisions left open
 
-- **Server runtime for Phase 2:** move the web app to Astro, SvelteKit, Next or Nuxt so Amplify can host server routes,
-  or stand up a small separate service. This blocks Phases 2 and 3, not Phase 1.
+- **Server runtime for Phase 2: decided.** One Node server (`apps/server`) runs beside the static app through the
+  Amplify Node adapter. It owns `/api`, `/mcp`, `/oauth` and `/.well-known`. No framework move. See
+  `docs/superpowers/plans/2026-12-21-ai-gateway-and-claude-connector.md`.
+- **Is `AI_SECRET` set on production?** The shop AI needs it there. Without it, saving a shop key answers "not set up".
+- **Include AI in our price (Bedrock)?** A pricing decision.
 - **Do shop owners have Claude Console (API) organizations?** This decides whether Linked billing is worth building.
 - **Apply to the Sign in with ChatGPT partner program?** No cost to apply.
 

@@ -8,13 +8,17 @@ function resolve(stores?: ConnectionStores): Required<ConnectionStores> {
   return stores ?? { session: window.sessionStorage, local: window.localStorage };
 }
 
+function isVia(via: unknown): boolean {
+  return typeof via === "object" && via !== null && typeof (via as { shopId?: unknown }).shopId === "string";
+}
+
 function isValid(c: unknown): c is Connection {
   if (typeof c !== "object" || c === null) return false;
   const o = c as Record<string, unknown>;
   return (
     typeof o.provider === "string" &&
     typeof o.key === "string" &&
-    o.key.length > 0 &&
+    (o.key.length > 0 || isVia(o.via)) &&
     typeof o.model === "string" &&
     o.model.length > 0 &&
     typeof o.label === "string" &&

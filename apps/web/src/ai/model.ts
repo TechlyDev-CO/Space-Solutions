@@ -31,8 +31,46 @@ export function pickModel(provider: ProviderId, models: readonly string[]): stri
 }
 
 /** The AI SDK model for a connection. Calls go straight from the browser to the provider. */
-export function createModel(connection: Connection, fetcher?: typeof fetch): LanguageModel {
+/**
+ * Calls for the shop's own AI go to our gateway, which adds the shop's key. The provider SDK still builds the request;
+ * this swaps its key header for the person's sign-in token.
+ */
+export function gatewayFetch(token: () => Promise<string>, fetcher: typeof fetch = globalThis.fetch): typeof fetch {
+  return (async (input: RequestInfo | URL, init: RequestInit = {}) => {
+    const headers = new Headers(init.headers);
+    headers.delete("x-api-key");
+    headers.delete("x-goog-api-key");
+    headers.delete("anthropic-dangerous-direct-browser-access");
+    headers.set("authorization", `Bearer ${await token()}`);
+    return fetcher(input, { ...init, headers });
+  }) as typeof fetch;
+}
+
+/** Where the gateway takes a provider's calls for one shop. */
+export function gatewayBase(shopId: string, provider: ProviderId, origin = globalThis.location?.origin ?? ""): string {
+  return `${origin}/api/ai/shops/${encodeURIComponent(shopId)}/proxy/${provider}`;
+}
+
+export function createModel(
+  connection: Connection,
+  fetcher?: typeof fetch,
+  shopToken?: () => Promise<string>,
+): LanguageModel {
   const model = connection.model || DEFAULT_MODEL[connection.provider];
+  if (connection.via) {
+    if (!shopToken) throw new Error("Sign in to use the shop's AI.");
+    const through = { apiKey: "shop", baseURL: gatewayBase(connection.via.shopId, connection.provider), fetch: gatewayFetch(shopToken, fetcher) };
+    switch (connection.provider) {
+      case "anthropic":
+        return createAnthropic(through)(model);
+      case "openai":
+        return createOpenAI(through)(model);
+      case "google":
+        return createGoogleGenerativeAI(through)(model);
+      case "openrouter":
+        return createOpenRouter({ ...through, headers: { "X-Title": "Cabinet Studio" } }).chat(model);
+    }
+  }
   const custom = fetcher ? { fetch: fetcher } : {};
   switch (connection.provider) {
     case "anthropic":

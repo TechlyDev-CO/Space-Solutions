@@ -1,0 +1,22 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "types": ["node"],
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "noEmit": true,
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "baseUrl": ".",
+    "paths": {
+      "@cabinet-studio/settings": ["../../packages/settings/src/index.ts"],
+      "@cabinet-studio/cutlist": ["../../packages/cutlist/src/index.ts"],
+      "@cabinet-studio/shop": ["../../packages/shop/src/index.ts"]
+    }
+  },
+  "include": ["src"]
+}

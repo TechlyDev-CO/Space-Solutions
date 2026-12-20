@@ -1,5 +1,6 @@
 packages:
   - "apps/web"
+  - "apps/server"
   - "packages/settings"
   - "packages/cutlist"
   - "packages/shop"

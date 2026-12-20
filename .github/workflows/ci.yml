@@ -21,6 +21,10 @@ jobs:
       - run: pnpm --filter @cabinet-studio/settings test
       - run: pnpm --filter @cabinet-studio/cutlist test
       - run: pnpm --filter @cabinet-studio/shop test
+      - run: pnpm --filter @cabinet-studio/server test
+      - run: pnpm --filter @cabinet-studio/server build
+      - run: pnpm --filter @cabinet-studio/web test
+        if: hashFiles('apps/web/package.json') != ''
       - run: pnpm --filter @cabinet-studio/web build
         if: hashFiles('apps/web/package.json') != ''
       - run: pnpm --filter @cabinet-studio/web exec playwright install --with-deps chromium

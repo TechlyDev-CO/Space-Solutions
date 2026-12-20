@@ -19,7 +19,12 @@ import { attachmentAdapter } from "../ai/attachments";
 import { useAi } from "../ai/context";
 import { ApprovalCard } from "../ui/ApprovalCard";
 import { btnPrimary, btnQuiet, focusRing } from "../ui/cls";
-import type { ShopWriteback } from "./session";
+import type { Proposal } from "../ai/shopApi";
+import { Proposals } from "./Proposals";
+import { applyProposal, type ShopWriteback } from "./session";
+import { argsInWords, plainCommand } from "./words";
+
+export { argsInWords, plainCommand };
 
 export interface AskPanelProps {
   projects: Array<{ id: string; name: string; customer: string }>;
@@ -28,6 +33,8 @@ export interface AskPanelProps {
   settings: Settings | null;
   locks: string[];
   openJobId: string;
+  /** The signed-in shop. Shows changes Claude proposed through the connector. */
+  shopId?: string;
   onWrite: (change: ShopWriteback) => void;
   onClose: () => void;
 }
@@ -35,21 +42,6 @@ export interface AskPanelProps {
 /** Where the conversation is kept, per scope. Sign-out removes it. */
 export function chatKey(scope: string): string {
   return `cabinet-studio-ai-chat:${scope}`;
-}
-
-/** "pieces.add" reads as "add pieces". */
-export function plainCommand(name: string): string {
-  return name.split(".").reverse().join(" ").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
-}
-
-/** The arguments of a change, in words. */
-export function argsInWords(args: Record<string, unknown>): string {
-  const words = Object.entries(args)
-    .filter(([key]) => key !== "approved" && key !== "who")
-    .map(([key, value]) => `${key.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase()}: ${typeof value === "string" ? value : JSON.stringify(value)}`)
-    .join(", ");
-  const text = words || "No details.";
-  return text.length > 400 ? `${text.slice(0, 400)}…` : text;
 }
 
 const iconBtn = `inline-flex min-h-11 min-w-11 items-center justify-center rounded-full px-3 text-sm hover:bg-ply ${focusRing}`;
@@ -63,19 +55,33 @@ export function AskPanel(props: AskPanelProps) {
   connectionRef.current = connection;
   const [pending, setPending] = useState<PendingChange | null>(null);
 
+  const shopNow = () => ({
+    projects: latest.current.projects,
+    parts: latest.current.parts,
+    materials: latest.current.materials,
+    settings: latest.current.settings,
+    locks: latest.current.locks,
+    files: [],
+    openJobId: latest.current.openJobId,
+  });
+  const [proposalError, setProposalError] = useState("");
+
+  async function approveProposal(proposal: Proposal): Promise<boolean> {
+    const applied = applyProposal(shopNow(), proposal.command, proposal.args);
+    if (!applied.ok) {
+      setProposalError(applied.error);
+      return false;
+    }
+    setProposalError("");
+    latest.current.onWrite(applied.change);
+    return true;
+  }
+
   const adapter = useMemo(
     () =>
       createShopAdapter({
         getConnection: () => connectionRef.current,
-        getShop: () => ({
-          projects: latest.current.projects,
-          parts: latest.current.parts,
-          materials: latest.current.materials,
-          settings: latest.current.settings,
-          locks: latest.current.locks,
-          files: [],
-          openJobId: latest.current.openJobId,
-        }),
+        getShop: shopNow,
         getMaterials: () => latest.current.materials,
         onWrite: (change) => latest.current.onWrite(change),
         onPending: setPending,
@@ -144,6 +150,8 @@ export function AskPanel(props: AskPanelProps) {
             <AuiIf condition={(state) => state.thread.messages.length === 0}>
               <p className="text-sm text-mute">Ask about this job, or attach a cut list, a photo or a PDF. A change waits for your approval.</p>
             </AuiIf>
+            {props.shopId ? <Proposals shopId={props.shopId} onApprove={approveProposal} /> : null}
+            {proposalError ? <p role="alert" className="text-[15px] text-warn">{proposalError}</p> : null}
             <ThreadPrimitive.Messages components={{ UserMessage, AssistantMessage }} />
             {pending ? (
               <ApprovalCard

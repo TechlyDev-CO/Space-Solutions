@@ -4,6 +4,7 @@ import type { Material } from "@cabinet-studio/settings";
 import { callCommand, type ShopSession } from "@cabinet-studio/shop";
 import { sessionFromShop, writeback, type ShopSnapshot, type ShopWriteback } from "../ask/session";
 import { createModel } from "./model";
+import { sessionToken } from "./shopApi";
 import { fromToolName, shopTools, toToolName } from "./tools";
 import type { Connection } from "./types";
 
@@ -158,7 +159,7 @@ export function createShopAdapter(options: ShopAdapterOptions): ShopAdapter {
         session = sessionFromShop(shop);
         baseline = clone(session);
       }
-      const model = (options.modelFor ?? createModel)(connection);
+      const model = (options.modelFor ?? ((c: Connection) => createModel(c, undefined, sessionToken)))(connection);
       const history = toModelMessages(messages, decisions);
       const content: AssistantPart[] = [];
       const snapshot = (): ChatModelRunResult => ({ content: content.map((part) => ({ ...part })) as ChatModelRunResult["content"] });
