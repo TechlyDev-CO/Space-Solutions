@@ -106,6 +106,9 @@ export function mountGuide(plan, id) {
     }
     for (let i = sheet; i < data.length; i++) {
       for (let j = i === sheet ? step + 1 : 0; j < data[i].cuts.length; j++) if (!skip(i, j)) return [i, j];
+      // Finish what was skipped on this sheet before the next one goes on the saw.
+      const [left] = working && i === sheet ? readyCuts(i) : [];
+      if (left !== undefined) return [i, left];
     }
     return null;
   }

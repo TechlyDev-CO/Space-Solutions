@@ -112,6 +112,25 @@ test("Back and Next go through every cut, marked or not, and only marked pieces 
   await expect(guide.locator("#sheet")).toHaveValue("1");
 });
 
+test("Cut done finishes the sheet's skipped cuts before moving on", async ({ page }) => {
+  await page.goto("/?examples=cut");
+  await page.getByRole("button", { name: "Open cut guide" }).click();
+  const guide = page.frameLocator('iframe[title="Sheet cutting instructions"]');
+  const at = (cut: number) => expect(guide.locator("#wideCount")).toHaveText(new RegExp(`^Cut ${cut} of`));
+  await guide.locator("#card0 .sheetOpen").click();
+  for (const cut of [2, 3]) {
+    await guide.locator("#mark").click();
+    await at(cut);
+  }
+  // Look past cut 3 and make cut 4 first.
+  await guide.locator("#next").click();
+  await at(4);
+  await guide.locator("#mark").click();
+  await at(3);
+  await guide.locator("#mark").click();
+  await at(5);
+});
+
 test("Back retraces Next through the cuts of a picked piece", async ({ page }) => {
   await page.goto("/?examples=cut");
   await page.getByRole("button", { name: "Open cut guide" }).click();
