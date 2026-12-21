@@ -26,26 +26,33 @@ export function ConnectClaude(props: { origin: string; shopId: string; shopName:
 
   const [write, setWrite] = useState(true);
   const [creating, setCreating] = useState(false);
-  const [newKey, setNewKey] = useState("");
+  const [newKey, setNewKey] = useState<{ id: string; key: string } | null>(null);
   const [copied, setCopied] = useState<"" | "key" | "prompt">("");
   const [error, setError] = useState("");
   const [connectors, setConnectors] = useState<ConnectorGrant[] | null>(null);
+  const [listError, setListError] = useState("");
+  const listRequest = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout>>(null);
 
-  const prompt = claudeConnectPrompt({ origin, shopName });
+  const prompt = claudeConnectPrompt({ origin, shopId, shopName });
 
   const load = useCallback(async () => {
+    const request = ++listRequest.current;
     try {
-      setConnectors((await listConns()).filter((grant) => String(grant.shopId) === shopId));
+      const grants = await listConns();
+      if (request !== listRequest.current) return;
+      setConnectors(grants.filter((grant) => String(grant.shopId) === shopId));
+      setListError("");
     } catch (e: unknown) {
-      setConnectors([]);
-      setError(e instanceof Error ? e.message : "Your Claude connections couldn't be loaded.");
+      if (request !== listRequest.current) return;
+      setListError(e instanceof Error ? e.message : "Your Claude connections couldn't be loaded.");
     }
   }, [listConns, shopId]);
 
   useEffect(() => {
     void load();
     return () => {
+      listRequest.current++;
       if (timer.current) clearTimeout(timer.current);
     };
   }, [load]);
@@ -66,7 +73,7 @@ export function ConnectClaude(props: { origin: string; shopId: string; shopName:
     setError("");
     try {
       const made = await createKey({ shop: shopId, name: "Claude", write });
-      setNewKey(made.key);
+      setNewKey(made);
       void load();
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "The key wasn't created. Try again.");
@@ -77,7 +84,9 @@ export function ConnectClaude(props: { origin: string; shopId: string; shopName:
   async function disconnect(id: string) {
     setError("");
     try {
-      await revoke(id);
+      if (!(await revoke(id))) throw new Error("That connection couldn't be removed. Try again.");
+      setNewKey((key) => key?.id === id ? null : key);
+      setConnectors((current) => current?.filter((grant) => grant.id !== id) ?? null);
       void load();
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "That wasn't removed. Try again.");
@@ -126,14 +135,14 @@ export function ConnectClaude(props: { origin: string; shopId: string; shopName:
           <>
             <label className="block">
               <span className="mb-1 block font-medium">Your new key</span>
-              <input className={cn(inputCls, "font-mono")} readOnly value={newKey} onFocus={(e) => e.currentTarget.select()} />
+              <input className={cn(inputCls, "font-mono")} readOnly value={newKey.key} onFocus={(e) => e.currentTarget.select()} />
             </label>
             <p className="text-mute">Copy it now and paste it into the connection settings Claude shows you. Keep it out of chat. Cabinet Studio won't show it again.</p>
             <div className="flex flex-wrap gap-2">
-              <button type="button" className={btnPrimary} onClick={() => copy(newKey, "key")}>
+              <button type="button" className={btnPrimary} onClick={() => copy(newKey.key, "key")}>
                 {copied === "key" ? "Copied" : "Copy key"}
               </button>
-              <button type="button" className={btnQuiet} onClick={() => setNewKey("")}>
+              <button type="button" className={btnQuiet} onClick={() => setNewKey(null)}>
                 Done
               </button>
             </div>
@@ -158,11 +167,15 @@ export function ConnectClaude(props: { origin: string; shopId: string; shopName:
         <h3 id="claude-list-title" className="text-[17px] font-semibold">
           Connected to Claude
         </h3>
-        {connectors === null ? (
-          <p className="text-mute">Loading…</p>
-        ) : connectors.length === 0 ? (
-          <p className="text-mute">Nothing connected yet.</p>
-        ) : (
+        {listError && (
+          <div role="alert">
+            <p className="mb-2 text-warn">{listError}</p>
+            <button type="button" className={btnQuiet} onClick={load}>Retry</button>
+          </div>
+        )}
+        {!listError && connectors === null && <p className="text-mute">Loading…</p>}
+        {!listError && connectors?.length === 0 && <p className="text-mute">Nothing connected yet.</p>}
+        {connectors && connectors.length > 0 && (
           <ul className="flex flex-col gap-2">
             {connectors.map((c) => (
               <li key={c.id} className="flex items-center justify-between gap-2 rounded-xl border border-edge bg-panel px-4 py-3">

@@ -5,6 +5,24 @@
 alter table public.mcp_tokens drop constraint mcp_tokens_kind_check;
 alter table public.mcp_tokens add constraint mcp_tokens_kind_check check (kind in ('access', 'refresh', 'key'));
 
+-- Order both OAuth and API key grants against membership removal. If deletion wins,
+-- the locking read finds no row. Otherwise ai_forget_member sees the committed grant.
+-- Owners can have access through businesses alone, without a memberships row.
+create function public.mcp_lock_membership() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform 1 from public.memberships
+    where business_id = new.business_id and user_id = new.user_id for key share;
+  if not found then
+    perform 1 from public.businesses where id = new.business_id and owner_id = new.user_id for share;
+    if not found then raise exception 'not allowed'; end if;
+  end if;
+  return new;
+end $$;
+revoke all on function public.mcp_lock_membership() from public, anon, authenticated;
+create trigger mcp_lock_membership before insert on public.mcp_grants
+  for each row execute function public.mcp_lock_membership();
+
 create function public.api_key_create(p_user text, p_shop bigint, p_name text, p_write boolean, p_hash text,
   p_last4 text) returns uuid
 language plpgsql security definer set search_path = '' as $$
@@ -15,6 +33,8 @@ declare
 begin
   perform public.ai_act_as(p_user);
   if not public.is_shop_member(p_shop) then raise exception 'not allowed'; end if;
+  -- The limit spans all shops. Count only after any previous issuance for this person commits.
+  perform pg_advisory_xact_lock(hashtextextended('studio:api-key:' || p_user, 0));
   if (select count(*) from public.mcp_grants gr where gr.user_id = p_user and gr.revoked_at is null
       and gr.client_id like 'key\_%') >= 20 then
     raise exception 'too many keys';

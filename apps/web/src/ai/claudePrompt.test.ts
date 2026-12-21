@@ -2,13 +2,16 @@ import { describe, expect, it } from "vitest";
 import { claudeConnectPrompt } from "./claudePrompt";
 
 describe("the Connect to Claude prompt", () => {
-  const prompt = claudeConnectPrompt({ origin: "https://studio.test", shopName: "Oak & Co" });
+  const prompt = claudeConnectPrompt({ origin: "https://studio.test", shopId: "42", shopName: "Oak & Co" });
 
   it("points Claude at this app's MCP server for this shop", () => {
     expect(prompt).toContain("Oak & Co");
     expect(prompt).toContain("- URL: https://studio.test/mcp");
     expect(prompt).toContain("my whole shop (Oak & Co)");
-    expect(prompt).toContain("jobs__list");
+    expect(prompt).toContain("shop__identity");
+    expect(prompt).toContain('server matches https://studio.test/mcp and shopId matches "42"');
+    expect(prompt).toContain("If either differs or cannot be verified, stop");
+    expect(prompt.indexOf("shop__identity")).toBeLessThan(prompt.indexOf("jobs__list"));
   });
 
   it("asks for the key and says how to make one, without holding a key", () => {
@@ -29,6 +32,6 @@ describe("the Connect to Claude prompt", () => {
 
   it("is about the shop, not one job", () => {
     expect(prompt).not.toMatch(/job named/i);
-    expect(claudeConnectPrompt({ origin: "https://studio.test", shopName: " " })).toContain("my whole shop in Cabinet Studio.");
+    expect(claudeConnectPrompt({ origin: "https://studio.test", shopId: "42", shopName: " " })).toContain("my whole shop in Cabinet Studio.");
   });
 });

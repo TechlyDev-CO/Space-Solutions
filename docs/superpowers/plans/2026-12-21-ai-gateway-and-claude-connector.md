@@ -153,10 +153,11 @@ by `authenticated`. All the others are callable by `service_role` only.
 
 - **Connect to Claude** opens first for a signed-in shop. Copy the shop prompt first, then use OAuth or create
   a personal Cabinet Studio key if needed. The tab lists the person's connections for the current shop and lets
-  them revoke access. The connector respects project permissions throughout the shop.
+  them revoke access. The prompt checks the server URL and grant's shop ID with `shop__identity` before listing
+  jobs. The connector respects project permissions throughout the shop.
 - **Use my key** combines OpenRouter sign-in with provider key validation. Local mode shows these controls directly.
   The separate shop provider tab has been removed. The gateway still supports existing connections via
-  `Connection.via.shopId`.
+  `Connection.via.shopId`. Managers can inspect, rotate or remove an existing shared key in Materials & rates → Team.
 - `ai/shopApi.ts` handles connector consent, key creation, listing and revocation, and pending proposals.
 - `ai/ConnectorConsent.tsx`: the app opens `/?connector=<id>`. It shows the client name, a shop picker, "Let Claude
   suggest changes" (`shop:write`, off by default), and Approve / Not now.

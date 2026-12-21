@@ -382,8 +382,11 @@ describe("mcp endpoint", () => {
     const { mcp, connect } = client(t, body.access_token);
     await connect();
     const { tools } = await mcp.listTools();
+    expect(tools.find((tool) => tool.name === "shop__identity")?.annotations?.readOnlyHint).toBe(true);
     expect(tools.map((tool) => tool.name)).toContain("jobs__list");
     expect(tools.find((tool) => tool.name === "jobs__list")?.annotations?.readOnlyHint).toBe(true);
+    const identity = await mcp.callTool({ name: "shop__identity", arguments: {} });
+    expect(JSON.parse((identity.content as Array<{ text: string }>)[0].text)).toEqual({ server: `${ORIGIN}/mcp`, shopId: "7" });
     const listed = await mcp.callTool({ name: "jobs__list", arguments: {} });
     expect(JSON.parse((listed.content as Array<{ text: string }>)[0].text)).toEqual([{ id: "41", name: "Kitchen" }]);
     const job = await mcp.callTool({ name: "jobs__get", arguments: { jobId: "41" } });
@@ -449,6 +452,8 @@ describe("API keys", () => {
     });
     const mcp = new Client({ name: "test", version: "1.0.0" });
     await mcp.connect(transport);
+    const identity = await mcp.callTool({ name: "shop__identity", arguments: {} });
+    expect(JSON.parse((identity.content as Array<{ text: string }>)[0].text)).toEqual({ server: `${ORIGIN}/mcp`, shopId: "7" });
     const listed = await mcp.callTool({ name: "jobs__list", arguments: {} });
     expect(JSON.parse((listed.content as Array<{ text: string }>)[0].text)).toEqual([{ id: "41", name: "Kitchen" }]);
     const change = await mcp.callTool({ name: "jobs__create", arguments: { name: "New" } });

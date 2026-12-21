@@ -129,7 +129,7 @@ export function ConnectSheet(props: ConnectSheetProps): JSX.Element {
             aria-labelledby="connect-tab-claude"
             hidden={tab !== "claude"}
           >
-            {open && tab === "claude" && (
+            {open && (
               <ConnectClaude key={shopId} origin={window.location.origin} shopId={shopId} shopName={shopName ?? ""} />
             )}
           </div>
@@ -153,6 +153,9 @@ export function ConnectSheet(props: ConnectSheetProps): JSX.Element {
             <span className="text-[15px] font-medium">
               Connected: {connection.label} · {connection.model}
             </span>
+            {connection.via && (
+              <span className="text-sm text-mute">Manage the shared key in Materials &amp; rates → Team.</span>
+            )}
             {models && (
               <select
                 aria-label="Model"
@@ -172,7 +175,7 @@ export function ConnectSheet(props: ConnectSheetProps): JSX.Element {
               className={cn(btnQuiet, "ml-auto")}
               onClick={handleDisconnect}
             >
-              Disconnect
+              {connection.via ? "Disconnect this browser" : "Disconnect"}
             </button>
           </div>
         )}

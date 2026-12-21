@@ -15,9 +15,11 @@ Project details, files, tasks and the client quote link are under **More**.
 
 ## Connect to Claude
 
-Sign in and open **Ask AI → Connect your AI → Connect to Claude**. Copy the prompt into Claude first. It covers the whole shop within your existing permissions. If Claude offers sign-in, follow that flow. For manual setup, choose **Create key** when prompted, then copy the key into your local connector settings. Keep the key out of chat. You can remove a connection from this tab at any time.
+Sign in and open **Ask AI → Connect your AI → Connect to Claude**. Copy the prompt into Claude first. The prompt asks Claude to check the server address and shop ID before reading jobs. It covers the whole shop within your existing permissions. If Claude offers sign-in, follow that flow. For manual setup, choose **Create key** when prompted, then copy the key into your local connector settings. Keep the key out of chat. You can remove a connection from this tab at any time.
 
 Review suggested changes in **Ask AI**. Each change waits for your approval. To chat inside Cabinet Studio, open **Use my key** and either sign in with OpenRouter or enter a provider API key.
+
+If a shop already has a shared provider key, **Materials & rates → Team → Shared AI** shows usage. Owners and admins can review history, replace the key, update the limit or remove access for everyone. Disconnecting a browser leaves the shop key active.
 
 ## Hand off to Joist
 

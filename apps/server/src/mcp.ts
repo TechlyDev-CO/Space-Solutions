@@ -57,26 +57,38 @@ function summarize(name: string, args: Record<string, unknown>): string {
   return `${spec?.description ?? name}${detail ? ` (${detail})` : ""}`.slice(0, 500);
 }
 
-export function buildMcpServer(backend: Backend, grant: GrantInfo): Server {
+export function buildMcpServer(backend: Backend, grant: GrantInfo, resource: string): Server {
   const server = new Server({ name: "cabinet-studio", version: "1.0.0" }, { capabilities: { tools: {} }, instructions: INSTRUCTIONS });
   const canWrite = grant.scope.split(" ").includes("shop:write");
 
   server.setRequestHandler(ListToolsRequestSchema, () => ({
-    tools: commandTools().map((command) => {
-      const spec = commandSpec(command.name);
-      const reads = spec?.effect === "read";
-      return {
-        name: toToolName(command.name),
-        description: reads
-          ? command.description
-          : `${command.description} ${canWrite ? "Waits for the person's approval in Cabinet Studio." : "This connection is read only."}`,
-        inputSchema: command.inputSchema as { type: "object"; properties?: Record<string, object> },
-        annotations: { readOnlyHint: reads, destructiveHint: !reads && spec?.effect !== "write" ? true : undefined },
-      };
-    }),
+    tools: [
+      {
+        name: "shop__identity",
+        description: "Check the server URL and shop ID of this connection before reading jobs or suggesting changes.",
+        inputSchema: { type: "object", properties: {}, additionalProperties: false },
+        annotations: { readOnlyHint: true },
+      },
+      ...commandTools().map((command) => {
+        const spec = commandSpec(command.name);
+        const reads = spec?.effect === "read";
+        return {
+          name: toToolName(command.name),
+          description: reads
+            ? command.description
+            : `${command.description} ${canWrite ? "Waits for the person's approval in Cabinet Studio." : "This connection is read only."}`,
+          inputSchema: command.inputSchema as { type: "object"; properties?: Record<string, object> },
+          annotations: { readOnlyHint: reads, destructiveHint: !reads && spec?.effect !== "write" ? true : undefined },
+        };
+      }),
+    ],
   }));
 
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
+    if (request.params.name === "shop__identity") {
+      // The authenticated grant supplies the identity, never the caller's arguments.
+      return text(JSON.stringify({ server: resource, shopId: String(grant.shop) }));
+    }
     const name = fromToolName(request.params.name);
     const spec = commandSpec(name);
     if (!spec) return text(`Unknown tool ${request.params.name}.`, true);
@@ -127,7 +139,7 @@ export function addMcpRoutes(router: Router, backend: Backend): void {
       throw new HttpError(401, "Connect Cabinet Studio from Claude to use this.", { "www-authenticate": header });
     }
     const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
-    const server = buildMcpServer(backend, grant);
+    const server = buildMcpServer(backend, grant, resourceOf(origin));
     await server.connect(transport);
     const parsedBody = request.method === "POST" ? await readJson(request, 8_000_000) : undefined;
     const response = await transport.handleRequest(request, {

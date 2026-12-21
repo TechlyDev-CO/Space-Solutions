@@ -234,6 +234,11 @@ const req3 = await val(
    values ('claude','https://example.test/cb','chal4','shop:read shop:write') returning id`,
 );
 const laterGrant = await val("select mcp_grant('member',$1,1,true)", [req3]);
+await val("select api_key_create('member',1,'Claude',true,'key-leaver','1234')");
+await db.exec("delete from memberships where business_id=1 and user_id='member'");
+await raises("insert into mcp_grants(client_id,user_id,business_id,scope) values ('claude','member',1,'shop:read')", [], "not allowed");
+await db.exec("insert into memberships(business_id,user_id,role) values (1,'member','member')");
+assert.equal(await val("select mcp_token_grant('key-leaver')"), null);
 await db.exec("delete from memberships where business_id=1 and user_id='member'");
 assert.ok((await one("select revoked_at from mcp_grants where id=$1", [laterGrant.grant])).revoked_at);
 assert.ok((await one("select revoked_at from mcp_grants where id=$1", [readGrant.grant])).revoked_at);
