@@ -100,7 +100,8 @@ export function makePlan(snapshot: Snapshot) {
         }
       }
     const util = parts.reduce((sum, p) => sum + p.rect[2] * p.rect[3], 0) / (length * width);
-    return { num: i + 1, parts, ...sequence(cuts, parts), util };
+    const scheduled = sequence(cuts, parts);
+    return { num: i + 1, parts, ...scheduled, pieces: workPieces(scheduled.cuts), util };
   });
   return { title, kerf, trim, metric, sheets };
 }
@@ -160,4 +161,41 @@ function sequence(cuts: ThroughCut[], parts: { step: number }[]) {
     });
   }
   return { cuts: ordered, sourceOrder };
+}
+
+/** A piece that comes off one cut and goes back on the saw for another. */
+export interface WorkPiece {
+  ref: string;
+  rect: Rect;
+  /** Step that frees it, then every later step made inside it. */
+  made: number;
+  cuts: number[];
+  parts: string[];
+  /** Left by the opening full-span cuts, before any branch: the big pieces to carry away and break down. */
+  big: boolean;
+}
+
+function workPieces(cuts: ThroughCut[]): WorkPiece[] {
+  const span = (cut: ThroughCut) => cut.rect[cut.axis === "x" ? 2 : 3];
+  const branch = cuts.findIndex((c) => c.axis !== cuts[0].axis || !close(span(c), span(cuts[0])));
+  const opening = branch < 0 ? cuts.length : branch;
+  const byInput = new Map(cuts.map((c) => [c.ref, c]));
+  const inside = (ref: string): ThroughCut[] => {
+    const cut = byInput.get(ref);
+    return cut ? [cut, ...cut.out.flatMap((o) => (o.kind === "keep" ? inside(o.ref) : []))] : [];
+  };
+  return cuts.flatMap((cut) =>
+    cut.out.flatMap((o) => {
+      if (o.kind !== "keep") return [];
+      const later = inside(o.ref).sort((a, b) => a.step - b.step);
+      return {
+        ref: o.ref,
+        rect: o.rect!,
+        made: cut.step,
+        cuts: later.map((c) => c.step),
+        parts: later.flatMap((c) => c.out.flatMap((v) => (v.kind === "part" ? [v.ref] : []))),
+        big: cut.step <= opening && later[0].step > opening,
+      };
+    }),
+  );
 }

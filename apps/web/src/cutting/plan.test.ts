@@ -35,3 +35,31 @@ test("CNC paths and whole sheets need no saw schedule, and invalid branches cann
   expect(playbackCuts({ ...sheet, cuts: [] }, 0, 0)).toEqual([]);
   expect(playbackCuts({ ...sheet, cuts: sheet.cuts.slice(1) }, request.kerfIn, request.trimIn)).toBeNull();
 });
+
+test("the big pieces are what the long cuts leave, each with every cut and panel inside it", () => {
+  const [sheet] = optimize(request).sheets;
+  const [{ cuts, parts, pieces }] = makePlan({
+    version: 1,
+    metric: false,
+    title: "",
+    kerf: request.kerfIn,
+    trim: request.trimIn,
+    sheets: [sheet],
+  }).sheets;
+  const big = pieces.filter((p) => p.big);
+  // The first cut also leaves 1B, but the second long cut uses it up.
+  expect(big.map((p) => [p.ref, p.made, p.rect[2], p.rect[3]])).toEqual([
+    ["1A", 1, 9675, 2400],
+    ["2A", 2, 9675, 2400],
+  ]);
+  expect(pieces.find((p) => p.ref === "1B")?.big).toBe(false);
+  // Together they hold every branch cut and every panel once.
+  expect(big.flatMap((p) => p.cuts).sort((a, b) => a - b)).toEqual(cuts.slice(2).map((c) => c.step));
+  expect(big.flatMap((p) => p.parts).sort()).toEqual(parts.map((p) => p.id).sort());
+  for (const piece of pieces) {
+    const [first] = piece.cuts;
+    expect(cuts[first - 1].ref).toBe(piece.ref);
+    expect(cuts[first - 1].rect).toEqual(piece.rect);
+    expect(cuts[piece.made - 1].out.some((o) => o.ref === piece.ref && o.rect === piece.rect)).toBe(true);
+  }
+});

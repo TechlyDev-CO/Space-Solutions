@@ -2,6 +2,7 @@ import { useEffect, useState, useRef } from "react";
 import { cn } from "cn";
 import { btnQuiet, focusRing } from "./cls";
 import { useReducedMotion } from "./motion";
+import { useBigPieces } from "./BigPieces";
 
 /** Plain shape; a `CutSheet` from `@cabinet-studio/cutlist` plus `trimIn` satisfies it. */
 export interface SheetPlayerSheet {
@@ -81,6 +82,7 @@ export function SheetPlayer({ sheet, name = "Sheet", kerf=0, metric=false }: { s
   };
   const status = total === 0 ? "No cuts for this sheet" : cur ? `Cut ${step} of ${total}: ${stage(cur)}` : `${total} cuts ready`;
   const fs = Math.max(1.2, Math.min(L, W) / 24);
+  const big = useBigPieces(sheet, kerf, fmt, (to) => { setPlaying(false); setStep(to); });
 
   return (
     <figure className="cut-player m-0 rounded-card border border-edge bg-ply p-3">
@@ -107,7 +109,9 @@ export function SheetPlayer({ sheet, name = "Sheet", kerf=0, metric=false }: { s
               {...(live ? { strokeDasharray: len, style: { ["--ss-len" as string]: len, animation: `ss-draw ${0.9 / speed}s linear both` } } : {})} />
           );
         })}
+        {big.outline}
       </svg>
+      {big.list}
       <figcaption className="mt-2 flex flex-wrap items-center gap-2">
         <button type="button" className={btnQuiet} onClick={() => setStep((n) => Math.max(0, n - 1))} disabled={step === 0}>Back</button>
         <button type="button" className={cn(btnQuiet, "min-w-24")} aria-pressed={playing} onClick={() => { if (step >= total) setStep(0); setPlaying((p) => !p); }} disabled={total === 0}>
