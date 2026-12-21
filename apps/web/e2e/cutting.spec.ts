@@ -38,7 +38,40 @@ test("the job opens its panel saw guide in place and retains checks", async ({ p
   await expect(open).toHaveCount(0);
 });
 
-test("big pieces show their size, can be picked, and Next finishes one before going back", async ({ page }) => {
+test("looking through the guide marks nothing, and a sheet ticked by mistake can be cleared", async ({ page }) => {
+  await page.goto("/?examples=cut");
+  await page.getByRole("button", { name: "Open cut guide" }).click();
+  const guide = page.frameLocator('iframe[title="Sheet cutting instructions"]');
+  await guide.locator("#card0 .sheetOpen").click();
+  // Next only turns the page. This once counted a sheet as cut because someone previewed it.
+  for (const cut of [2, 3]) {
+    await guide.getByRole("button", { name: "Next ›" }).click();
+    await expect(guide.locator("#wideCount")).toHaveText(new RegExp(`^Cut ${cut} of`));
+  }
+  // The branch on screen waits for the long cut that makes its piece.
+  await expect(guide.getByRole("button", { name: "✓ Cut done" })).toBeDisabled();
+  await guide.locator("#sheets").click();
+  await expect(guide.locator("#card0 .sheetCount")).toHaveText("0 / 4 done");
+  await expect(guide.locator("#card0 [data-action=clear]")).toHaveCount(0);
+
+  await guide.locator("#card0 .sheetOpen").click();
+  for (const cut of [2, 3]) {
+    await guide.getByRole("button", { name: "✓ Cut done" }).click();
+    await expect(guide.locator("#wideCount")).toHaveText(new RegExp(`^Cut ${cut} of`));
+  }
+  await guide.locator("#sheets").click();
+  await expect(guide.locator("#card0 .sheetCount")).toHaveText("2 / 4 done");
+  const clear = guide.getByRole("button", { name: "Clear the 2 done cuts on sheet 1" });
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await clear.click();
+  await expect(guide.locator("#card0 .sheetCount")).toHaveText("2 / 4 done");
+  page.once("dialog", (dialog) => dialog.accept());
+  await clear.click();
+  await expect(guide.locator("#card0 .sheetCount")).toHaveText("0 / 4 done");
+  await expect(guide.locator("#overall")).toContainText(/^0 of/);
+});
+
+test("big pieces show their size, can be picked, and Cut done finishes one before going back", async ({ page }) => {
   await page.goto("/?examples=cut");
   // The preview names both strips and outlines the one picked, at the cut that frees it.
   const strips = page.getByRole("group", { name: "Big pieces" });
@@ -64,24 +97,22 @@ test("big pieces show their size, can be picked, and Next finishes one before go
   // Work through both long cuts. Every piece still to cut has its size on the drawing.
   await guide.locator("#back").click();
   await expect(guide.locator('#drawing [data-pick="1A"]')).toHaveText("1A · 96×30");
-  await guide.locator("#next").click();
+  await guide.locator("#mark").click();
   await expect(guide.locator('#drawing [data-pick="1A"]')).toHaveCount(1);
   await expect(guide.locator('#drawing [data-pick="2A"]')).toHaveCount(1);
-  await guide.locator("#next").click();
+  await guide.locator("#mark").click();
   await expect(guide.locator("#wideCount")).toHaveText(/^Cut 3 of/);
   await expect(guide.locator("#whole")).toHaveText("Part of 1A · 96 × 30 · 1 of 1");
 
-  // Pick the second strip first. Next must return for the first one before leaving the sheet.
+  // Pick the second strip first. Cut done must return for the first one before leaving the sheet.
   await guide.locator('#drawing [data-pick="2A"]').click();
   await expect(guide.locator("#wideCount")).toHaveText(/^Cut 4 of/);
   await expect(guide.locator("#whole")).toContainText("Cutting up 2A · 96 × 15 · 1 of 1");
   await expect(guide.locator("#drawing .gPicked")).toHaveCount(1);
-  await expect(guide.locator("#next")).toHaveText("Next ›");
-  await guide.locator("#next").click();
+  await guide.locator("#mark").click();
   await expect(guide.locator("#wideCount")).toHaveText(/^Cut 3 of/);
   await expect(guide.locator("#drawing .gPicked")).toHaveCount(0);
-  await expect(guide.locator("#next")).toHaveText("Next sheet ›");
-  await guide.locator("#next").click();
+  await guide.locator("#mark").click();
   await expect(guide.locator("#sheet")).toHaveValue("1");
   await guide.locator("#sheets").click();
   await expect(guide.locator("#card0 .sheetCount")).toContainText("Complete");
@@ -162,14 +193,14 @@ test("shared plan opens at each panel's release cut, never sends its key, and ha
   await page.locator('#drawing [data-panel="S01-01"]').click();
   await expect(page.locator("#wideCount")).toHaveText("Cut 1 of 3");
   await expect(page.locator("#drawing .gDone")).toHaveCount(0);
-  // Next records the cut and moves on. Back and Undo reverse it.
-  await page.locator("#next").click();
+  // Cut done records it and moves on. Back and Undo reverse it.
+  await page.locator("#mark").click();
   await expect(page.locator("#wideCount")).toHaveText("Cut 2 of 3");
   await page.keyboard.press("ArrowLeft");
   await expect(page.locator("#wideCount")).toHaveText("Cut 1 of 3");
   await expect(page.locator("#cutState")).toContainText("Cut done");
   await page.locator("#cutState").getByRole("button", { name: "Undo" }).click();
-  await expect(page.locator("#cutState")).toContainText("Next marks this cut done");
+  await expect(page.locator("#cutState")).toContainText("Not cut yet");
   await page.keyboard.press("ArrowRight");
   await expect(page.locator("#wideCount")).toHaveText("Cut 2 of 3");
   await page.getByRole("button", { name: "Exit full screen" }).click();
@@ -178,11 +209,11 @@ test("shared plan opens at each panel's release cut, never sends its key, and ha
   await page.locator("#play").click();
   await expect(page.locator("#wideCount")).toHaveText("Cut 3 of 3");
   await expect(page.locator("#play")).toHaveAttribute("aria-pressed", "false");
-  await expect(page.locator("#next")).toHaveText("Finish ✓");
+  await expect(page.locator("#next")).toBeDisabled();
   await page.locator("#parts").click();
   await expect(page.locator("#content img")).toHaveCount(0);
   await page.locator("#sheets").click();
-  await expect(page.locator("#card0 .mark")).toHaveAccessibleName("Mark sheet 1 cut 2 done");
+  await expect(page.locator("#card0 .mark")).toHaveAccessibleName("Mark sheet 1 cut 1 done");
   await page.goto("about:blank");
   await page.goto(url + randomBytes(32).toString("base64url"));
   await expect(page.getByRole("heading", { name: /Couldn’t open/ })).toBeVisible();

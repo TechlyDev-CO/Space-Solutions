@@ -64,7 +64,9 @@ export interface CustomSheet {
 export interface SavedGuide {
   /** Set by the trusted importer only when the workbook was restored as editable rows. */
   materialKey?: string;
+  /** The plan this one replaced. Its ticks still apply, except on the sheets (from 1) laid out again. */
   progressId?: string;
+  recut?: number[];
   id: string;
   key: string;
   sheets: number;

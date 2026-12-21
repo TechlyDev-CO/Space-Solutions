@@ -84,7 +84,7 @@ export function mountGuide(plan, id) {
   function nextOpen(i) {
     return readyCuts(i)[0] ?? 0;
   }
-  // A big piece picked to cut up next. Next finishes it, then goes back for
+  // A big piece picked to cut up next. The guide finishes it, then goes back for
   // whatever the pick skipped on this sheet.
   let picked = "";
   const pieceOf = (i, ref) => data[i].pieces.find((p) => p.ref === ref);
@@ -484,7 +484,19 @@ export function mountGuide(plan, id) {
       s.parts.length +
       " panels · " +
       (100 * s.util).toFixed(1) +
-      '% used</small><button class="enlarge" data-action="enlarge" data-args="' +
+      "% used</small>" +
+      (count
+        ? '<button class="enlarge" data-action="clear" data-args="' +
+          i +
+          '" aria-label="Clear the ' +
+          count +
+          " done cut" +
+          (count === 1 ? "" : "s") +
+          " on sheet " +
+          s.num +
+          '">Clear done</button>'
+        : "") +
+      '<button class="enlarge" data-action="enlarge" data-args="' +
       i +
       '">Zoom +</button></div>' +
       (view === "big" ? bigList(i) : pieceDetails(i, ready, complete, count, sizes))
@@ -565,6 +577,17 @@ export function mountGuide(plan, id) {
     toast.hidden = false;
     clearTimeout(toast.hide);
     toast.hide = setTimeout(() => (toast.hidden = true), 4200);
+  }
+  // Ticks are only a record. Let a sheet that was never cut start again without touching the others.
+  function clearSheet(i) {
+    const ticks = [...done].filter((item) => item.startsWith(i + "-"));
+    if (!confirm("Mark every cut on sheet " + num(i + 1) + " as not cut? The other sheets keep their progress.")) return;
+    for (const item of ticks) done.delete(item);
+    if (sheet === i) step = 0;
+    save();
+    $("card" + i).innerHTML = card(i);
+    overviewTitle();
+    $("card" + i).querySelector(".sheetOpen").focus({ preventScroll: true });
   }
   function enlarge(i) {
     const dlg = $("largeMap");
@@ -741,6 +764,7 @@ export function mountGuide(plan, id) {
         jump(+i, j === undefined ? undefined : +j);
       }
       if (button.dataset.action === "enlarge") enlarge(+i);
+      if (button.dataset.action === "clear") clearSheet(+i);
       if (button.dataset.action === "quickMark") quickMark(+i, +j, yes === "true");
       return;
     }
@@ -1203,9 +1227,9 @@ export function mountGuide(plan, id) {
         ? '<span>✓ Cut done</span><button type="button" data-cut="undo">Undo</button>'
         : state === "Waiting"
           ? "<span>Cut " + num(depends(sheet, step) + 1) + ' comes first</span><button type="button" data-cut="first">Go to it</button>'
-          : "<span>Next marks this cut done</span>";
-    const next = upcoming();
-    $("next").textContent = !next ? "Finish ✓" : next[0] !== sheet ? "Next sheet ›" : "Next ›";
+          : "<span>Not cut yet</span>";
+    $("next").disabled = atEnd();
+    $("mark").disabled = state !== "Ready";
     $("back").disabled = sheet === 0 && step === 0;
     $("status").textContent =
       done.size +
@@ -1294,7 +1318,8 @@ export function mountGuide(plan, id) {
       '<div class="gMeasure" aria-live="polite"><span>Cut at</span><strong id="value"></strong><em id="same">Same setting</em></div>' +
       '<p id="instruction" class="gHint"></p><div id="results" class="gChips"></div>' +
       '<div id="cutState" class="gState"></div></div></div>' +
-      '<div class="gNav"><button type="button" id="back">‹ Back</button><button type="button" class="action" id="next">Next ›</button></div></div>';
+      '<div class="gNav"><button type="button" id="back">‹ Back</button><button type="button" id="next">Next ›</button>' +
+      '<button type="button" class="action" id="mark">✓ Cut done</button></div></div>';
     stageObserver = new ResizeObserver(() => drawStep());
     stageObserver.observe($("drawing"));
     $("full").onclick = toggleWide;
@@ -1328,13 +1353,13 @@ export function mountGuide(plan, id) {
       refreshCut(false);
     };
     $("back").onclick = () => move(-1);
-    $("next").onclick = async () => {
+    // Back and Next only turn the page. Looking ahead must never count as cutting.
+    $("next").onclick = () => move(1);
+    $("mark").onclick = async () => {
+      if (stateOf(sheet, step) !== "Ready") return;
       pause(true);
-      // Next is the saw operator's "done": record the cut, then show the next open one.
-      if (stateOf(sheet, step) === "Ready") {
-        done.add(sheet + "-" + step);
-        save();
-      }
+      done.add(sheet + "-" + step);
+      save();
       if (atEnd()) {
         if ($("player").classList.contains("wide")) await toggleWide();
         mode = "sheets";
