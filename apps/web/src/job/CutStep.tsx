@@ -14,6 +14,7 @@ import { SourceChip } from "../ui/SourceChip";
 import { downloadText, usd } from "./money";
 
 interface CutStepProps {
+  workbook?: import("../cutting/plan").Snapshot;
   projectId?: string;
   canShare?: boolean;
   guided?: boolean;
@@ -28,6 +29,7 @@ interface CutStepProps {
 }
 
 export function CutStep({
+  workbook,
   projectId = "practice",
   canShare,
   guided,
@@ -48,6 +50,11 @@ export function CutStep({
   const sheets = active?.result.sheets ?? [];
   const sheet = sheets[page] ?? sheets[0];
   const material = materials.find((item) => item.id === active?.key.split(":")[0]);
+
+  const metric = settings.units.display === "mm";
+  const snapshot = workbook
+    ? { ...workbook, metric }
+    : { version: 1 as const, title: active?.label ?? "", sheets, trim: size?.trimIn ?? 0, kerf: settings.stock.kerfIn, metric };
 
   function pick(sizeId: string) {
     if (!active) return;
@@ -210,14 +217,8 @@ export function CutStep({
               <div className="flex flex-wrap gap-2">
                 <GuideButton
                   projectId={projectId}
-                  snapshot={{
-                    version: 1,
-                    title: active.label,
-                    sheets,
-                    trim: size.trimIn,
-                    kerf: settings.stock.kerfIn,
-                    metric: settings.units.display === "mm",
-                  }}
+                  saved={workbook ? details.savedGuide : undefined}
+                  snapshot={snapshot}
                 />
                 {canShare && (
                   <PublishButton
@@ -226,14 +227,8 @@ export function CutStep({
                     title={"Cut guide · " + active.label}
                     prepare={() => ({
                       kind: "cut",
-                      snapshot: {
-                        version: 1,
-                        title: active.label,
-                        sheets,
-                        trim: size.trimIn,
-                        kerf: settings.stock.kerfIn,
-                        metric: settings.units.display === "mm",
-                      },
+                      sourceGuide: workbook ? details.savedGuide?.id : undefined,
+                      snapshot,
                     })}
                   />
                 )}

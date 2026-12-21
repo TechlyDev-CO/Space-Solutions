@@ -62,6 +62,8 @@ export interface CustomSheet {
 /** Customer step and per-piece choices. Stored with the job, beside the part list. */
 /** A published, encrypted cut plan kept with a project, such as one laid out in another optimizer. */
 export interface SavedGuide {
+  /** Set by the trusted importer only when the workbook was restored as editable rows. */
+  materialKey?: string;
   progressId?: string;
   id: string;
   key: string;
@@ -73,7 +75,7 @@ export interface SavedGuide {
 
 export interface JobDetails {
   joistReference?: string;
-  /** The plan the shop cuts from when it was not made from this project's pieces. */
+  /** A workbook layout can be reused only after verification against every current piece. */
   savedGuide?: SavedGuide;
   /** Measured stock and prices for this job only. */
   projectMaterials?: Material[];
