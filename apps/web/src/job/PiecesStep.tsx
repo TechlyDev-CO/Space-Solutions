@@ -163,6 +163,15 @@ export function PiecesStep({ importing, onImported, parts, details, materials, s
               </span>
               <button
                 type="button"
+                aria-label={part.label + " follows the grain"}
+                aria-pressed={part.grain}
+                className={`ml-auto min-h-11 rounded-full border px-3 text-sm ${part.grain ? "border-saw bg-saw-soft" : "border-edge"}`}
+                onClick={() => onParts(parts.map((item) => (item.id === part.id ? { ...item, grain: !item.grain } : item)))}
+              >
+                {part.grain ? "Follows grain" : "Can turn"}
+              </button>
+              <button
+                type="button"
                 className="min-h-11 rounded-full px-3 text-sm"
                 onClick={() => {
                   checkCommand("pieces.remove", { partId: part.id });

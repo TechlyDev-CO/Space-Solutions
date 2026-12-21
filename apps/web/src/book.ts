@@ -98,6 +98,8 @@ export interface JobDetails {
   /** Group key -> sheet id the user picked. Absent means the optimizer chooses. */
   sheetPick: Record<string, string>;
   customSheets: Record<string, CustomSheet>;
+  /** Group key -> whether this job's sheets have a grain. Absent means what the material says. */
+  grain?: Record<string, boolean>;
 }
 
 export interface JobBook {

@@ -575,6 +575,13 @@ html.viewing main > *:not(#content) {
   width: 100%;
 }
 
+.grain {
+  stroke: #163934;
+  stroke-width: 9;
+  opacity: 0.3;
+  pointer-events: none;
+}
+
 /* Lines are hit-testable even if a prerequisite is still waiting. */
 [data-line] .visibleLine {
   stroke: #43675e;

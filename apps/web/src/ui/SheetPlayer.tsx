@@ -15,6 +15,8 @@ export interface SheetPlayerSheet {
 
 const SPEEDS = [0.5, 1, 2, 4];
 const TOL = 0.00001;
+/** Uneven, so the lines read as wood grain and not as cuts. */
+const GRAIN = [0.04, 0.11, 0.15, 0.24, 0.31, 0.36, 0.46, 0.52, 0.59, 0.68, 0.72, 0.81, 0.88, 0.95];
 type Cut = SheetPlayerSheet["cuts"][number];
 
 /** A part is cut once every edge sits on the sheet edge (trim included) or on a finished cut line. */
@@ -37,7 +39,7 @@ function isCut(p: SheetPlayerSheet["placements"][number], s: SheetPlayerSheet, d
 }
 
 /** Draws a sheet of any size with trim and parts, then plays the cut lines one by one. */
-export function SheetPlayer({ sheet, name = "Sheet", kerf=0, metric=false }: { sheet: SheetPlayerSheet; name?: string; kerf?:number; metric?:boolean }) {
+export function SheetPlayer({ sheet, name = "Sheet", kerf=0, metric=false, grain=false }: { sheet: SheetPlayerSheet; name?: string; kerf?:number; metric?:boolean; grain?:boolean }) {
   const reduced = useReducedMotion();
   const total = sheet.cuts.length;
   const [step, setStep] = useState(0);
@@ -100,6 +102,7 @@ export function SheetPlayer({ sheet, name = "Sheet", kerf=0, metric=false }: { s
             </g>
           );
         })}
+        {grain && <path data-grain="" d={GRAIN.map((y) => `M0 ${y * W}h${L}`).join("")} stroke="var(--ink)" strokeWidth={0.12} opacity={0.35} pointerEvents="none" />}
         {done.map((c, i) => {
           if(c.kind==="part") return <rect key={i} x={c.x1} y={c.y1} width={c.x2-c.x1} height={c.y2-c.y1} stroke="var(--saw)" strokeWidth={i===step-1 ? .65:.25} fill="none"/>;
           const len = Math.hypot(c.x2 - c.x1, c.y2 - c.y1);

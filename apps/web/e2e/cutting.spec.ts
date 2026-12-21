@@ -119,6 +119,47 @@ test("big pieces show their size, can be picked, and Cut done finishes one befor
   await expect(guide.locator("#card0 .bigRow small")).toHaveText(["✓ Done", "✓ Done"]);
 });
 
+test("grain direction stops pieces from turning, on the whole sheet or one piece at a time", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open project" }).click();
+  await page.getByRole("button", { name: "Next: Cut list" }).click();
+  const grain = page.getByRole("radiogroup", { name: "Grain direction" });
+  await expect(grain.getByRole("radio", { name: "No grain" })).toBeChecked();
+  await expect(grain).toContainText(/\d+ of \d+ pieces are turned/);
+  await expect(page.locator("[data-grain]")).toHaveCount(0);
+  await grain.getByText("Has grain", { exact: true }).click();
+  await expect(grain.getByRole("radio", { name: "Has grain" })).toBeChecked();
+  await expect(grain).toContainText("No piece is turned. The length of every piece runs with the grain");
+  await expect(page.locator("[data-grain]")).toHaveCount(1);
+  await grain.getByText("No grain", { exact: true }).click();
+  await expect(grain).toContainText(/\d+ of \d+ pieces are turned/);
+
+  await page.getByRole("tab", { name: "Pieces" }).click();
+  const piece = page.getByRole("button", { name: /follows the grain$/ }).first();
+  for (const [text, pressed] of [
+    ["Follows grain", "true"],
+    ["Can turn", "false"],
+    ["Follows grain", "true"],
+  ]) {
+    await expect(piece).toHaveText(text);
+    await expect(piece).toHaveAttribute("aria-pressed", pressed);
+    await piece.click();
+  }
+});
+
+test("the cut guide shows which way the grain runs", async ({ page }) => {
+  await page.goto("/?examples=cut");
+  await page.getByRole("radiogroup", { name: "Grain direction" }).getByText("Has grain", { exact: true }).click();
+  await page.getByRole("button", { name: "Open cut guide" }).click();
+  const guide = page.frameLocator('iframe[title="Sheet cutting instructions"]');
+  await expect(guide.locator("#notice")).toContainText("Grain runs along the 96 side. No piece is turned.");
+  await expect(guide.locator("#card0 [data-grain]")).toHaveCount(1);
+  await guide.getByRole("button", { name: "Big cuts" }).click();
+  await expect(guide.locator("#card0 [data-grain]")).toHaveCount(1);
+  await guide.locator("#card0 .sheetOpen").click();
+  await expect(guide.locator("#sheetSize")).toHaveText("96 × 48 · grain along 96");
+});
+
 test("shared plan opens at each panel's release cut, never sends its key, and handles a wrong key", async ({
   page,
 }) => {
@@ -138,7 +179,7 @@ test("shared plan opens at each panel's release cut, never sends its key, and ha
         widthIn: 12,
         placements: [0, 1, 2, 3].map((i) => ({
           label: "<img src=x onerror=alert(1)>",
-          rotated: false,
+          rotated: true,
           xIn: i * 10.125,
           yIn: 0,
           lengthIn: 10,
@@ -163,6 +204,8 @@ test("shared plan opens at each panel's release cut, never sends its key, and ha
   const url = "http://127.0.0.1:4175/?cutlist#" + id + ".";
   await page.goto(url + secret);
   await expect(page.locator("#card0 [data-panel]")).toHaveCount(4);
+  await expect(page.locator("#notice")).toContainText("4 of 4 pieces are turned. Set the grain direction");
+  await expect(page.locator("[data-grain]")).toHaveCount(0);
   // SVG strokes have no fill area. Click the center of the actual rendered line.
   const path = page.locator('#card0 [data-line="1"] .hitLine');
   await path.evaluate((node) => node.closest("svg")!.scrollIntoView({ block: "center" }));
