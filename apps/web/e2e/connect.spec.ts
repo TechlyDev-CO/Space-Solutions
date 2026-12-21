@@ -35,7 +35,13 @@ test("own key is checked before saving", async ({ page }) => {
   });
 
   await openConnectSheet(page);
-  await page.getByRole("tab", { name: "Use my key" }).click();
+  const dialog = page.getByRole("dialog", { name: "Connect your AI" });
+  await expect(dialog.getByRole("tablist")).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Connect with OpenRouter" })).toBeVisible();
+  await page.getByLabel("API key").fill("csk_test_key");
+  await page.getByRole("button", { name: "Check and save" }).click();
+  await expect(page.getByRole("alert")).toContainText("That key connects Claude to Cabinet Studio");
+  expect(checks).toBe(0);
   await page.getByLabel("API key").fill("sk-ant-bad");
   await page.getByRole("button", { name: "Check and save" }).click();
   await expect(page.getByRole("alert")).toContainText("refused");
@@ -94,30 +100,6 @@ test("openrouter callback connects", async ({ page }) => {
 test("openrouter callback in a new tab asks to start again", async ({ page }) => {
   await page.goto("/?connect=openrouter&code=abc&state=s1");
   await expect(page.getByText("Start the connection again")).toBeVisible();
-});
-
-test("claude plan handoff asks before replacing pieces", async ({ page, context }) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  await openConnectSheet(page);
-  await page.getByRole("tab", { name: "Use your Claude plan" }).click();
-  await page.getByLabel("Claude's answer").fill(
-    [
-      "Here is the updated list.",
-      "",
-      "```",
-      "CS2",
-      '{"parts":[{"label":"Side","qty":2,"lengthIn":30,"widthIn":12,"grain":true,"bandLong":1,"bandShort":0}]}',
-      "```",
-    ].join("\n"),
-  );
-  await page.getByRole("button", { name: "Read answer" }).click();
-  const card = page.getByRole("article", { name: /Replace the pieces in/ });
-  await expect(card).toBeVisible();
-  await card.getByRole("button", { name: "Approve" }).click();
-  await page.getByRole("dialog", { name: "Connect your AI" }).getByRole("button", { name: "Close" }).click();
-  const ask = page.getByRole("complementary", { name: "Ask AI" });
-  if (await ask.isVisible()) await ask.getByRole("button", { name: "Close" }).click();
-  await expect(page.getByRole("listitem").filter({ hasText: "Side" })).toBeVisible();
 });
 
 test("the page sets a content security policy", async ({ page }) => {

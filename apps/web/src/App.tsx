@@ -46,6 +46,7 @@ import {
 } from "./job-api";
 import { clearValue, loadState, saveState, seedState, toggleLock, writeLayer, type WorkspaceState } from "./model";
 import { AskPanel, chatKey } from "./ask/AskPanel";
+import { ShopAiPanel } from "./ai/ShopAiPanel";
 import { ConnectSheet } from "./ai/ConnectSheet";
 import { ConnectorConsent } from "./ai/ConnectorConsent";
 import { AiContext, type AiContextValue } from "./ai/context";
@@ -1253,7 +1254,12 @@ export function App() {
               onLayer={(layer) => patch("global", businessId.current, layer)}
             />
           ) : null}
-          {place.tab === "team" && <Team shopId={shopId} saving={sync.pending}/>}
+          {place.tab === "team" && (
+            <>
+              <Team shopId={shopId} saving={sync.pending} />
+              {remote && shopId && <ShopAiPanel key={shopId} shopId={shopId} />}
+            </>
+          )}
           {place.tab === "agents" ? <AgentsPanel /> : null}
           {place.tab === "data" ? (
             <div className="flex max-w-lg flex-col gap-4">
@@ -1437,15 +1443,9 @@ export function App() {
       <ConnectSheet
         open={connectOpen}
         notice={connectNotice}
-        openJob={project ? { name: project.name, parts: book.parts[project.id] ?? [] } : undefined}
-        onApplyParts={(parts) => {
-          if (!project) return;
-          const projectId = project.id;
-          const next = parts.map((part) => ({ ...part, id: crypto.randomUUID() }));
-          setBook((current) => ({ ...current, parts: { ...current.parts, [projectId]: next } }));
-        }}
         onClose={() => setConnectOpen(false)}
         shopId={remote && shopId ? shopId : undefined}
+        shopName={businessName}
       />
     </Shell>
     </AiContext.Provider>

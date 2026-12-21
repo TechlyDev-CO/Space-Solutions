@@ -234,10 +234,38 @@ const req3 = await val(
    values ('claude','https://example.test/cb','chal4','shop:read shop:write') returning id`,
 );
 const laterGrant = await val("select mcp_grant('member',$1,1,true)", [req3]);
+await val("select api_key_create('member',1,'Claude',true,'key-leaver','1234')");
+await db.exec("delete from memberships where business_id=1 and user_id='member'");
+await raises("insert into mcp_grants(client_id,user_id,business_id,scope) values ('claude','member',1,'shop:read')", [], "not allowed");
+await db.exec("insert into memberships(business_id,user_id,role) values (1,'member','member')");
+assert.equal(await val("select mcp_token_grant('key-leaver')"), null);
 await db.exec("delete from memberships where business_id=1 and user_id='member'");
 assert.ok((await one("select revoked_at from mcp_grants where id=$1", [laterGrant.grant])).revoked_at);
 assert.ok((await one("select revoked_at from mcp_grants where id=$1", [readGrant.grant])).revoked_at);
 console.log("ai_forget_member revokes grants when membership is deleted");
+
+await raises("select api_key_create('outsider',1,'Claude',false,'key-x','abcd')", [], "not allowed");
+const keyGrant = await val("select api_key_create('owner',1,'  ',true,'key-owner','wxyz')");
+const keyed = await val("select mcp_token_grant('key-owner')");
+assert.equal(keyed.grant, keyGrant);
+assert.equal(keyed.user, "owner");
+assert.equal(keyed.scope, "shop:read shop:write");
+assert.equal(keyed.client, "Claude (key …wxyz)");
+const readKey = await val("select api_key_create('admin',1,'Desk',false,'key-admin','abcd')");
+assert.equal((await val("select mcp_token_grant('key-admin')")).scope, "shop:read");
+// A refresh token never opens the endpoint, and a key can't be rotated like one.
+assert.equal((await val("select mcp_rotate('key-owner','a','b',now(),now())")).error, "invalid");
+await asPerson("owner");
+const listed = (await val("select my_connectors()")).find((row) => row.id === keyGrant);
+assert.equal(listed.key, true);
+assert.ok(listed.expiresAt);
+assert.equal(await val("select revoke_connector($1)", [keyGrant]), true);
+assert.equal(await val("select mcp_token_grant('key-owner')"), null);
+await resetClaims();
+assert.ok(readKey);
+for (let i = 0; i < 19; i += 1) await val("select api_key_create('admin',1,'More',false,$1,'abcd')", [`key-more-${i}`]);
+await raises("select api_key_create('admin',1,'One too many',false,'key-21','abcd')", [], "too many keys");
+console.log("api_key_create, key tokens, listing, revoking and the key limit passed");
 
 await resetClaims();
 await db.exec("set role authenticated; set app.who='member'");
@@ -246,6 +274,7 @@ await raises("select * from ai_usage");
 await raises("select * from ai_audit");
 await raises("select * from mcp_tokens");
 await raises("select ai_secret('member',1)");
+await raises("select api_key_create('member',1,'x',false,'k','abcd')");
 assert.equal(await val("select ai_whoami()"), "member");
 await db.exec("reset role");
 console.log("authenticated table and function privileges passed");

@@ -151,17 +151,14 @@ by `authenticated`. All the others are callable by `service_role` only.
 
 ### Web app
 
-- `Connection.provider` gains `"shop"`: `{provider: "shop", shopId, model, label, key: ""}`. `createModel` for
-  `"shop"` builds the provider SDK of the shop connection's provider. Its base URL is
-  `/api/ai/shops/<id>/proxy/<provider>`, and a fetch wrapper puts the person's JWT in `Authorization` and drops the
-  provider key headers.
-- `ai/shopApi.ts`: `getShopConnection`, `setShopConnection`, `clearShopConnection`, `listAudit`, `listProposals`,
-  `decideProposal`, `listConnectors`, `revokeConnector` and `consent`.
-- Connect sheet:
-  - A new tab, **For the whole shop**. Managers set or replace the key, model and monthly limit. Everyone sees
-    "Use the shop's AI" when there is one.
-  - A new tab, **Add to Claude**. The connector URL with a copy button, the steps for claude.ai, Claude Desktop and
-    mobile, and the list of connected apps with **Disconnect**.
+- **Connect to Claude** opens first for a signed-in shop. Copy the shop prompt first, then use OAuth or create
+  a personal Cabinet Studio key if needed. The tab lists the person's connections for the current shop and lets
+  them revoke access. The prompt checks the server URL and grant's shop ID with `shop__identity` before listing
+  jobs. The connector respects project permissions throughout the shop.
+- **Use my key** combines OpenRouter sign-in with provider key validation. Local mode shows these controls directly.
+  The separate shop provider tab has been removed. The gateway still supports existing connections via
+  `Connection.via.shopId`. Managers can inspect, rotate or remove an existing shared key in Materials & rates → Team.
+- `ai/shopApi.ts` handles connector consent, key creation, listing and revocation, and pending proposals.
 - `ai/ConnectorConsent.tsx`: the app opens `/?connector=<id>`. It shows the client name, a shop picker, "Let Claude
   suggest changes" (`shop:write`, off by default), and Approve / Not now.
 - `ask/Proposals.tsx`: a strip in Ask AI and a header badge show pending proposals from Claude. Approve runs the
