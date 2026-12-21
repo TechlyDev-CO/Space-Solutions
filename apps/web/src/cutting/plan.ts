@@ -6,6 +6,8 @@ export interface Snapshot {
   kerf: number;
   trim: number;
   metric: boolean;
+  /** The sheets have a grain along their length, and no piece was turned across it. */
+  grain?: boolean;
   sheets: CutSheet[];
   // Optional part codes for matching a printed cut list, indexed by placement.
   codes?: string[][];
@@ -27,8 +29,8 @@ function requireValid(value: unknown): asserts value {
 // Replay the solver's actual through cuts. A panel becomes selectable at the exact
 // step that frees its rectangle, even when both outputs are finished panels.
 export function makePlan(snapshot: Snapshot) {
-  const { version, title, kerf, trim, metric } = snapshot;
-  requireValid(version === 1 && typeof title === "string" && typeof metric === "boolean");
+  const { version, title, kerf, trim, metric, grain = false } = snapshot;
+  requireValid(version === 1 && typeof title === "string" && typeof metric === "boolean" && typeof grain === "boolean");
   requireValid(Number.isFinite(kerf) && kerf >= 0 && Number.isFinite(trim) && trim >= 0);
   requireValid(Array.isArray(snapshot.sheets) && snapshot.sheets.length);
   const codes = new Map<string, string>();
@@ -103,7 +105,7 @@ export function makePlan(snapshot: Snapshot) {
     const scheduled = sequence(cuts, parts);
     return { num: i + 1, parts, ...scheduled, pieces: workPieces(scheduled.cuts), util };
   });
-  return { title, kerf, trim, metric, sheets };
+  return { title, kerf, trim, metric, grain, sheets };
 }
 
 // The solver visits each strip depth first. Preview the same physical sequence

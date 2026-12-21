@@ -13,6 +13,7 @@ import { UnitSystem } from "../ui/UnitSystem";
 import { SheetPlayer } from "../ui/SheetPlayer";
 import { SourceChip } from "../ui/SourceChip";
 import { downloadText, usd } from "./money";
+import { grainOf } from "./run-job";
 
 interface CutStepProps {
   workbook?: import("../cutting/plan").Snapshot;
@@ -57,10 +58,14 @@ export function CutStep({
   }, [sheet, size, workbook, settings.stock.kerfIn]);
   const material = materials.find((item) => item.id === active?.key.split(":")[0]);
 
+  const grain = Boolean(active && grainOf(details, active.key, material));
+  const placed = sheets.flatMap((s) => s.placements);
+  const turned = placed.filter((p) => p.rotated && p.lengthIn !== p.widthIn).length;
+
   const metric = settings.units.display === "mm";
   const snapshot = workbook
     ? { ...workbook, metric }
-    : { version: 1 as const, title: active?.label ?? "", sheets, trim: size?.trimIn ?? 0, kerf: settings.stock.kerfIn, metric };
+    : { version: 1 as const, title: active?.label ?? "", sheets, trim: size?.trimIn ?? 0, kerf: settings.stock.kerfIn, metric, grain };
 
   function pick(sizeId: string) {
     if (!active) return;
@@ -162,6 +167,35 @@ export function CutStep({
           </div>
         ) : null}
       </details>
+      {!guided && active && size ? (
+        <div role="radiogroup" aria-label="Grain direction" className="flex flex-wrap items-center gap-2 print:hidden">
+          <span className="font-semibold">Grain direction</span>
+          {[false, true].map((has) => (
+            <label
+              key={String(has)}
+              className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-full border px-3 ${has === grain ? "border-saw bg-saw-soft" : "border-edge"}`}
+            >
+              <input
+                type="radio"
+                name="grain"
+                checked={has === grain}
+                onChange={() => {
+                  setPage(0);
+                  onDetails({ ...details, grain: { ...details.grain, [active.key]: has } });
+                }}
+              />
+              {has ? "Has grain" : "No grain"}
+            </label>
+          ))}
+          <p className="m-0 w-full text-sm text-mute" aria-live="polite">
+            {grain
+              ? `No piece is turned. The length of every piece runs with the grain, along the ${displaySize(size.lengthIn, settings.units)} side.`
+              : turned
+                ? `${turned} of ${placed.length} pieces are turned to save material. That is fine on a plain sheet. If yours has lines running one way, like wood, choose Has grain.`
+                : "No piece is turned on these sheets."}
+          </p>
+        </div>
+      ) : null}
       {active ? (
         <p className="text-sm text-mute">
           {active.sheetCount} sheet{active.sheetCount === 1 ? "" : "s"}, {active.result.cutCount} cuts,{" "}
@@ -246,6 +280,7 @@ export function CutStep({
               kerf={settings.stock.kerfIn}
               metric={settings.units.display === "mm"}
               name={active?.label}
+              grain={grain}
               sheet={{
                 lengthIn: sheet.lengthIn,
                 widthIn: sheet.widthIn,

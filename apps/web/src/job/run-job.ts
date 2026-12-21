@@ -39,6 +39,11 @@ function groupKey(materialId: string, colorId: string): string {
   return `${materialId}:${colorId}`;
 }
 
+/** With a grain, no piece turns: its length stays along the length of the sheet. */
+export function grainOf(details: JobDetails, key: string, material: Material | undefined): boolean {
+  return details.grain?.[key] ?? material?.grain ?? false;
+}
+
 function sizesFor(
   material: Material,
   colorId: string,
@@ -102,14 +107,14 @@ export function runJob(parts: JobPart[], details: JobDetails, materials: Materia
   const requestGroups = [...buckets.entries()].map(([key, bucket]) => ({
     key,
     label: `${bucket.material.name}, ${bucket.material.colors.find((color) => color.id === bucket.colorId)?.name ?? "Color"}`,
-    grain: bucket.material.grain,
+    grain: grainOf(details, key, bucket.material),
     parts: bucket.parts.map((part) => ({
       id: part.id,
       label: part.label,
       lengthIn: part.lengthIn,
       widthIn: part.widthIn,
       qty: part.qty,
-      grain: part.grain || bucket.material.grain,
+      grain: part.grain || grainOf(details, key, bucket.material),
     })),
     sizes: sizesFor(bucket.material, bucket.colorId, details.sheetPick[key], details.customSheets[key], settings).map(
       (size) => ({ ...size, cost: details.prices?.[key + ":" + size.id] ?? size.cost }),

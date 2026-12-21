@@ -17,12 +17,18 @@ export function mountGuide(plan, id) {
   $("pieceCount").textContent = pieceCount;
   $("cutCount").textContent = total;
   $("yield").textContent = Number(((100 * data.reduce((n, s) => n + s.util, 0)) / data.length).toFixed(2)) + "%";
+  const across = data.reduce((n, s) => n + s.parts.filter((p) => p.rot && p.rect[2] !== p.rect[3]).length, 0);
   $("notice").textContent =
     (plan.metric ? "Millimeters" : "Inches") +
     " · Kerf " +
     f(plan.kerf * 100) +
-    (plan.trim ? " · Trim " + f(plan.trim * 100) + " from each edge first." : "") +
-    " Confirm units, material, thickness and grain before cutting.";
+    (plan.trim ? " · Trim " + f(plan.trim * 100) + " from each edge first." : ".") +
+    (plan.grain
+      ? " Grain runs along the " + f(stock(data[0])[2]) + " side. No piece is turned."
+      : across
+        ? " " + across + " of " + pieceCount + " pieces are turned. Set the grain direction on the cut list if your sheet has one."
+        : "") +
+    " Confirm units, material and thickness before cutting.";
 
   let sheetScroll = 0,
     sheet = 0,
@@ -150,6 +156,13 @@ export function mountGuide(plan, id) {
       "</g>"
     );
   }
+  // Uneven, so the lines read as wood grain and not as cuts.
+  const grainLines = ([, , l, w]) =>
+    plan.grain
+      ? '<path data-grain="" class="grain" d="' +
+        [0.04, 0.11, 0.15, 0.24, 0.31, 0.36, 0.46, 0.52, 0.59, 0.68, 0.72, 0.81, 0.88, 0.95].map((y) => "M0 " + y * w + "h" + l).join("") +
+        '"/>'
+      : "";
   function measuredMap(i, ready) {
     const s = data[i];
     let svg =
@@ -203,6 +216,7 @@ export function mountGuide(plan, id) {
           ' l66 66 127 -136" fill="none" stroke="white" stroke-width="42" stroke-linecap="round"/>';
       svg += "</g>";
     }
+    svg += grainLines(stock(s));
     for (const [j, t] of s.cuts.entries()) {
       const [x, y, l, w] = t.rect,
         b = t.value;
@@ -296,7 +310,7 @@ export function mountGuide(plan, id) {
         box(p.rect, 'class="bigEdge"') +
         "</g>";
     }
-    return svg + "</svg>";
+    return svg + grainLines(stock(s)) + "</svg>";
   }
   function makes(i, p) {
     const sizes = new Map();
@@ -1246,7 +1260,7 @@ export function mountGuide(plan, id) {
     const overall = data.slice(0, sheet).reduce((n, x) => n + x.cuts.length, 0) + step + 1;
     $("wideCount").textContent = "Cut " + overall + " of " + total;
     $("sheet").value = sheet;
-    $("sheetSize").textContent = dim(stock(s));
+    $("sheetSize").textContent = dim(stock(s)) + (plan.grain ? " · grain along " + f(stock(s)[2]) : "");
     $("trackFill").style.transform = "scaleX(" + overall / total + ")";
     $("banner").hidden = step !== 0;
     $("banner").innerHTML =
