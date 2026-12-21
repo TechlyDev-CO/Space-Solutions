@@ -1,4 +1,5 @@
 import { ManageAccess, PublishButton } from "../access/ManageAccess";
+import { Install } from "./Install";
 import { Work } from "../Work";
 import { useMemo, useRef, useState, useEffect, type ReactNode } from "react";
 import { ShareView } from "./ShareView";
@@ -43,9 +44,11 @@ const TOOLS = [
   { id: "send", label: "Client quote", icon: SendIcon },
 ] as const;
 
-export type ProjectSurface = (typeof STEPS)[number]["id"] | (typeof TOOLS)[number]["id"] | "designer";
+export type ProjectSurface = (typeof STEPS)[number]["id"] | (typeof TOOLS)[number]["id"] | "designer" | "install";
 
 interface JobFlowProps {
+  projects: Array<{ id: string; name: string; client?: string }>;
+  onSwitch: (id: string) => void;
   start: Start | null;
   remote: boolean;
   locked: (path: SettingPath) => boolean;
@@ -106,6 +109,7 @@ export function JobFlow(props: JobFlowProps) {
     () => (run.layoutChanged ? undefined : sceneFor(details, props.materials)),
     [details, props.materials, run.layoutChanged],
   );
+  const files = [...new Set(props.parts.map((p) => details.pieces[p.id]?.sourceFile).filter(Boolean))];
   const pieceCount = props.parts.reduce((n, p) => n + p.qty, 0);
   const sheetCount = run.groups.reduce((n, g) => n + g.sheetCount, 0);
   const index = STEPS.findIndex((item) => item.id === (step === "designer" ? "design" : step));
@@ -117,26 +121,59 @@ export function JobFlow(props: JobFlowProps) {
         <header className="job-heading">
           <div className="flex items-center justify-between gap-3">
             <p className="min-w-0 text-sm text-mute">
-              <button className="font-medium text-saw-ink hover:underline" onClick={props.onProjects}>Projects</button>
-              {props.clientName !== props.projectName && <>{" / "}{props.clientName}</>}
+              <button className="font-medium text-saw-ink hover:underline" onClick={props.onProjects}>
+                Projects
+              </button>
+              {props.clientName !== props.projectName && (
+                <>
+                  {" / "}
+                  {props.clientName}
+                </>
+              )}
             </p>
-            <button
-              className="job-more"
-              popoverTarget="project-tools"
-              onClick={(event) => {
-                // The menu opens in the top layer: pin it under this button before it shows.
-                const box = event.currentTarget.getBoundingClientRect();
-                const menu = tools.current;
-                if (!menu) return;
-                menu.style.top = `${box.bottom + 6}px`;
-                menu.style.right = `${Math.max(8, window.innerWidth - box.right)}px`;
-              }}
-            >
-              More <ChevronDownIcon className="size-4" />
-            </button>
+            <div className="flex min-w-0 items-center gap-2">
+              <div className="project-picker">
+                <span aria-hidden="true">
+                  Switch <ChevronDownIcon className="size-4" />
+                </span>
+                <select
+                  aria-label="Select active project"
+                  className="project-switch"
+                  value={props.projectId}
+                  onChange={(event) => props.onSwitch(event.target.value)}
+                >
+                  {props.projects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                      {p.client && p.client !== p.name ? " · " + p.client : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <button
+                className="job-more"
+                popoverTarget="project-tools"
+                onClick={(event) => {
+                  // The menu opens in the top layer: pin it under this button before it shows.
+                  const box = event.currentTarget.getBoundingClientRect();
+                  const menu = tools.current;
+                  if (!menu) return;
+                  menu.style.top = `${box.bottom + 6}px`;
+                  menu.style.right = `${Math.max(8, window.innerWidth - box.right)}px`;
+                }}
+              >
+                More <ChevronDownIcon className="size-4" />
+              </button>
+            </div>
             <div className="studio-menu" popover="auto" ref={tools} id="project-tools">
               {TOOLS.map(({ id, label, icon: Icon }) => (
-                <button key={id} onClick={() => { tools.current?.hidePopover(); setStep(id); }}>
+                <button
+                  key={id}
+                  onClick={() => {
+                    tools.current?.hidePopover();
+                    setStep(id);
+                  }}
+                >
                   <Icon className="size-4" /> {label}
                 </button>
               ))}
@@ -190,9 +227,36 @@ export function JobFlow(props: JobFlowProps) {
             </div>
           </div>
         )}
+        {files.length > 0 && (step === "design" || step === "cut") && (
+          <p className="flex items-center gap-2 text-sm text-mute [overflow-wrap:anywhere]">
+            <GridIcon className="size-4 shrink-0" /> Imported from {files.join(", ")}
+          </p>
+        )}
         {step === "design" ? (
           <>
             {scene && <Presentation scene={scene} desktop />}
+            {(run.groups.length > 0 || details.hardware.length > 0) && (
+              <details className="studio-panel">
+                <summary>
+                  Materials &amp; hardware · {sheetCount} sheets{total != null && " · " + usd.format(total)}
+                </summary>
+                {run.groups.map((group) => (
+                  <p key={group.key} className="flex justify-between border-t border-line py-2">
+                    {group.label}
+                    <strong>{group.sheetCount} sheets</strong>
+                  </p>
+                ))}
+                {details.hardware.map((h) => (
+                  <p key={h.id} className="flex justify-between border-t border-line py-2">
+                    {h.label}
+                    <strong>× {h.qty}</strong>
+                  </p>
+                ))}
+                <button className="studio-action mt-2" onClick={() => setStep("price")}>
+                  Review cost
+                </button>
+              </details>
+            )}
             <button
               className="self-start font-semibold underline underline-offset-4"
               onClick={() => {
@@ -290,6 +354,15 @@ export function JobFlow(props: JobFlowProps) {
             )}
           </>
         ) : null}
+        {step === "install" && (
+          <Install
+            scene={scene}
+            details={details}
+            onDetails={props.onDetails}
+            image={props.documents.at(-1)?.image}
+            onDesign={() => setStep("design")}
+          />
+        )}
         {step === "designer" && (
           <Designer
             parts={props.parts}
@@ -332,8 +405,8 @@ export function JobFlow(props: JobFlowProps) {
         ) : null}
         {step === "cut" && run.missingStock ? (
           <p role="alert">
-            Some pieces have unavailable stock. Check the material and finish in Project details or reimport those pieces
-            before cutting.
+            Some pieces have unavailable stock. Check the material and finish in Project details or reimport those
+            pieces before cutting.
           </p>
         ) : step === "cut" ? (
           <>
@@ -361,14 +434,15 @@ export function JobFlow(props: JobFlowProps) {
                   defaultValue={props.settings.stock.kerfIn}
                   disabled={props.locked("stock.kerfIn")}
                   onBlur={(e) => {
-                    if (e.target.value && e.target.validity.valid)
-                      props.change("stock.kerfIn", e.target.valueAsNumber);
+                    if (e.target.value && e.target.validity.valid) props.change("stock.kerfIn", e.target.valueAsNumber);
                     else e.target.value = String(props.settings.stock.kerfIn);
                   }}
                 />
               </label>
             </div>
             <CutStep
+              parts={props.parts}
+              onParts={props.onParts}
               canShare={canShare}
               projectId={props.projectId}
               groups={run.groups}
@@ -383,7 +457,7 @@ export function JobFlow(props: JobFlowProps) {
           </>
         ) : null}
         {step === "price" ? (
-          <PriceStep {...props} details={details} run={run} estimate={run.estimate}>
+          <PriceStep onQuote={() => setStep("send")} {...props} details={details} run={run} estimate={run.estimate}>
             <JoistHandoff
               projectName={props.projectName}
               estimate={run.estimate}
@@ -394,6 +468,8 @@ export function JobFlow(props: JobFlowProps) {
         ) : null}
         {step === "send" ? (
           <SendStep
+            leadTime={details.leadTime}
+            depositPct={props.settings.quote.depositPct}
             shared={shared}
             setShared={setShared}
             documents={props.documents}
@@ -416,9 +492,15 @@ export function JobFlow(props: JobFlowProps) {
             onBack={index > 0 ? () => setStep(STEPS[index - 1].id) : undefined}
             nextDisabled={step === "send" && (total == null || props.sending || (props.remote && !canShare))}
             nextLabel={
-              step === "customer" ? "Back to pieces" :
-              step !== "send" ? `Next: ${STEPS[index + 1].label}` :
-              props.remote ? canShare ? "Review sharing" : "Sharing restricted" : "Create client link"
+              step === "customer"
+                ? "Back to pieces"
+                : step !== "send"
+                  ? `Next: ${STEPS[index + 1].label}`
+                  : props.remote
+                    ? canShare
+                      ? "Review sharing"
+                      : "Sharing restricted"
+                    : "Create client link"
             }
             onNext={() => {
               if (step === "customer") setStep("pieces");

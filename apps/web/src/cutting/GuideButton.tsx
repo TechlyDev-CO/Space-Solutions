@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { Snapshot } from "./plan";
 
-/** Opens the cut guide for a plan generated from the project's current pieces. */
-export function GuideButton(props: { projectId: string; snapshot: Snapshot }) {
+/** Opens the cut guide for a plan generated from the project's current pieces. This is the primary "Start cutting" action. */
+export function GuideButton(props: { projectId: string; snapshot: Snapshot; className?: string }) {
   const [open, setOpen] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
@@ -25,8 +25,18 @@ export function GuideButton(props: { projectId: string; snapshot: Snapshot }) {
   }, [open]);
   return (
     <>
-      <button className="studio-action print:hidden" type="button" onClick={() => setOpen(true)}>
-        Open cut guide
+      <button
+        className={
+          props.className ??
+          "inline-flex min-h-14 items-center justify-center gap-2 rounded-full bg-saw px-8 text-lg font-semibold text-on-saw hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saw-ink print:hidden"
+        }
+        type="button"
+        aria-label="Start cutting: open cut guide"
+        aria-haspopup="dialog"
+        onClick={() => setOpen(true)}
+      >
+        <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="currentColor"><path d="M7 4.5v15l12-7.5z" /></svg>
+        Start cutting
       </button>
       {open && (
         <dialog

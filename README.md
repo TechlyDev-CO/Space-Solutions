@@ -4,7 +4,9 @@ Plan, cut, price and present cabinet jobs.
 
 Start from a Cabinet Vision export, design a cabinet run with AI, or enter pieces by hand. Jump between steps as the job changes.
 
-Each project has four tabs:
+In **Projects**, search by job, client, stock or Joist number. Filter by stage to see jobs in design, awaiting review, ready for installation or complete. Open a job and use the project switcher to stay on the same step while changing jobs.
+
+Each project has four tabs.
 
 1. **Design** – floor plan, 3D walkthrough and renders, or design a cabinet run from wall measurements.
 2. **Pieces** – import a Cabinet Vision CUT or Collada export, a CSV, or type pieces in.
@@ -12,6 +14,17 @@ Each project has four tabs:
 4. **Cost & Joist** – cost per piece, total cost of the job and a suggested sale price, plus a ready-to-copy Joist line. Missing rates are flagged.
 
 Project details, files, tasks and the client quote link are under **More**.
+
+- In **Design**, choose **Split view** to follow the walkthrough on the floor plan. You can save the floor plan or export the generated cabinet geometry as a FreeCAD macro or Blender script. Check dimensions in your CAD software before fabrication.
+- In **Materials & rates → Prices**, choose Company, Client or Project before editing. A reset previews the inherited settings. Choose **Save changes** to apply them. Job-specific material prices remain on the job.
+- In **Cost & Joist**, choose **Review quote** to check the client version before creating a link. A booking deposit and lead time appear on the quote and PDF when set. The deposit is part of the total. The client can review the checklist and accept or decline. Checklist ticks stay on the open page.
+- In **Site Install**, schedule the visit, assign the lead technician and log punch list items. Check each installation step and resolve all open items to enable **Mark install complete**.
+
+## AI providers
+
+Open **Menu → AI providers** to test a connection, choose a model and assign providers to chat, layout suggestions and estimate review. **Review with AI** sends the estimate line items, quantities, costs and missing rates to the chosen provider when you click it. Review suggestions leave your rates and totals unchanged.
+
+Use a provider API key, OpenRouter sign-in or a local Ollama model. Personal subscriptions and CLI sessions cannot be used as API keys. Remembered keys are stored unencrypted in this browser. Sign out to clear the current shop’s saved connections. For Ollama, allow the app origin in `OLLAMA_ORIGINS` and use localhost or 127.0.0.1 on port 11434.
 
 ## Connect to Claude
 
@@ -36,7 +49,7 @@ Choose **New project → Guided setup** to save work to a shop, or try `/?guide`
 
 ## At the saw
 
-In **Cut list**, select a panel-saw material and choose **Open cut guide**. Each sheet shows finished sizes and the next available cuts. Tap a line to read the cut length, measurement from the indicated edge, input size and both outputs. **All cut measurements** lists every step on the sheet. Tap a piece to jump to the cut that releases it. The saw view turns horizontal cuts so the top of the map is on the left. The guide schedules full-span cuts first and groups repeat settings while preserving prerequisites. **Needs cut** takes you to the prerequisite. Check each cut manually. Undo clears its dependent checks. Full screen works in either orientation, and timed playback pauses when the page is hidden. Checks and the playback interval belong to this browser. The guide requires a complete layout with cuts on every sheet.
+In **Cut list**, select a panel-saw material and choose **Start cutting**. The cut list updates from your current pieces. **CSV** exports placements, **Cut steps** exports the sequence, and **DXF** exports sheet geometry. Each sheet shows finished sizes and the next available cuts. Tap a line to read the cut length, measurement from the indicated edge, input size and both outputs. **All cut measurements** lists every step on the sheet. Tap a piece to jump to the cut that releases it. The saw view turns horizontal cuts so the top of the map is on the left. The guide schedules full-span cuts first and groups repeat settings while preserving prerequisites. **Needs cut** takes you to the prerequisite. Check each cut manually. Undo clears its dependent checks. Full screen works in either orientation, and timed playback pauses when the page is hidden. Checks and the playback interval belong to this browser. The guide requires a complete layout with cuts on every sheet.
 
 ## Manage access
 

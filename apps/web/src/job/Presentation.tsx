@@ -1,9 +1,13 @@
-import { lazy, Suspense, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useMemo, useRef, useState, type Ref } from "react";
 import type { Material } from "@cabinet-studio/settings";
 import type { JobDetails } from "../book";
 import { btnQuiet } from "../ui/cls";
 import { panels, widths, type Scene, type RunDesign } from "./design";
+import { cadScript } from "./cad";
 import { downloadText } from "./money";
+import { CameraMarker } from "./Minimap";
+import { inches, markerTransform, planScale, type Cam } from "./tour";
+import "./viewer.css";
 
 const Room = lazy(() => import("./Room"));
 
@@ -18,9 +22,18 @@ export function sceneFor(details: JobDetails, materials: Material[], run = detai
   return { run, box, front: details.frontsSame ? box : finish(details.frontMaterialId, details.frontColorId) };
 }
 
-function Plan({ run, color }: { run: RunDesign; color: string }) {
+function Plan({
+  run,
+  color,
+  markerRef,
+}: {
+  run: RunDesign;
+  color: string;
+  /** Present in the split view, where the plan follows the walkthrough camera. */
+  markerRef?: Ref<SVGGElement>;
+}) {
   const { width: w, depth: d, roomDepth: r, height: h } = run;
-  const scale = Math.min(620 / w, 360 / r);
+  const scale = planScale(run);
   const W = w * scale,
     D = d * scale,
     R = r * scale;
@@ -37,13 +50,13 @@ function Plan({ run, color }: { run: RunDesign; color: string }) {
       fill="#213e39"
       style={{ width: "100%", maxHeight: 420, background: "white" }}
     >
-      <path d={`M0 ${R}V0H${W}V${R}`} fill="#fafaf8" stroke="#243e36" strokeWidth="4" />
+      <path d={`M0 ${R}V0H${W}V${R}`} fill="#fafaf8" stroke="#19604e" strokeWidth="4" />
       {list.map((width, i) => {
         const start = x;
         x += width * scale;
         return (
           <g key={i}>
-            <rect x={start} y={0} width={width * scale} height={D} fill={color} stroke="#26403a" />
+            <rect x={start} y={0} width={width * scale} height={D} fill={color} stroke="#19604e" />
             {width * scale > 24 && (
               <text
                 x={(start + x) / 2}
@@ -80,10 +93,19 @@ function Plan({ run, color }: { run: RunDesign; color: string }) {
       <text x={W / 2} y={R + 42} textAnchor="middle">
         Verify on site
       </text>
+      {markerRef && <CameraMarker markerRef={markerRef} size={1} />}
     </svg>
   );
 }
 
+type View = "plan" | "walk" | "split";
+const VIEWS: Array<[View, string]> = [
+  ["plan", "Floor plan"],
+  ["walk", "3D walkthrough"],
+  ["split", "Split view"],
+];
+
+/** The saved layout as a floor plan, a guided 3D walkthrough, or both side by side, with its design review. */
 export function Presentation({
   scene,
   desktop = false,
@@ -93,55 +115,102 @@ export function Presentation({
   desktop?: boolean;
   downloads?: boolean;
 }) {
-  const [walk, setWalk] = useState(false);
+  const [view, setView] = useState<View>("plan");
   const host = useRef<HTMLDivElement>(null);
+  const marker = useRef<SVGGElement>(null);
   const { run, box, front } = scene;
   const sizes = useMemo(() => widths(run), [run]);
+  const scale = planScale(run);
+  const follow = useCallback(
+    (cam: Cam) => {
+      marker.current?.setAttribute("transform", markerTransform(cam, scale));
+      marker.current?.setAttribute("visibility", "visible");
+    },
+    [scale],
+  );
+  const plan = (
+    <div ref={host} className="vw-plan">
+      <Plan run={run} color={box.color} markerRef={view === "split" ? marker : undefined} />
+    </div>
+  );
+  const walk = (
+    <Suspense fallback={<p>Loading 3D…</p>}>
+      <Room scene={scene} downloads={downloads} minimap={view !== "split"} onCamera={view === "split" ? follow : undefined} />
+    </Suspense>
+  );
   return (
-    <section className="studio-panel space-y-4">
-      <div className="flex flex-wrap gap-2">
-        <button type="button" className={btnQuiet} aria-pressed={!walk} onClick={() => setWalk(false)}>
-          Floor plan
-        </button>
-        <button type="button" className={btnQuiet} aria-pressed={walk} onClick={() => setWalk(true)}>
-          3D walkthrough
-        </button>
+    <section className="studio-panel vw space-y-4">
+      <div className="vw-toolbar">
+        <div className="vw-tabs" role="group" aria-label="Presentation view">
+          {VIEWS.map(([id, label]) => (
+            <button key={id} type="button" className={btnQuiet} aria-pressed={view === id} onClick={() => setView(id)}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <span className="vw-dims">
+          {inches(run.width)}″ W × {inches(run.height)}″ H × {inches(run.depth)}″ D
+        </span>
       </div>
-      {walk ? (
-        <Suspense fallback={<p>Loading 3D…</p>}>
-          <Room scene={scene} downloads={downloads} />
-        </Suspense>
-      ) : (
-        <div ref={host}>
-          <Plan run={run} color={box.color} />
+      {view === "plan" ? plan : view === "walk" ? walk : (
+        <div className="vw-split">
+          {plan}
+          {walk}
         </div>
       )}
-      <div className="flex flex-wrap gap-4 text-sm">
-        {[box, ...(run.doors ? [front] : [])].map((f, i) => (
-          <span className="inline-flex items-center gap-2" key={i}>
-            <span className="size-6 rounded-full border" style={{ background: f.color }} />
-            {i ? "Doors" : "Cabinets"} · {f.name}
-          </span>
-        ))}
-      </div>
-      <p className="text-sm text-mute">
-        Single wall · {sizes.map((size, i) => "C" + (i + 1) + " " + size + "″").join(", ")} · {run.depth}″ deep ×{" "}
-        {run.height}″ high{run.doors ? " plus " + run.thickness + "″ door depth" : ""}. Confirm field dimensions
-        and clearances.
-      </p>
+      <section className="vw-review" aria-label="Design review">
+        <h3>Design review</h3>
+        <dl>
+          <div>
+            <dt>Overall</dt>
+            <dd>
+              {inches(run.width)}″ wide, {inches(run.height)}″ high, {inches(run.depth)}″ deep
+              {run.doors ? " plus " + inches(run.thickness) + "″ door depth" : ""}
+            </dd>
+          </div>
+          <div>
+            <dt>Cabinets</dt>
+            <dd>{sizes.map((size, i) => "C" + (i + 1) + " " + inches(size) + "″").join(", ")}</dd>
+          </div>
+          <div>
+            <dt>Construction</dt>
+            <dd>
+              {run.shelves === 0 ? "No shelves" : `${run.shelves} ${run.shelves === 1 ? "shelf" : "shelves"} per cabinet`} ·{" "}
+              {run.doors ? "Doors" : "Open fronts"} · {inches(run.thickness)}″ boards
+            </dd>
+          </div>
+          {[box, ...(run.doors ? [front] : [])].map((f, i) => (
+            <div key={i}>
+              <dt>{i ? "Doors" : "Cabinets"}</dt>
+              <dd className="vw-finish">
+                <span className="vw-swatch" style={{ background: f.color }} />
+                {f.name}
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <p className="text-sm text-mute">Confirm field dimensions and clearances.</p>
+      </section>
       <div className="flex flex-wrap gap-2">
-        {!walk && downloads && (
+        {view !== "walk" && downloads && (
           <button
             className={btnQuiet}
             type="button"
-            onClick={() =>
-              downloadText("cabinet-plan.svg", host.current!.querySelector("svg")!.outerHTML, "image/svg+xml")
-            }
+            onClick={() => {
+              // The camera marker belongs on screen only, and the saved file must stand alone.
+              const copy = host.current!.querySelector("svg")!.cloneNode(true) as SVGElement;
+              copy.querySelectorAll("[data-camera-marker]").forEach((node) => node.remove());
+              downloadText("cabinet-plan.svg", copy.outerHTML, "image/svg+xml");
+            }}
           >
             Save floor plan
           </button>
         )}
-        {desktop && (
+        {desktop && downloads && <>
+          <button type="button" className={btnQuiet} onClick={() => downloadText("cabinet-run.FCMacro", cadScript(run,"freecad"), "text/plain")}>FreeCAD macro</button>
+          <button type="button" className={btnQuiet} onClick={() => downloadText("cabinet-run.py", cadScript(run,"blender"), "text/x-python")}>Blender script</button>
+        </>}
+        {desktop && downloads && (
           <button
             className={btnQuiet}
             type="button"

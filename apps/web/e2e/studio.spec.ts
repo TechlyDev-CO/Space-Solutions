@@ -24,6 +24,7 @@ test("import to multi-sheet cut plan, rates and a client-only quote", async ({ p
     buffer: Buffer.from("part,length,width,qty\nShelf,80,30,3"),
   });
   await page.getByRole("button", { name: "Next: Cut list" }).click();
+  await expect(page.getByText("Imported from parts.csv")).toBeVisible();
   const sheet = page.getByLabel("Sheet number");
   await expect(sheet.locator("option")).toHaveCount(3);
   await sheet.selectOption("2");
@@ -41,12 +42,19 @@ test("import to multi-sheet cut plan, rates and a client-only quote", async ({ p
     ["Minutes per piece", "3"],
     ["Markup on cost", "25"],
     ["Discount (%)", "0"],
+    ["Booking deposit (%)", "50"],
     ["Sales tax (%)", "0"],
   ]) {
+    if (label === "Discount (%)") {
+      await page.getByRole("button", { name: /Enter missing rates/ }).click();
+      await expect(page.getByLabel(label)).toBeFocused();
+      await expect(page.getByLabel("Booking deposit (%)")).toHaveAttribute("placeholder", "Optional");
+    }
     const field = page.getByLabel(label);
     await field.fill(rate);
     await field.blur();
   }
+  await expect(page.getByText(/Deposit \(50%\):/)).toBeVisible();
   await expect(page.getByText(/Suggested sale/)).toBeVisible();
   await page.getByText("Cost per piece").click();
   await expect(page.getByRole("cell", { name: "Shelf", exact: true })).toBeVisible();
@@ -65,6 +73,7 @@ test("import to multi-sheet cut plan, rates and a client-only quote", async ({ p
   let body = "";
   for await (const chunk of bytes) body += chunk;
   expect(body).toContain("Cabinets:");
+  expect(body).toContain("Deposit");
   expect(body).not.toMatch(/labor|markup|sheets|buying/i);
   await page.getByRole("button", { name: "Create client link" }).click();
   const link = page.locator('a[href*="?quote="]');
@@ -72,7 +81,8 @@ test("import to multi-sheet cut plan, rates and a client-only quote", async ({ p
   await page.goto((await link.getAttribute("href"))!);
   await expect(page.getByRole("heading", { name: "Library wall" })).toBeVisible();
   await expect(page.getByRole("img", { name: "View.png" })).toBeVisible();
-  await expect(page.getByText(/labor|markup|sheets|buying/i)).toHaveCount(0);
+  await expect(page.getByText(/labor|markup|sheets|buying|parts\.csv/i)).toHaveCount(0);
+  await expect(page.getByText(/Deposit \(50%\):/)).toBeVisible();
   await page.getByLabel("Your name").fill("Test");
   await page.getByRole("button", { name: "Accept" }).click();
   await expect(page.getByText("Accepted by Test.")).toBeVisible();

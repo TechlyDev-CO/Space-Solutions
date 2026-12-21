@@ -38,6 +38,7 @@ export interface AskRecord extends Proposal {
 }
 
 export interface PieceNote {
+  sourceFile?: string;
   section: string;
   materialId?: string;
   colorId?: string;
@@ -72,6 +73,7 @@ export interface SavedGuide {
 }
 
 export interface JobDetails {
+  site?: import("./job/Install").Installation;
   joistReference?: string;
   /** The plan the shop cuts from when it was not made from this project's pieces. */
   savedGuide?: SavedGuide;
@@ -82,6 +84,7 @@ export interface JobDetails {
   installationQty?: number;
   prices?: Record<string, number>;
   quoteName: string;
+  leadTime?: string;
   phone: string;
   address: string;
   boxMaterialId: string;

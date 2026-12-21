@@ -3,7 +3,8 @@ import { createAnthropic } from "@ai-sdk/anthropic";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
-import type { Connection, ProviderId } from "./types";
+import { normalizeOllamaUrl } from "./ollama";
+import type { Connection, ConnectionProvider, ProviderId } from "./types";
 
 /** Used when the person hasn't picked a model, or the provider gave no list. */
 export const DEFAULT_MODEL: Record<ProviderId, string> = {
@@ -28,6 +29,18 @@ export function pickModel(provider: ProviderId, models: readonly string[]): stri
     if (match) return match;
   }
   return DEFAULT_MODEL[provider];
+}
+
+/** Keep the ids that can chat. Providers also list embedding, speech and image models. */
+export function chatModels(provider: ConnectionProvider, models: readonly string[]): string[] {
+  const not = /embed|whisper|tts|audio|transcribe|moderation|dall-e|image|realtime|rerank/i;
+  const keep = (id: string) => {
+    if (not.test(id)) return false;
+    if (provider === "openai") return /^(gpt|o\d|chatgpt)/.test(id);
+    if (provider === "google") return id.startsWith("gemini");
+    return true;
+  };
+  return [...new Set(models)].filter(keep).sort();
 }
 
 /** The AI SDK model for a connection. Calls go straight from the browser to the provider. */
@@ -56,6 +69,14 @@ export function createModel(
   fetcher?: typeof fetch,
   shopToken?: () => Promise<string>,
 ): LanguageModel {
+  if (connection.provider === "ollama") {
+    const base = connection.baseUrl ? normalizeOllamaUrl(connection.baseUrl) : null;
+    if (!base) throw new Error("Ollama must run on this computer (localhost:11434).");
+    if (!connection.model) throw new Error("Choose an Ollama model first.");
+    const custom = fetcher ? { fetch: fetcher } : {};
+    // Ollama speaks the OpenAI chat protocol. The placeholder key never leaves this computer.
+    return createOpenAI({ apiKey: "ollama", baseURL: `${base}/v1`, ...custom }).chat(connection.model);
+  }
   const model = connection.model || DEFAULT_MODEL[connection.provider];
   if (connection.via) {
     if (!shopToken) throw new Error("Sign in to use the shop's AI.");

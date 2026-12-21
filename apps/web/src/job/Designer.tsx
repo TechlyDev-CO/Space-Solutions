@@ -6,6 +6,7 @@ import { btnPrimary, btnQuiet } from "../ui/cls";
 import { checkRun, cutParts, panels, suggestLayout, type RunDesign } from "./design";
 import { Presentation, sceneFor } from "./Presentation";
 import { useAi } from "../ai/context";
+import { useRoutedConnection } from "../ai/useConnection";
 
 export function Designer({
   parts,
@@ -32,7 +33,8 @@ export function Designer({
     );
   });
   const [doors, setDoors] = useState(details.run?.doors ?? false);
-  const { connection, openConnect } = useAi();
+  const { openConnect } = useAi();
+  const connection = useRoutedConnection("layout");
   const [brief, setBrief] = useState(exampleBrief ?? "");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -154,7 +156,7 @@ export function Designer({
         )}
         {!exampleBrief && connection && (
           <p className="text-sm text-mute">
-            Suggest layout sends only this brief and your dimensions and layout choices to {connection.label}, using your connection.
+            Suggest layout sends only this brief and your dimensions and layout choices to {connection.label} ({connection.model}), using your connection.
           </p>
         )}
         <div className="flex flex-wrap gap-2">

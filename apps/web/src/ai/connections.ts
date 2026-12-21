@@ -1,4 +1,5 @@
-import type { Connection, ConnectionStores } from "./types";
+import { isOllamaUrl } from "./ollama";
+import { PROVIDERS, type Connection, type ConnectionStores } from "./types";
 
 export function connectionKey(scope: string): string {
   return `cabinet-studio-ai:${scope}`;
@@ -12,13 +13,15 @@ function isVia(via: unknown): boolean {
   return typeof via === "object" && via !== null && typeof (via as { shopId?: unknown }).shopId === "string";
 }
 
-function isValid(c: unknown): c is Connection {
+export function isValid(c: unknown): c is Connection {
   if (typeof c !== "object" || c === null) return false;
   const o = c as Record<string, unknown>;
   return (
     typeof o.provider === "string" &&
     typeof o.key === "string" &&
-    (o.key.length > 0 || isVia(o.via)) &&
+    (o.provider === "ollama"
+      ? o.key === "" && o.via == null && isOllamaUrl(o.baseUrl)
+      : Object.hasOwn(PROVIDERS, o.provider) && (o.via == null ? o.key.length > 0 : isVia(o.via) && o.key === "")) &&
     typeof o.model === "string" &&
     o.model.length > 0 &&
     typeof o.label === "string" &&
