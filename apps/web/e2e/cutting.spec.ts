@@ -50,6 +50,14 @@ test("looking through the guide marks nothing, and a sheet ticked by mistake can
   }
   // The branch on screen waits for the long cut that makes its piece.
   await expect(guide.getByRole("button", { name: "✓ Cut done" })).toBeDisabled();
+  // Nor may it look cut. Green and a check mean someone marked it, not that the plan has passed it.
+  await guide.getByRole("button", { name: "Next ›" }).click();
+  await expect(guide.locator("#wideCount")).toHaveText(/^Cut 4 of/);
+  await expect(guide.locator("#drawing .gFree")).toHaveCount(1);
+  await expect(guide.locator("#drawing .gDone")).toHaveCount(0);
+  await expect(guide.locator("#results .gChip.part")).toContainText("Final size");
+  await expect(guide.locator("#results .gChip.done")).toHaveCount(0);
+  await expect(guide.locator("#track .gCut")).toHaveCount(0);
   await guide.locator("#sheets").click();
   await expect(guide.locator("#card0 .sheetCount")).toHaveText("0 / 4 done");
   await expect(guide.locator("#card0 [data-action=clear]")).toHaveCount(0);
@@ -69,6 +77,62 @@ test("looking through the guide marks nothing, and a sheet ticked by mistake can
   await clear.click();
   await expect(guide.locator("#card0 .sheetCount")).toHaveText("0 / 4 done");
   await expect(guide.locator("#overall")).toContainText(/^0 of/);
+});
+
+test("Back and Next go through every cut, marked or not, and only marked pieces turn green", async ({ page }) => {
+  await page.goto("/?examples=cut");
+  await page.getByRole("button", { name: "Open cut guide" }).click();
+  const guide = page.frameLocator('iframe[title="Sheet cutting instructions"]');
+  const at = (cut: number) => expect(guide.locator("#wideCount")).toHaveText(new RegExp(`^Cut ${cut} of`));
+  await guide.locator("#card0 .sheetOpen").click();
+  for (const cut of [2, 3, 4]) {
+    await guide.locator("#mark").click();
+    await at(cut);
+  }
+  await expect(guide.locator("#drawing .gDone")).toHaveCount(1);
+  await expect(guide.locator("#track .gCut")).toHaveCount(1);
+  for (const cut of [3, 2, 1]) {
+    await guide.locator("#back").click();
+    await at(cut);
+    await expect(guide.locator("#cutState")).toContainText("✓ Cut done");
+  }
+  for (const cut of [2, 3]) {
+    await guide.locator("#next").click();
+    await at(cut);
+  }
+  await expect(guide.locator("#results .gChip.done")).toContainText("Done");
+  await guide.locator("#cutState").getByRole("button", { name: "Undo" }).click();
+  await expect(guide.locator("#results .gChip.done")).toHaveCount(0);
+  await expect(guide.locator("#drawing .gDone")).toHaveCount(0);
+  // Cut done skips what is already marked, so work resumes at the next open cut.
+  await guide.locator("#mark").click();
+  await at(4);
+  await guide.locator("#next").click();
+  await at(5);
+  await expect(guide.locator("#sheet")).toHaveValue("1");
+});
+
+test("Back retraces Next through the cuts of a picked piece", async ({ page }) => {
+  await page.goto("/?examples=cut");
+  await page.getByRole("button", { name: "Open cut guide" }).click();
+  const guide = page.frameLocator('iframe[title="Sheet cutting instructions"]');
+  await guide.getByRole("button", { name: "Big cuts" }).click();
+  await guide.locator('#card3 [data-action="big"]').first().click();
+  await guide.locator('#card3 [data-action="pick"]').click();
+  const cut = async () => Number((await guide.locator("#wideCount").innerText()).split(" ")[1]);
+  const steps = Number((await guide.locator("#whole span").innerText()).split(" ").at(-1));
+  const path = [await cut()];
+  for (let i = 1; i < steps; i++) {
+    await guide.locator("#next").click();
+    path.push(await cut());
+  }
+  // Other pieces are cut in between, so this walk skips over some.
+  expect(path.at(-1)! - path[0]).toBeGreaterThan(steps - 1);
+  for (const at of path.slice(0, -1).reverse()) {
+    await guide.locator("#back").click();
+    expect(await cut()).toBe(at);
+    await expect(guide.locator("#whole")).toContainText("Cutting up");
+  }
 });
 
 test("big pieces show their size, can be picked, and Cut done finishes one before going back", async ({ page }) => {
@@ -112,6 +176,9 @@ test("big pieces show their size, can be picked, and Cut done finishes one befor
   await guide.locator("#mark").click();
   await expect(guide.locator("#wideCount")).toHaveText(/^Cut 3 of/);
   await expect(guide.locator("#drawing .gPicked")).toHaveCount(0);
+  // The strip cut out of order stays marked on the drawing.
+  await expect(guide.locator("#drawing .gDone")).toHaveCount(1);
+  await expect(guide.locator('#drawing [data-pick="2A"]')).toHaveCount(0);
   await guide.locator("#mark").click();
   await expect(guide.locator("#sheet")).toHaveValue("1");
   await guide.locator("#sheets").click();
@@ -228,14 +295,15 @@ test("shared plan opens at each panel's release cut, never sends its key, and ha
   await expect(page.locator("#same")).toHaveClass(/on/);
   await expect(page.locator("#results .gChip.part")).toHaveCount(2);
   await expect(page.locator("#results")).toContainText("10 × 12");
-  await expect(page.locator("#drawing .gDone")).toHaveCount(2);
+  await expect(page.locator("#drawing .gFree")).toHaveCount(2);
+  await expect(page.locator("#drawing .gDone")).toHaveCount(0);
   await expect(page.locator("#drawing .picked")).toHaveAttribute("data-panel", "S01-03");
   await expect(page.locator("#cutState")).toContainText("Cut 02 comes first");
   await page.getByRole("button", { name: "Full screen" }).click();
   await expect(page.locator("#player")).toHaveClass(/wide/);
   await page.locator('#drawing [data-panel="S01-01"]').click();
   await expect(page.locator("#wideCount")).toHaveText("Cut 1 of 3");
-  await expect(page.locator("#drawing .gDone")).toHaveCount(0);
+  await expect(page.locator("#drawing .gFree")).toHaveCount(0);
   // Cut done records it and moves on. Back and Undo reverse it.
   await page.locator("#mark").click();
   await expect(page.locator("#wideCount")).toHaveText("Cut 2 of 3");
