@@ -105,6 +105,19 @@ export function makePlan(snapshot: Snapshot) {
   return { title, kerf, trim, metric, sheets };
 }
 
+// The solver visits each strip depth first. Preview the same physical sequence
+// as the guide without reordering its source data (used for saved checklists).
+export function playbackCuts(sheet: CutSheet, kerf: number, trim: number) {
+  if (!sheet.cuts.length || sheet.cuts[0].kind === "part") return sheet.cuts;
+  try {
+    const plan = makePlan({ version: 1, title: "", metric: false, kerf, trim, sheets: [sheet] });
+    return plan.sheets[0].sourceOrder.map((index) => sheet.cuts[index]);
+  } catch {
+    // Don't animate an unverified through cut or lose access to the project.
+    return null;
+  }
+}
+
 type ThroughCut = { step: number; ref: string; axis: string; value: number; rect: Rect; out: Output[] };
 
 // Topological ordering within one physical sheet. Finish full-span breakdowns,

@@ -1,6 +1,7 @@
 import { PublishButton } from "../access/ManageAccess";
 import { GuideButton } from "../cutting/GuideButton";
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { playbackCuts } from "../cutting/plan";
 import type { GroupResult, GroupSize } from "@cabinet-studio/cutlist";
 import type { Material, Settings } from "@cabinet-studio/settings";
 import { checkCommand, layoutCsv } from "@cabinet-studio/shop";
@@ -49,6 +50,11 @@ export function CutStep({
   const [page, setPage] = useState(0);
   const sheets = active?.result.sheets ?? [];
   const sheet = sheets[page] ?? sheets[0];
+  const cuts = useMemo(() => {
+    if (!sheet || !size) return null;
+    // Bound workbook sheets already follow the replayed guide order.
+    return workbook ? sheet.cuts : playbackCuts(sheet, settings.stock.kerfIn, size.trimIn);
+  }, [sheet, size, workbook, settings.stock.kerfIn]);
   const material = materials.find((item) => item.id === active?.key.split(":")[0]);
 
   const metric = settings.units.display === "mm";
@@ -211,7 +217,7 @@ export function CutStep({
               {displaySize(size.trimIn, settings.units)}
             </span>
           </div>
-          {active.result.mode === "panel_saw" &&
+          {cuts && active.result.mode === "panel_saw" &&
             !active.unplaced.length &&
             sheets.every((s) => s.cuts.length > 0) && (
               <div className="flex flex-wrap gap-2">
@@ -234,19 +240,23 @@ export function CutStep({
                 )}
               </div>
             )}
-          <SheetPlayer
-            key={active.key + ":" + sheet.index}
-            kerf={settings.stock.kerfIn}
-            metric={settings.units.display === "mm"}
-            name={active?.label}
-            sheet={{
-              lengthIn: sheet.lengthIn,
-              widthIn: sheet.widthIn,
-              trimIn: size.trimIn,
-              placements: sheet.placements,
-              cuts: sheet.cuts,
-            }}
-          />
+          {cuts ? (
+            <SheetPlayer
+              key={active.key + ":" + sheet.index}
+              kerf={settings.stock.kerfIn}
+              metric={settings.units.display === "mm"}
+              name={active?.label}
+              sheet={{
+                lengthIn: sheet.lengthIn,
+                widthIn: sheet.widthIn,
+                trimIn: size.trimIn,
+                placements: sheet.placements,
+                cuts,
+              }}
+            />
+          ) : (
+            <p role="alert">Couldn’t verify the cut sequence. Check the sheet size, trim and kerf before cutting.</p>
+          )}
         </div>
       ) : null}
       {active?.result.estimateOnly ? <p>Someone else cuts this job. No sheet drawing.</p> : null}
