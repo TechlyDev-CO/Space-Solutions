@@ -38,6 +38,56 @@ test("the job opens its panel saw guide in place and retains checks", async ({ p
   await expect(open).toHaveCount(0);
 });
 
+test("big pieces show their size, can be picked, and Next finishes one before going back", async ({ page }) => {
+  await page.goto("/?examples=cut");
+  // The preview names both strips and outlines the one picked, at the cut that frees it.
+  const strips = page.getByRole("group", { name: "Big pieces" });
+  await expect(strips.getByRole("button")).toHaveText(["1A · 96″ × 30″", "2A · 96″ × 15″"]);
+  await strips.getByRole("button", { name: "2A" }).click();
+  await expect(page.locator('[data-picked="2A"]')).toHaveCount(1);
+  await expect(page.getByRole("status")).toContainText("Cut 2 of 4");
+
+  await page.getByRole("button", { name: "Open cut guide" }).click();
+  const guide = page.frameLocator('iframe[title="Sheet cutting instructions"]');
+  await guide.getByRole("button", { name: "Big cuts" }).click();
+  await expect(guide.locator("#card0 [data-big]")).toHaveCount(2);
+  await expect(guide.locator('#card0 [data-big="2A"] text')).toHaveText("2A · 96×15");
+  await guide.locator('#card0 [data-big="2A"]').click();
+  await expect(guide.locator('#card0 [data-big="2A"]')).toHaveAttribute("aria-pressed", "true");
+  const row = guide.locator("#card0 .bigRow.open");
+  await expect(row).toContainText("96 × 15");
+  await expect(row).toContainText("Cut 02 frees it");
+  await expect(row).toContainText("1 at 72 × 15");
+  await row.getByRole("button", { name: "Show cut 02" }).click();
+  await expect(guide.locator("#wideCount")).toHaveText(/^Cut 2 of/);
+
+  // Work through both long cuts. Every piece still to cut has its size on the drawing.
+  await guide.locator("#back").click();
+  await expect(guide.locator('#drawing [data-pick="1A"]')).toHaveText("1A · 96×30");
+  await guide.locator("#next").click();
+  await expect(guide.locator('#drawing [data-pick="1A"]')).toHaveCount(1);
+  await expect(guide.locator('#drawing [data-pick="2A"]')).toHaveCount(1);
+  await guide.locator("#next").click();
+  await expect(guide.locator("#wideCount")).toHaveText(/^Cut 3 of/);
+  await expect(guide.locator("#whole")).toHaveText("Part of 1A · 96 × 30 · 1 of 1");
+
+  // Pick the second strip first. Next must return for the first one before leaving the sheet.
+  await guide.locator('#drawing [data-pick="2A"]').click();
+  await expect(guide.locator("#wideCount")).toHaveText(/^Cut 4 of/);
+  await expect(guide.locator("#whole")).toContainText("Cutting up 2A · 96 × 15 · 1 of 1");
+  await expect(guide.locator("#drawing .gPicked")).toHaveCount(1);
+  await expect(guide.locator("#next")).toHaveText("Next ›");
+  await guide.locator("#next").click();
+  await expect(guide.locator("#wideCount")).toHaveText(/^Cut 3 of/);
+  await expect(guide.locator("#drawing .gPicked")).toHaveCount(0);
+  await expect(guide.locator("#next")).toHaveText("Next sheet ›");
+  await guide.locator("#next").click();
+  await expect(guide.locator("#sheet")).toHaveValue("1");
+  await guide.locator("#sheets").click();
+  await expect(guide.locator("#card0 .sheetCount")).toContainText("Complete");
+  await expect(guide.locator("#card0 .bigRow small")).toHaveText(["✓ Done", "✓ Done"]);
+});
+
 test("shared plan opens at each panel's release cut, never sends its key, and handles a wrong key", async ({
   page,
 }) => {
