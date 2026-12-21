@@ -759,10 +759,17 @@ html.viewing main > *:not(#content) {
   position: absolute;
   inset: 0;
   border-radius: 4px;
-  background: #126857;
+  background: #748596;
   transform: scaleX(0);
   transform-origin: left;
   transition: transform 0.25s ease;
+}
+.gCut {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 2px;
+  background: #126857;
 }
 .gTrack i {
   position: absolute;
@@ -936,6 +943,9 @@ html.viewing main > *:not(#content) {
   color: #5a6b65;
 }
 .gChip.part {
+  color: #56616b;
+}
+.gChip.done {
   background: #e5f2db;
   color: #3e7d27;
 }
@@ -1028,6 +1038,11 @@ html.viewing main > *:not(#content) {
   stroke: #5e8e44;
   stroke-width: 1;
 }
+#drawing .gFree {
+  fill: white;
+  stroke: #56616b;
+  stroke-width: 1;
+}
 #drawing .gFuture {
   fill: transparent;
   stroke: #7d8da0;
@@ -1047,7 +1062,7 @@ html.viewing main > *:not(#content) {
   opacity: 1;
 }
 #drawing .gSize {
-  fill: #24461a;
+  fill: #1d2b3a;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   pointer-events: none;

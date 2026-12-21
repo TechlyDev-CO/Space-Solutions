@@ -94,16 +94,21 @@ export function mountGuide(plan, id) {
   // whatever the pick skipped on this sheet.
   let picked = "";
   const pieceOf = (i, ref) => data[i].pieces.find((p) => p.ref === ref);
-  function upcoming() {
+  // The cut after this one. Looking through the plan stops at each cut; working skips the marked ones.
+  function upcoming(working = false) {
+    const skip = (i, j) => working && checked(i, j);
     if (picked) {
       const { cuts } = pieceOf(sheet, picked);
-      const own = cuts.find((n) => n - 1 > step && !checked(sheet, n - 1));
+      const own = cuts.find((n) => n - 1 > step && !skip(sheet, n - 1));
       if (own) return [sheet, own - 1];
       const skipped = data[sheet].cuts.findIndex((_, j) => !checked(sheet, j) && !cuts.includes(j + 1));
       if (skipped >= 0) return [sheet, skipped];
     }
     for (let i = sheet; i < data.length; i++) {
-      for (let j = i === sheet ? step + 1 : 0; j < data[i].cuts.length; j++) if (!checked(i, j)) return [i, j];
+      for (let j = i === sheet ? step + 1 : 0; j < data[i].cuts.length; j++) if (!skip(i, j)) return [i, j];
+      // Finish what was skipped on this sheet before the next one goes on the saw.
+      const [left] = working && i === sheet ? readyCuts(i) : [];
+      if (left !== undefined) return [i, left];
     }
     return null;
   }
@@ -915,10 +920,17 @@ export function mountGuide(plan, id) {
       const target = upcoming();
       if (!target) return;
       [i, j] = target;
-    } else if (j < 0) {
+    } else if (picked) {
+      // Its cuts are not always next to each other. Go back the way Next came.
+      j = (pieceOf(i, picked).cuts.findLast((n) => n - 1 < step) ?? step) - 1;
+    }
+    if (j < 0) {
       i--;
       j = data[i]?.cuts.length - 1;
     }
+    show(i, j);
+  }
+  function show(i, j) {
     if (!data[i]) return;
     if (picked && (i !== sheet || !pieceOf(i, picked).cuts.includes(j + 1))) picked = "";
     sheet = i;
@@ -926,15 +938,17 @@ export function mountGuide(plan, id) {
     refreshCut();
     save();
   }
-  // One drawing of the whole sheet, replayed up to the current cut: finished
-  // panels, pieces to cut again, offcuts and the piece under the blade.
+  // One drawing of the whole sheet as the plan has it at the current cut: pieces
+  // already free, pieces to cut again, offcuts and the piece under the blade.
+  // Green and a check are only for cuts marked done, never for how far one has looked.
   const icons = {
-    part: '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="currentColor"/><path d="M5.6 10.3l3 3 5.8-6.2" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    part: '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="5" width="15" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>',
+    done: '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="currentColor"/><path d="M5.6 10.3l3 3 5.8-6.2" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     keep: '<svg viewBox="0 0 20 20" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="5" cy="5.5" r="2.6"/><circle cx="5" cy="14.5" r="2.6"/><path d="M7.2 7l10 8.5M7.2 13l10-8.5"/></g></svg>',
     off: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
     trim: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.8l8 14.2H2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M10 8v4.2M10 14.6v.1" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>',
   };
-  const kinds = { part: "Finished panel", keep: "Cut again later", off: "Offcut", trim: "Edge trim" };
+  const kinds = { part: "Final size", keep: "Cut again later", off: "Offcut", trim: "Edge trim" };
   const tool = (d, fill) =>
     '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="' +
     d +
@@ -950,23 +964,27 @@ export function mountGuide(plan, id) {
   };
   const compact = (r) => f(r[2]) + "×" + f(r[3]);
 
-  // The sheet as it lies at the saw before cut j: what is finished, what is
-  // waiting for another cut and what is offcut. The piece being cut is drawn apart.
+  // The sheet as it lies at the saw before cut j: what is free, what is waiting
+  // for another cut and what is offcut. The piece being cut is drawn apart. A cut
+  // marked done out of order counts too, unless it needs cut j first.
   function sheetAt(i, j) {
     const s = data[i],
-      finished = new Set(),
+      free = new Set(),
+      after = new Set([j]),
       offcuts = [],
       pending = new Map([["Stock", stock(s)]]);
-    for (const t of s.cuts.slice(0, j)) {
+    for (const [k, t] of s.cuts.entries()) {
+      if (after.has(parseInt(t.ref, 10) - 1)) after.add(k);
+      if (after.has(k) || (k > j && !checked(i, k))) continue;
       pending.delete(t.ref);
       for (const o of t.out) {
-        if (o.kind === "part") finished.add(o.ref);
+        if (o.kind === "part") free.add(o.ref);
         else if (o.kind === "keep") pending.set(o.ref, o.rect);
         else if (o.kind === "off") offcuts.push(o.rect);
       }
     }
     pending.delete(s.cuts[j].ref);
-    return { finished, offcuts, pending };
+    return { free, offcuts, pending };
   }
 
   // The sheet is drawn lengthwise or turned a quarter turn, whichever is larger
@@ -1056,7 +1074,8 @@ export function mountGuide(plan, id) {
     svg += rect(t.rect, "gInput");
     for (const o of t.out) if (o.kind === "off") svg += rect(o.rect, "gInputOff");
     for (const p of s.parts) {
-      const finished = now.finished.has(p.id);
+      const cut = checked(sheet, p.step - 1),
+        free = now.free.has(p.id);
       svg +=
         "<g" +
         tapAttrs(p, sheet) +
@@ -1067,10 +1086,10 @@ export function mountGuide(plan, id) {
         p.id.split("-").at(-1) +
         " · " +
         dim(p.rect) +
-        (finished ? " · Finished" : " · Cut " + p.step) +
+        (cut ? " · Done" : " · Cut " + p.step) +
         "</title>" +
-        rect(p.rect, finished ? "gDone" : "gFuture") +
-        (finished ? label(p.rect, compact(p.rect)) : "") +
+        rect(p.rect, cut ? "gDone" : free ? "gFree" : "gFuture") +
+        (free ? label(p.rect, compact(p.rect)) : "") +
         "</g>";
     }
     svg += rect(t.rect, "gInputEdge");
@@ -1212,21 +1231,23 @@ export function mountGuide(plan, id) {
       : o.kind === "trim"
         ? "Check clearance"
         : o.ref;
-    const again = o.kind === "keep";
+    const again = o.kind === "keep",
+      cut = part && checked(sheet, step);
     return (
       (again
         ? '<button type="button" data-action="pick" data-args="' + sheet + "," + o.ref + '" title="Cut up ' + o.ref + ' next" class="gChip '
         : '<div class="gChip ') +
       o.kind +
+      (cut ? " done" : "") +
       '">' +
-      icons[o.kind] +
+      icons[cut ? "done" : o.kind] +
       "<span><b>" +
       (o.rect ? dim(o.rect) : "No remainder") +
       "</b><small>" +
       // The name goes on the piece at the saw, so keep it when the line is cut short.
       code +
       " · " +
-      kinds[o.kind] +
+      (cut ? "Done" : kinds[o.kind]) +
       "</small></span>" +
       (again ? "</button>" : "</div>")
     );
@@ -1242,6 +1263,16 @@ export function mountGuide(plan, id) {
         : state === "Waiting"
           ? "<span>Cut " + num(depends(sheet, step) + 1) + ' comes first</span><button type="button" data-cut="first">Go to it</button>'
           : "<span>Not cut yet</span>";
+    // Green on the track is what was cut. The gray under it is the cut on screen.
+    const runs = [];
+    for (const [n, cut] of data.flatMap((s, i) => s.cuts.map((_, j) => checked(i, j))).entries()) {
+      if (!cut) continue;
+      if (runs.at(-1)?.[1] === n) runs.at(-1)[1]++;
+      else runs.push([n, n + 1]);
+    }
+    $("cutRuns").innerHTML = runs
+      .map(([a, b]) => '<span class="gCut" style="left:' + (100 * a) / total + "%;width:" + (100 * (b - a)) / total + '%"></span>')
+      .join("");
     $("next").disabled = atEnd();
     $("mark").disabled = state !== "Ready";
     $("back").disabled = sheet === 0 && step === 0;
@@ -1324,7 +1355,7 @@ export function mountGuide(plan, id) {
       tools.full +
       "</button></div></div>" +
       '<div class="gTrack" id="track" title="Jump to a point in the plan">' +
-      '<div id="trackFill"></div>' +
+      '<div id="trackFill"></div><div id="cutRuns"></div>' +
       ticks +
       '<div class="timebar" aria-hidden="true"><div id="elapsed"></div></div></div>' +
       '<div class="gBody"><div class="gStage"><div id="drawing"></div><div id="banner" class="gBanner"></div></div>' +
@@ -1357,7 +1388,7 @@ export function mountGuide(plan, id) {
         pause(true);
         undo(sheet, step);
         save();
-        refreshChecks();
+        refreshCut(false);
       }
       if (action === "first") jump(sheet, depends(sheet, step));
     };
@@ -1374,12 +1405,16 @@ export function mountGuide(plan, id) {
       pause(true);
       done.add(sheet + "-" + step);
       save();
-      if (atEnd()) {
+      const next = upcoming(true);
+      if (!next) {
         if ($("player").classList.contains("wide")) await toggleWide();
         mode = "sheets";
         render();
         $("content").scrollIntoView({ block: "start" });
-      } else move(1);
+      } else {
+        selectedPart = "";
+        show(...next);
+      }
     };
     $("seconds").onfocus = () => pause();
     $("seconds").oninput = setSeconds;
