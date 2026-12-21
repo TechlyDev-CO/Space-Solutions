@@ -1,6 +1,8 @@
 import { optimizeGroups, type GroupResult, type GroupSize } from "@cabinet-studio/cutlist";
 import { sheetPrice, type Material, type Settings } from "@cabinet-studio/settings";
 import { round2, estimateMaterials, type JobPart, type MaterialEstimate } from "@cabinet-studio/shop";
+import { workbookGroup } from "../cutting/workbook";
+import type { Snapshot } from "../cutting/plan";
 import { cutParts } from "./design";
 import type { JobDetails } from "../book";
 
@@ -11,6 +13,7 @@ export interface PieceAssignment {
 }
 
 export interface JobRun {
+  workbook?: Snapshot;
   layoutChanged: boolean;
   missingStock: boolean;
   pieceCosts: { id: string; label: string; qty: number; cost: number | null }[];
@@ -81,7 +84,7 @@ function bandFeet(part: JobPart): number {
 }
 
 /** Pack each material and color, then price the job. A missing rate stays null. */
-export function runJob(parts: JobPart[], details: JobDetails, materials: Material[], settings: Settings): JobRun {
+export function runJob(parts: JobPart[], details: JobDetails, materials: Material[], settings: Settings, workbook?: Snapshot): JobRun {
   const buckets = new Map<string, { material: Material; colorId: string; parts: JobPart[] }>();
   const issues: string[] = [];
   for (const part of parts) {
@@ -112,7 +115,11 @@ export function runJob(parts: JobPart[], details: JobDetails, materials: Materia
       (size) => ({ ...size, cost: details.prices?.[key + ":" + size.id] ?? size.cost }),
     ),
   }));
-  const packed = optimizeGroups(
+  const original = workbook && details.savedGuide && !missingStock && requestGroups.length === 1 &&
+    settings.cutting.mode === "panel_saw" && parts.every(p=>!p.bandLong && !p.bandShort)
+    ? workbookGroup(details.savedGuide, workbook, requestGroups[0], settings.stock.kerfIn)
+    : undefined;
+  const packed = original ? { groups: [original] } : optimizeGroups(
     { groups: requestGroups, kerfIn: settings.stock.kerfIn, mode: settings.cutting.mode },
     settings.cutting.goalOrder,
   );
@@ -220,7 +227,7 @@ export function runJob(parts: JobPart[], details: JobDetails, materials: Materia
       return { id: part.id, label: part.label, qty: part.qty, cost };
     });
   });
-  return { layoutChanged, missingStock, pieceCosts, groups: groups.map((group) => group.packed), estimate, chosen };
+  return { workbook: original ? workbook : undefined, layoutChanged, missingStock, pieceCosts, groups: groups.map((group) => group.packed), estimate, chosen };
 }
 
 export type { JobPart, MaterialEstimate };

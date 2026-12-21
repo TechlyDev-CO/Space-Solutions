@@ -1,6 +1,25 @@
 import { test, expect } from "@playwright/test";
 import { createCipheriv, randomBytes, randomUUID } from "node:crypto";
 
+test("the sheet preview and guide agree on both full rips before either branch", async ({ page }) => {
+  await page.goto("/?examples=cut");
+  const next = page.getByRole("button", { name: "Next cut" });
+  const spans = [96, 96, 30, 15];
+  for (const [i, span] of spans.entries()) {
+    await next.click();
+    await expect(page.getByRole("status")).toContainText(
+      `Cut ${i + 1} of 4: ${i < 2 ? "Full span" : "Branch"} · ${span}″ long`,
+    );
+  }
+  await page.getByRole("button", { name: "Open cut guide" }).click();
+  const guide = page.frameLocator('iframe[title="Sheet cutting instructions"]');
+  await guide.locator("#card0 .history summary").click();
+  await expect(guide.locator("#card0 .readLine")).toHaveCount(spans.length);
+  for (const [i, span] of spans.entries()) {
+    await expect(guide.locator("#card0 .readLine").nth(i)).toContainText(`· ${span} long`);
+  }
+});
+
 test("the job opens its panel saw guide in place and retains checks", async ({ page }) => {
   await page.goto("/?examples=cut");
   const open = page.getByRole("button", { name: "Open cut guide" });

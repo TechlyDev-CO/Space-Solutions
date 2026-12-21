@@ -72,7 +72,14 @@ export function SheetPlayer({ sheet, name = "Sheet", kerf=0, metric=false }: { s
   const describe = (c:Cut) => c.kind==="part" ? c.label+" · "+fmt(c.x2-c.x1)+" × "+fmt(c.y2-c.y1) :
     c.x1===c.x2 ? "Vertical at "+fmt(c.x1)+" from left · "+fmt(c.y1)+" to "+fmt(c.y2)+" from top" :
     "Horizontal at "+fmt(c.y1)+" from top · "+fmt(c.x1)+" to "+fmt(c.x2)+" from left";
-  const status = total === 0 ? "No cuts for this sheet" : cur ? `Cut ${step} of ${total}: ${cur.label}` : `${total} cuts ready`;
+  const stage = (c: Cut) => {
+    if (c.kind === "part") return c.label;
+    const horizontal = c.y1 === c.y2;
+    const span = Math.abs(horizontal ? c.x2 - c.x1 : c.y2 - c.y1);
+    const full = Math.abs(span - ((horizontal ? L : W) - 2 * t)) < TOL;
+    return (full ? "Full span" : "Branch") + " · " + fmt(span) + " long";
+  };
+  const status = total === 0 ? "No cuts for this sheet" : cur ? `Cut ${step} of ${total}: ${stage(cur)}` : `${total} cuts ready`;
   const fs = Math.max(1.2, Math.min(L, W) / 24);
 
   return (

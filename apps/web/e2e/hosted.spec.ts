@@ -219,7 +219,9 @@ test("hosted render handoff returns a new desktop preview to the open project", 
   await expect(page.getByRole("checkbox", { name: "Oak option" })).toBeVisible();
 });
 
-test("the cut list follows the project pieces and a plan made elsewhere is never shown", async ({ page }) => {
+for (const bound of [false, true]) test(bound
+  ? "a bound workbook follows the current pieces and retains its exact cut sequence"
+  : "an unrelated attachment cannot populate a project cut list", async ({ page }) => {
   const jwt = ["{}", JSON.stringify({ sub: "owner", exp: Math.floor(Date.now() / 1000) + 3600 }), "test"]
     .map((text) => Buffer.from(text).toString("base64url"))
     .join(".");
@@ -230,6 +232,7 @@ test("the cut list follows the project pieces and a plan made elsewhere is never
   const plan = {
     version: 1,
     title: "Workbook plan",
+    codes: [["P01", "P01", "P01", "P01"]],
     kerf: 0.125,
     trim: 0,
     metric: false,
@@ -244,7 +247,10 @@ test("the cut list follows the project pieces and a plan made elsewhere is never
   };
   const packet = Buffer.concat([nonce, cipher.update(JSON.stringify(plan)), cipher.final(), cipher.getAuthTag()]);
   const savedGuide = { id, key: key.toString("base64url"), sheets: 1, panels: 4, cuts: 3, stock: "40.375 × 12" };
-  const details = { ...emptyChoices(), savedGuide };
+  const group = "melamine-34:white";
+  const details = { ...emptyChoices(), savedGuide: {...savedGuide, materialKey: bound ? group : undefined},
+    ...(bound ? {sheetPick:{[group]:"custom"}, customSheets:{[group]:{lengthIn:40.375,widthIn:12,trimIn:0,cost:null}}} : {}) };
+  let failRead = true;
   const saves: Write[] = [];
   await page.route("**/auth/**", (route) =>
     route.fulfill({
@@ -261,6 +267,8 @@ test("the cut list follows the project pieces and a plan made elsewhere is never
     const table = new URL(request.url()).pathname.split("/").at(-1)!;
     if (table === "read_cut_guide") {
       expect(request.postDataJSON()).toEqual({ tok: id });
+      expect(bound).toBe(true);
+      if(failRead){ failRead=false; return route.fulfill({ json:null }); }
       return route.fulfill({ json: packet.toString("base64") });
     }
     if (table === "save_cabinet_parts") {
@@ -272,12 +280,34 @@ test("the cut list follows the project pieces and a plan made elsewhere is never
       businesses: [{ ...base, name: "Shop", owner_id: "owner" }],
       clients: [{ ...base, name: "Customer" }],
       projects: [{ ...base, name: "Workbook job", client_id: 1, job_details: details }],
+      parts: bound && new URL(request.url()).searchParams.get("id")==="gt.0" ?
+        [{id:1,project_id:1,piece_key:"workbook-P01",label:"P01 Shelf",length_in:10,width_in:12,qty:4,grain:false,band_short:0,band_long:0}] : [],
       memberships: [{ user_id: "owner", role: "owner" }],
     };
     return route.fulfill({ json: tables[table] ?? [] });
   });
   await page.goto("/");
   await page.getByRole("button", { name: /Open Workbook job/ }).click({ timeout: 15000 });
+  if(bound){
+    await page.getByRole("tab",{name:"Cut list"}).click();
+    await expect(page.getByRole("button",{name:"Open cut guide"})).toHaveCount(0);
+    await page.getByRole("button",{name:"Try again"}).click();
+    await expect(page.getByText(/Original layout · Matches/)).toBeVisible();
+    await page.getByRole("button",{name:"Open cut guide"}).click();
+    const frame=page.frameLocator('iframe[title="Sheet cutting instructions"]');
+    await expect(frame.locator("#title")).toHaveText("Workbook plan");
+    await expect(frame.locator("#pieceCount")).toHaveText("4");
+    await expect(frame.locator("#cutCount")).toHaveText("3");
+    await page.getByText("Back to cut list",{exact:false}).click();
+    await page.getByRole("tab",{name:"Pieces"}).click();
+    await page.getByRole("button",{name:"Type them"}).click();
+    await page.getByPlaceholder("6 shelves 14 x 36").fill("1 shelf 10 x 12");
+    await page.getByRole("dialog").getByRole("button",{name:"Add",exact:true}).click();
+    await page.getByRole("tab",{name:"Cut list"}).click();
+    await expect(page.getByText(/Recalculated layout/)).toBeVisible();
+    await expect(page.getByText(/^5 pieces ·/).first()).toBeVisible();
+    return;
+  }
   // No pieces: no cut plan, even though one is attached in the database.
   await expect(page.getByText("panels from another tool")).toHaveCount(0);
   await page.getByRole("tab", { name: "Cut list" }).click();

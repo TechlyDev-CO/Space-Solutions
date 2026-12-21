@@ -1,3 +1,4 @@
+import { useWorkbook } from "./cutting/useWorkbook";
 import { PublishDialog } from "./access/ManageAccess";
 import { Planner } from "./guided/Planner";
 import type { GuidedJob } from "./guided/draft";
@@ -642,6 +643,7 @@ export function App() {
   }
 
   const jobParts = project ? (book.parts[project.id] ?? []) : [];
+  const workbook = useWorkbook(remote && openProjectId && jobParts.length ? book.details[openProjectId]?.savedGuide : undefined);
 
   async function saveParts(parts: JobPart[]) {
     if (!project) return;
@@ -681,7 +683,11 @@ export function App() {
     const settings = effectiveOf("project");
     if (!settings) return;
     const details=jobDetails(project.id);
-    const estimate=runJob(jobParts,details,jobMaterials(project.id),settings).estimate;
+    if (workbook.state === "loading" || workbook.state === "error") {
+      setNotice({tone:"error",text:"Check the original layout in Cut list before quoting."});
+      return;
+    }
+    const estimate=runJob(jobParts,details,jobMaterials(project.id),settings,workbook.plan).estimate;
     if(estimate.total==null) {
       setNotice({tone:"error",text:"Resolve the missing items in Price before creating a quote."});
       return;
@@ -1136,6 +1142,7 @@ export function App() {
       ) : null}
       {place.id === "project" && client && project && effectiveOf("project") ? (
         <JobFlow
+          workbook={workbook}
           key={project.id}
           projectId={project.id}
           start={start}

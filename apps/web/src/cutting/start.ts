@@ -39,7 +39,7 @@ async function openGuide(): Promise<{ id: string; snapshot: Snapshot }> {
   if (location.hash === "#local" && window.parent !== window) {
     // Only the same-origin workspace can supply an unsaved plan. No upload or
     // persistent copy of project data is needed to use the player.
-    const { snapshot, projectId } = await new Promise<{ snapshot: Snapshot; projectId: string }>((resolve, reject) => {
+    const { snapshot, projectId, progressId } = await new Promise<{ snapshot: Snapshot; projectId: string; progressId?:string }>((resolve, reject) => {
       const timeout = setTimeout(() => reject(new Error("Workspace unavailable")), 10000);
       function receive(event: MessageEvent) {
         if (event.origin !== location.origin || event.source !== window.parent || event.data?.type !== "cut-plan")
@@ -51,6 +51,7 @@ async function openGuide(): Promise<{ id: string; snapshot: Snapshot }> {
       window.addEventListener("message", receive);
       window.parent.postMessage("cut-guide-ready", location.origin);
     });
+    if (progressId && /^[a-f0-9-]{36}$/.test(progressId)) return {id:progressId, snapshot};
     const data = new TextEncoder().encode(JSON.stringify([projectId, snapshot.sheets, snapshot.kerf, snapshot.trim]));
     const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
     return { id: btoa(String.fromCharCode(...digest)), snapshot };
