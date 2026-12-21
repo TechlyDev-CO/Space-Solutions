@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
+import type { SavedGuide } from "../book";
 import type { Snapshot } from "./plan";
+import { carryProgress } from "./progress";
 
 /** Opens the cut guide for a plan generated from the project's current pieces. */
 export function GuideButton(props: {
   projectId: string;
   snapshot: Snapshot;
-  saved?: { id: string; progressId?: string };
+  saved?: Pick<SavedGuide, "id" | "progressId" | "recut">;
 }) {
   const [open, setOpen] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -28,17 +30,10 @@ export function GuideButton(props: {
     }
     window.addEventListener("message", send);
     // Keep progress under the current guide ID. Only migrate a previous checklist once.
-    const saved = props.saved;
-    if (saved?.progressId) {
-      try {
-        for (const suffix of ["", "-interval"]) {
-          const previous = localStorage.getItem("cabinet-guide:" + saved.progressId + suffix);
-          const current = "cabinet-guide:" + saved.id + suffix;
-          if (previous && !localStorage.getItem(current)) localStorage.setItem(current, previous);
-        }
-      } catch {
-        // Storage is optional on shared devices.
-      }
+    try {
+      if (props.saved) carryProgress(props.saved, localStorage);
+    } catch {
+      // Storage is optional on shared devices.
     }
     modal.showModal();
     child.src = "/?cutlist#local";

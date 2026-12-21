@@ -1,0 +1,41 @@
+import { beforeEach, expect, test } from "vitest";
+import { carryProgress } from "./progress";
+
+const store = new Map<string, string>();
+const storage = {
+  getItem: (key: string) => store.get(key) ?? null,
+  setItem: (key: string, value: string) => void store.set(key, value),
+};
+const old = "cabinet-guide:old",
+  current = "cabinet-guide:new";
+const read = () => JSON.parse(store.get(current)!);
+beforeEach(() => {
+  store.clear();
+  store.set(old, JSON.stringify({ done: ["0-3", "1-0", "11-0", "11-1"], sheet: 11, step: 2 }));
+  store.set(old + "-interval", "8");
+});
+
+test("a new version of the same plan keeps every tick and the timer", () => {
+  carryProgress({ id: "new", progressId: "old" }, storage);
+  expect(read()).toEqual({ done: ["0-3", "1-0", "11-0", "11-1"], sheet: 11, step: 2 });
+  expect(store.get(current + "-interval")).toBe("8");
+});
+
+test("a sheet laid out again starts clean, without touching the others", () => {
+  carryProgress({ id: "new", progressId: "old", recut: [12] }, storage);
+  // Ticks belong to cuts of the old layout. Sheet 2 must not match "12".
+  expect(read()).toEqual({ done: ["0-3", "1-0"], sheet: 11, step: 0 });
+});
+
+test("ticks already made on the current plan are never replaced", () => {
+  store.set(current, JSON.stringify({ done: ["11-4"], sheet: 11, step: 5 }));
+  carryProgress({ id: "new", progressId: "old", recut: [12] }, storage);
+  expect(read().done).toEqual(["11-4"]);
+});
+
+test("no earlier plan, or unreadable progress, leaves nothing behind", () => {
+  carryProgress({ id: "new" }, storage);
+  store.set(old, "not json");
+  carryProgress({ id: "new", progressId: "old", recut: [12] }, storage);
+  expect(store.has(current)).toBe(false);
+});

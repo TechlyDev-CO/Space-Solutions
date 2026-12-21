@@ -360,16 +360,22 @@ button:active {
 }
 .sheetgrid .mapmeta {
   margin: 3px 0;
+  flex-wrap: nowrap;
+  gap: 2px;
+}
+.sheetgrid .mapmeta small {
+  margin-right: auto;
 }
 .mapmeta small {
   font-size: 13px;
 }
 .sheetgrid .enlarge {
   min-height: 40px;
-  padding: 4px 8px;
+  padding: 4px 6px;
   color: #125a47;
   border: 0;
   font-size: 13px;
+  white-space: nowrap;
 }
 .readyTitle {
   border-top: 1px solid #e3ebe5;
@@ -972,12 +978,15 @@ html.viewing main > *:not(#content) {
   min-height: 54px;
   font-size: 17px;
 }
-#back {
-  flex: none;
-  padding: 8px 20px;
-}
+#back,
 #next {
+  flex: none;
+  padding: 8px clamp(10px, 3vw, 20px);
+}
+#mark {
   flex: 1;
+  padding: 8px 6px;
+  white-space: nowrap;
 }
 
 /* Drawing layers. Sizes are in screen pixels. */
