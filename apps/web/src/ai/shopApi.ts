@@ -1,27 +1,4 @@
 import { getBackend } from "../backend";
-import type { ProviderId } from "./types";
-
-/** What everyone in the shop may know about the shop's AI. The key itself never comes back. */
-export interface ShopAiContext {
-  member: boolean;
-  manager: boolean;
-  connection: null | {
-    provider: ProviderId;
-    model: string;
-    label: string;
-    last4: string;
-    monthlyLimit: number;
-    updatedAt?: string;
-  };
-  usage: null | { month: string; requests: number };
-}
-
-export interface AuditRow {
-  at: string;
-  kind: string;
-  who: string;
-  detail: Record<string, unknown>;
-}
 
 export interface Proposal {
   id: string;
@@ -78,20 +55,6 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (!response.ok) throw new Error(body.error ?? "That didn't work. Try again.");
   return body;
 }
-
-const shopPath = (shopId: string) => `/api/ai/shops/${encodeURIComponent(shopId)}`;
-
-export const getShopConnection = (shopId: string) => call<ShopAiContext>(`${shopPath(shopId)}/connection`);
-
-export const setShopConnection = (
-  shopId: string,
-  input: { provider: ProviderId; key: string; model?: string; monthlyLimit: number },
-) => call<ShopAiContext>(`${shopPath(shopId)}/connection`, { method: "PUT", body: JSON.stringify(input) });
-
-export const clearShopConnection = (shopId: string) =>
-  call<ShopAiContext>(`${shopPath(shopId)}/connection`, { method: "DELETE" });
-
-export const listAudit = (shopId: string) => call<AuditRow[]>(`${shopPath(shopId)}/audit`);
 
 /** Changes Claude suggested through the connector that wait for this person. */
 export async function listProposals(shopId: string): Promise<Proposal[]> {

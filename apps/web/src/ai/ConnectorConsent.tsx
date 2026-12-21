@@ -118,7 +118,7 @@ export function ConnectorConsent(props: {
       ) : null}
 
       <ul className="mb-4 ml-5 list-disc space-y-1 text-[15px] text-mute">
-        <li>See your jobs, their pieces and your materials.</li>
+        <li>Read jobs, pieces and materials you can access across the whole shop.</li>
         {scopeWrite && <li>Suggest changes. Each one waits for your approval in Ask AI.</li>}
       </ul>
 

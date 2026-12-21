@@ -1,9 +1,11 @@
 import type { ProviderId } from "./types";
 import { PROVIDERS } from "./types";
 
+type ValidationFailure = "connector-key" | "invalid" | "no-credit" | "network" | "unknown";
+
 export type ValidateResult =
   | { ok: true; models: string[] }
-  | { ok: false; reason: "invalid" | "no-credit" | "network" | "unknown"; status?: number };
+  | { ok: false; reason: ValidationFailure; status?: number };
 
 const PROVIDER_CONFIG: Record<
   ProviderId,
@@ -67,6 +69,8 @@ export async function validateKey(
   key: string,
   fetcher: typeof fetch = globalThis.fetch,
 ): Promise<ValidateResult> {
+  // A Cabinet Studio key grants shop access. Never send it to a model provider.
+  if (key.trim().startsWith("csk_")) return { ok: false, reason: "connector-key" };
   const cfg = PROVIDER_CONFIG[provider];
   try {
     const res = await fetcher(cfg.url, {
@@ -109,9 +113,11 @@ export async function validateKey(
   }
 }
 
-export function reasonMessage(provider: ProviderId, reason: "invalid" | "no-credit" | "network" | "unknown"): string {
+export function reasonMessage(provider: ProviderId, reason: ValidationFailure): string {
   const name = PROVIDERS[provider].name;
   switch (reason) {
+    case "connector-key":
+      return `That key connects Claude to Cabinet Studio. Enter a key from ${name} to chat here.`;
     case "invalid":
       return "That key was refused. Check that you copied all of it.";
     case "no-credit":

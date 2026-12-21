@@ -186,6 +186,16 @@ describe("validateKey", () => {
     });
   });
 
+  it("keeps Cabinet Studio connector keys out of provider requests", async () => {
+    const calls: Call[] = [];
+    for (const provider of ["anthropic", "openai", "google", "openrouter"] as const) {
+      expect(await validateKey(provider, " csk_test_key ", recordingFetch(calls))).toEqual({
+        ok: false, reason: "connector-key",
+      });
+    }
+    expect(calls).toHaveLength(0);
+  });
+
   describe("key never appears in URL", () => {
     it("does not put the key in the query string for any provider", async () => {
       for (const provider of ["anthropic", "openai", "google", "openrouter"] as ProviderId[]) {

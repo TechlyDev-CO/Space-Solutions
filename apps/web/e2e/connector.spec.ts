@@ -56,39 +56,35 @@ test("Claude's connector asks the person, then returns to Claude", async ({ page
   expect(answered).toEqual({ request: "6e7021cc-4f96-4211-9d26-d2cc6667be04", shop: "1", write: true, approve: true });
 });
 
-test("an owner connects one AI for the whole shop", async ({ page }) => {
-  await signedIn(page);
-  let saved: Record<string, unknown> | null = null;
-  const context = (connection: unknown) => ({ member: true, manager: true, connection, usage: { month: "2026-12", requests: 3 } });
-  await page.route("**/api/ai/shops/1/connection", (route) => {
-    if (route.request().method() === "PUT") {
-      saved = route.request().postDataJSON();
-      return route.fulfill({
-        json: context({ provider: "anthropic", model: "claude-sonnet-5-5", label: "Anthropic", last4: "abcd", monthlyLimit: 200 }),
-      });
-    }
-    return route.fulfill({ json: context(null) });
-  });
-  await page.route("**/my_connectors*", (route) => route.fulfill({ json: [] }));
-
+async function openConnections(page: Page) {
   await page.goto("/");
   await expect(page.getByRole("button", { name: /Open Library/ })).toBeVisible({ timeout: 15000 });
   await page.getByRole("button", { name: "Ask AI" }).click();
   await page.getByRole("complementary", { name: "Ask AI" }).getByRole("button", { name: "Connect your AI" }).click();
   const dialog = page.getByRole("dialog", { name: "Connect your AI" });
-  await dialog.getByRole("tab", { name: "For the whole shop" }).click();
-  const panel = dialog.getByRole("tabpanel", { name: "For the whole shop" });
-  await expect(panel.getByText("This shop has no AI connected yet.")).toBeVisible();
-  await panel.getByLabel("API key").fill("sk-ant-test-abcd");
-  await panel.getByLabel("Monthly limit (requests)").fill("200");
-  await panel.getByRole("button", { name: "Check and save for the shop" }).click();
-  await expect(panel.getByText("Saved. Everyone in the shop can use it.")).toBeVisible();
-  expect(saved).toMatchObject({ provider: "anthropic", key: "sk-ant-test-abcd", monthlyLimit: 200 });
-  await panel.getByRole("button", { name: "Use the shop's AI" }).click();
-  await expect(page.getByRole("complementary", { name: "Ask AI" }).getByRole("button", { name: /Shop AI/ })).toBeVisible();
+  await expect(dialog.getByRole("tab")).toHaveText(["Connect to Claude", "Use my key"]);
+  return dialog;
+}
+
+test("OpenRouter and provider keys share one tab", async ({ page }) => {
+  await signedIn(page);
+  const dialog = await openConnections(page);
+  await dialog.getByRole("tab", { name: "Use my key" }).click();
+  const panel = dialog.getByRole("tabpanel", { name: "Use my key" });
+  await expect(panel.getByLabel("API key")).toBeVisible();
+  await panel.getByText("$20 limit · Expires in 30 days").click();
+  await panel.getByLabel("Spending limit (USD)").fill("15");
+  await panel.getByLabel("Key expires after").selectOption("never");
+  await page.route("https://openrouter.ai/auth?**", (route) => route.fulfill({ contentType: "text/html", body: "Sign in" }));
+  await panel.getByRole("button", { name: "Connect with OpenRouter" }).click();
+  await page.waitForURL("https://openrouter.ai/auth?**");
+  const params = new URL(page.url()).searchParams;
+  expect(params.get("limit")).toBe("15");
+  expect(params.get("expiration")).toBe("never");
+  expect(params.get("code_challenge_method")).toBe("S256");
 });
 
-test("connect to Claude: create a key once and copy one prompt", async ({ page, context }) => {
+test("connect to Claude: copy the shop prompt before creating a key", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await signedIn(page);
   let created: Record<string, unknown> | null = null;
@@ -109,32 +105,36 @@ test("connect to Claude: create a key once and copy one prompt", async ({ page, 
     ];
     return route.fulfill({ status: 201, json: { id: "g1", key: "csk_test_key_wxyz" } });
   });
-  await page.route("**/my_connectors*", (route) => route.fulfill({ json: connectors }));
+  await page.route("**/my_connectors*", (route) =>
+    route.fulfill({ json: [...connectors, { id: "g2", shopId: 2, client: "Other shop", scope: "shop:read" }] }),
+  );
 
-  await page.goto("/");
-  await expect(page.getByRole("button", { name: /Open Library/ })).toBeVisible({ timeout: 15000 });
-  await page.getByRole("button", { name: "Ask AI" }).click();
-  await page.getByRole("complementary", { name: "Ask AI" }).getByRole("button", { name: "Connect your AI" }).click();
-  const dialog = page.getByRole("dialog", { name: "Connect your AI" });
-  // Signed in, Connect to Claude is the first tab and open.
-  await expect(dialog.getByRole("tab").first()).toHaveText("Connect to Claude");
+  const dialog = await openConnections(page);
   const panel = dialog.getByRole("tabpanel", { name: "Connect to Claude" });
   await expect(panel.getByText("Nothing connected yet.")).toBeVisible();
+  await expect(panel.getByText(/Claude connects to your whole shop/)).toBeVisible();
+  await expect(panel.getByRole("heading")).toHaveText([
+    "1. Copy the prompt into Claude",
+    "2. Create an API key if asked",
+    "Connected to Claude",
+  ]);
+
+  await panel.getByRole("button", { name: "Copy prompt" }).click();
+  await expect(panel.getByRole("button", { name: "Copied" })).toBeVisible();
+  expect(created).toBeNull();
+  const prompt = await page.evaluate(() => navigator.clipboard.readText());
+  expect(prompt).toContain("http://127.0.0.1:4175/mcp");
+  expect(prompt).toContain("my whole shop (Shop)");
+  expect(prompt).toContain("claude mcp add --transport http cabinet-studio");
+  expect(prompt).not.toContain("csk_test_key_wxyz");
+  expect(prompt).not.toContain("Library");
 
   await panel.getByRole("button", { name: "Create key" }).click();
   await expect(panel.getByLabel("Your new key")).toHaveValue("csk_test_key_wxyz");
   expect(created).toEqual({ shop: "1", name: "Claude", write: true });
   await panel.getByRole("button", { name: "Copy key" }).click();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("csk_test_key_wxyz");
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("csk_test_key_wxyz");
   await expect(panel.getByText(/Claude \(key …wxyz\) · can suggest changes · until/)).toBeVisible();
-
-  await panel.getByRole("button", { name: "Copy prompt" }).click();
-  const prompt = await page.evaluate(() => navigator.clipboard.readText());
-  expect(prompt).toContain("http://127.0.0.1:4175/mcp");
-  expect(prompt).toContain("Ask me for my Cabinet Studio API key");
-  expect(prompt).toContain("claude mcp add --transport http cabinet-studio");
-  expect(prompt).not.toContain("csk_test_key_wxyz");
-  expect(prompt).not.toContain("Library");
 
   await panel.getByRole("button", { name: "Done" }).click();
   await expect(panel.getByLabel("Your new key")).toHaveCount(0);

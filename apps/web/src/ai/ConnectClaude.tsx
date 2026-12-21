@@ -17,7 +17,7 @@ type Api = {
   revokeConnector: typeof revokeConnectorReal;
 };
 
-/** Connect to Claude: make an API key, copy one prompt, and Claude sets itself up. */
+/** Connect to Claude: start with the prompt and create a key only if the client needs one. */
 export function ConnectClaude(props: { origin: string; shopId: string; shopName: string; api?: Partial<Api> }): JSX.Element {
   const { origin, shopId, shopName } = props;
   const createKey = props.api?.createApiKey ?? createApiKeyReal;
@@ -36,12 +36,12 @@ export function ConnectClaude(props: { origin: string; shopId: string; shopName:
 
   const load = useCallback(async () => {
     try {
-      setConnectors(await listConns());
+      setConnectors((await listConns()).filter((grant) => String(grant.shopId) === shopId));
     } catch (e: unknown) {
       setConnectors([]);
       setError(e instanceof Error ? e.message : "Your Claude connections couldn't be loaded.");
     }
-  }, [listConns]);
+  }, [listConns, shopId]);
 
   useEffect(() => {
     void load();
@@ -50,15 +50,15 @@ export function ConnectClaude(props: { origin: string; shopId: string; shopName:
     };
   }, [load]);
 
-  function copy(text: string, what: "key" | "prompt") {
-    navigator.clipboard.writeText(text).then(
-      () => {
-        setCopied(what);
-        if (timer.current) clearTimeout(timer.current);
-        timer.current = setTimeout(() => setCopied(""), 2000);
-      },
-      () => setError("Couldn't copy. Allow clipboard access, or select the text and copy it."),
-    );
+  async function copy(text: string, what: "key" | "prompt") {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(what);
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = setTimeout(() => setCopied(""), 2000);
+    } catch {
+      setError("Couldn't copy. Allow clipboard access, or select the text and copy it.");
+    }
   }
 
   async function create() {
@@ -87,14 +87,9 @@ export function ConnectClaude(props: { origin: string; shopId: string; shopName:
   return (
     <div className="flex flex-col gap-5 text-[15px]">
       <p className="text-mute">
-        Let Claude read your jobs, pieces and materials, and suggest changes you approve here.
+        Claude connects to your whole shop{shopName ? ` (${shopName})` : ""}. It can read the jobs, pieces and materials
+        you have access to.
       </p>
-
-      <ol className="ml-5 list-decimal space-y-1">
-        <li>Create an API key and copy it.</li>
-        <li>Copy the prompt and paste it into Claude.</li>
-        <li>When Claude asks for your key, paste it there.</li>
-      </ol>
 
       {error ? (
         <p role="alert" className="text-warn">
@@ -102,9 +97,30 @@ export function ConnectClaude(props: { origin: string; shopId: string; shopName:
         </p>
       ) : null}
 
+      <section aria-labelledby="claude-prompt-title" className="flex flex-col gap-3">
+        <h3 id="claude-prompt-title" className="text-[17px] font-semibold">
+          1. Copy the prompt into Claude
+        </h3>
+        <p className="text-mute">
+          Paste it into a Claude chat and follow the instructions. If Claude asks you to sign in to Cabinet Studio,
+          you can skip step 2.
+        </p>
+        <div>
+          <button type="button" className={btnPrimary} onClick={() => copy(prompt, "prompt")}>
+            {copied === "prompt" ? "Copied" : "Copy prompt"}
+          </button>
+        </div>
+        <details>
+          <summary className="cursor-pointer text-mute">Show the prompt</summary>
+          <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-xl border border-edge bg-panel p-3 text-[13px]">
+            {prompt}
+          </pre>
+        </details>
+      </section>
+
       <section aria-labelledby="claude-key-title" className="flex flex-col gap-3">
         <h3 id="claude-key-title" className="text-[17px] font-semibold">
-          1. Create an API key
+          2. Create an API key if asked
         </h3>
         {newKey ? (
           <>
@@ -112,7 +128,7 @@ export function ConnectClaude(props: { origin: string; shopId: string; shopName:
               <span className="mb-1 block font-medium">Your new key</span>
               <input className={cn(inputCls, "font-mono")} readOnly value={newKey} onFocus={(e) => e.currentTarget.select()} />
             </label>
-            <p className="text-mute">Copy it now. Cabinet Studio won't show it again.</p>
+            <p className="text-mute">Copy it now and paste it into the connection settings Claude shows you. Keep it out of chat. Cabinet Studio won't show it again.</p>
             <div className="flex flex-wrap gap-2">
               <button type="button" className={btnPrimary} onClick={() => copy(newKey, "key")}>
                 {copied === "key" ? "Copied" : "Copy key"}
@@ -136,27 +152,6 @@ export function ConnectClaude(props: { origin: string; shopId: string; shopName:
             <p className="text-mute">The key works for {shopName || "this shop"} for one year, or until you remove it.</p>
           </>
         )}
-      </section>
-
-      <section aria-labelledby="claude-prompt-title" className="flex flex-col gap-3">
-        <h3 id="claude-prompt-title" className="text-[17px] font-semibold">
-          2. Copy the prompt for Claude
-        </h3>
-        <p className="text-mute">
-          It tells Claude how to connect in Claude Code, Claude Desktop or claude.ai. On claude.ai and the Claude app you
-          sign in instead of using a key.
-        </p>
-        <div>
-          <button type="button" className={btnPrimary} onClick={() => copy(prompt, "prompt")}>
-            {copied === "prompt" ? "Copied" : "Copy prompt"}
-          </button>
-        </div>
-        <details>
-          <summary className="cursor-pointer text-mute">Show the prompt</summary>
-          <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap rounded-xl border border-edge bg-panel p-3 text-[13px]">
-            {prompt}
-          </pre>
-        </details>
       </section>
 
       <section aria-labelledby="claude-list-title" className="flex flex-col gap-2">

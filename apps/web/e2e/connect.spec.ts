@@ -35,7 +35,13 @@ test("own key is checked before saving", async ({ page }) => {
   });
 
   await openConnectSheet(page);
-  await page.getByRole("tab", { name: "Use my key" }).click();
+  const dialog = page.getByRole("dialog", { name: "Connect your AI" });
+  await expect(dialog.getByRole("tablist")).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Connect with OpenRouter" })).toBeVisible();
+  await page.getByLabel("API key").fill("csk_test_key");
+  await page.getByRole("button", { name: "Check and save" }).click();
+  await expect(page.getByRole("alert")).toContainText("That key connects Claude to Cabinet Studio");
+  expect(checks).toBe(0);
   await page.getByLabel("API key").fill("sk-ant-bad");
   await page.getByRole("button", { name: "Check and save" }).click();
   await expect(page.getByRole("alert")).toContainText("refused");

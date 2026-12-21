@@ -8,35 +8,30 @@ import { validateKey, reasonMessage } from "./validate";
 import { cn } from "cn";
 import { useAi } from "./context";
 import { ConnectClaude } from "./ConnectClaude";
-import { ShopAiPanel } from "./ShopAiPanel";
 
 export interface ConnectSheetProps {
   open: boolean;
   notice?: string;
   onClose: () => void;
-  /** The signed-in shop. Adds Connect to Claude and the shop's AI, which need the server. */
+  /** Connect to Claude requires a signed-in shop. */
   shopId?: string;
   shopName?: string;
 }
 
-type TabId = "claude" | "one-click" | "my-key" | "shop";
+type TabId = "claude" | "my-key";
 
 const inputCls =
   "min-h-11 w-full rounded-xl border border-edge bg-panel px-3 " + focusRing;
 
 const tabLabels: { id: TabId; label: string }[] = [
-  { id: "one-click", label: "One click" },
+  { id: "claude", label: "Connect to Claude" },
   { id: "my-key", label: "Use my key" },
 ];
 
 export function ConnectSheet(props: ConnectSheetProps): JSX.Element {
   const { open, notice, onClose, shopId, shopName } = props;
-  // Signed in, Claude comes first: it needs no provider key. The shop's AI is for owners and admins.
-  const tabs: { id: TabId; label: string }[] = shopId
-    ? [{ id: "claude", label: "Connect to Claude" }, ...tabLabels, { id: "shop", label: "For the whole shop" }]
-    : tabLabels;
-  const firstTab: TabId = shopId ? "claude" : "one-click";
-
+  // Return to the provider controls after an OpenRouter redirect.
+  const firstTab: TabId = shopId && !notice ? "claude" : "my-key";
   const [tab, setTab] = useState<TabId>(firstTab);
   const { connection, setConnection: setConnection_ } = useAi();
   const [models, setModels] = useState<string[] | null>(null);
@@ -55,6 +50,7 @@ export function ConnectSheet(props: ConnectSheetProps): JSX.Element {
   useEffect(() => {
     if (open) {
       setTab(firstTab);
+      setStartError("");
       setModels(null);
       setKey("");
       setRemember(false);
@@ -104,105 +100,86 @@ export function ConnectSheet(props: ConnectSheetProps): JSX.Element {
 
   return (
     <Dialog open={open} title="Connect your AI" onClose={onClose}>
-      {notice && (
-        <p role="status" className="mb-3 text-[15px] text-mute">
-          {notice}
-        </p>
-      )}
-
-      {connection && (
-        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-edge bg-panel px-4 py-3">
-          <span className="text-[15px] font-medium">
-            Connected: {connection.label} · {connection.model}
-          </span>
-          {models ? (
-            <select
-              aria-label="Model"
-              className="min-h-11 rounded-lg border border-edge bg-panel px-2 text-[15px]"
-              value={connection.model}
-              onChange={handleModelChange}
-            >
-              {models.map((m) => (
-                <option key={m} value={m}>
-                  {m}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <span className="text-[15px] text-mute">{connection.model}</span>
-          )}
-          <button
-            type="button"
-            className={cn(btnQuiet, "ml-auto")}
-            onClick={handleDisconnect}
+      {shopId && (
+        <>
+          <div role="tablist" className="mb-4 flex flex-wrap gap-1" aria-label="Connect method">
+            {tabLabels.map((t) => (
+              <button
+                key={t.id}
+                role="tab"
+                id={`connect-tab-${t.id}`}
+                aria-selected={tab === t.id}
+                aria-controls={`connect-panel-${t.id}`}
+                className={cn(
+                  "min-h-11 rounded-xl px-3 text-[15px] font-medium transition-colors",
+                  tab === t.id
+                    ? "bg-saw text-on-saw"
+                    : "border border-edge bg-panel text-ink hover:bg-ply",
+                  focusRing,
+                )}
+                onClick={() => setTab(t.id)}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+          <div
+            role="tabpanel"
+            id="connect-panel-claude"
+            aria-labelledby="connect-tab-claude"
+            hidden={tab !== "claude"}
           >
-            Disconnect
-          </button>
-        </div>
-      )}
-
-      <div role="tablist" className="mb-4 flex flex-wrap gap-1" aria-label="Connect method">
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            role="tab"
-            id={`connect-tab-${t.id}`}
-            aria-selected={tab === t.id}
-            aria-controls={`connect-panel-${t.id}`}
-            className={cn(
-              "min-h-11 rounded-xl px-4 text-[15px] font-medium transition-colors",
-              tab === t.id
-                ? "bg-saw text-on-saw"
-                : "border border-edge bg-panel text-ink hover:bg-ply",
-              focusRing,
+            {open && tab === "claude" && (
+              <ConnectClaude key={shopId} origin={window.location.origin} shopId={shopId} shopName={shopName ?? ""} />
             )}
-            onClick={() => setTab(t.id)}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+          </div>
+        </>
+      )}
 
-      {/* One click */}
       <div
-        role="tabpanel"
-        id="connect-panel-one-click"
-        aria-labelledby="connect-tab-one-click"
-        hidden={tab !== "one-click"}
+        role={shopId ? "tabpanel" : undefined}
+        id="connect-panel-my-key"
+        aria-labelledby={shopId ? "connect-tab-my-key" : undefined}
+        hidden={tab !== "my-key"}
       >
-        <p className="mb-4 text-[15px] text-mute">
-          Connect with OpenRouter. It works with Claude, GPT, Gemini and more,
-          with a spending limit you choose.
+        {notice && (
+          <p role="status" className="mb-3 text-[15px] text-mute">
+            {notice}
+          </p>
+        )}
+
+        {connection && (
+          <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-edge bg-panel px-4 py-3">
+            <span className="text-[15px] font-medium">
+              Connected: {connection.label} · {connection.model}
+            </span>
+            {models && (
+              <select
+                aria-label="Model"
+                className="min-h-11 rounded-lg border border-edge bg-panel px-2 text-[15px]"
+                value={connection.model}
+                onChange={handleModelChange}
+              >
+                {models.map((m) => (
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
+                ))}
+              </select>
+            )}
+            <button
+              type="button"
+              className={cn(btnQuiet, "ml-auto")}
+              onClick={handleDisconnect}
+            >
+              Disconnect
+            </button>
+          </div>
+        )}
+
+        <p className="mb-3 text-[15px] text-mute">
+          Sign in with OpenRouter to chat here with Claude, GPT, Gemini and more.
         </p>
-
-        <label className="mb-3 block">
-          <span className="mb-1 block text-[15px] font-medium">
-            Spending limit (USD)
-          </span>
-          <input
-            type="number"
-            className={inputCls}
-            min={1}
-            value={limitUsd}
-            onChange={(e) => setLimitUsd(Math.max(1, Number(e.target.value)))}
-          />
-        </label>
-
-        <label className="mb-4 block">
-          <span className="mb-1 block text-[15px] font-medium">
-            Key expires after
-          </span>
-          <select
-            className={inputCls}
-            value={expiration}
-            onChange={(e) => setExpiration(e.target.value)}
-          >
-            <option value="7-days">7 days</option>
-            <option value="30-days">30 days</option>
-            <option value="never">Never</option>
-          </select>
-        </label>
-
         <button
           type="button"
           className={btnPrimary}
@@ -211,7 +188,7 @@ export function ConnectSheet(props: ConnectSheetProps): JSX.Element {
             try {
               const url = await startOpenRouterConnect({
                 limitUsd,
-                expiration: expiration === "never" ? undefined : expiration,
+                expiration,
               });
               location.assign(url);
             } catch {
@@ -221,23 +198,47 @@ export function ConnectSheet(props: ConnectSheetProps): JSX.Element {
         >
           Connect with OpenRouter
         </button>
-        <p className="mt-2 text-[15px] text-mute">
-          You'll sign in on OpenRouter and come back here.
-        </p>
         {startError && (
           <p role="alert" className="mt-2 text-[15px] text-warn">
             {startError}
           </p>
         )}
-      </div>
+        <details className="mt-2 text-[15px]">
+          <summary className="cursor-pointer py-2 text-mute">
+            ${limitUsd} limit · {expiration === "never" ? "No expiry" : "Expires in " + expiration.replace("-", " ")}
+          </summary>
+          <label className="mb-3 block">
+            <span className="mb-1 block text-[15px] font-medium">
+              Spending limit (USD)
+            </span>
+            <input
+              type="number"
+              className={inputCls}
+              min={1}
+              value={limitUsd}
+              onChange={(e) => setLimitUsd(Math.max(1, Number(e.target.value)))}
+            />
+          </label>
 
-      {/* Use my key */}
-      <div
-        role="tabpanel"
-        id="connect-panel-my-key"
-        aria-labelledby="connect-tab-my-key"
-        hidden={tab !== "my-key"}
-      >
+          <label className="mb-4 block">
+            <span className="mb-1 block text-[15px] font-medium">
+              Key expires after
+            </span>
+            <select
+              className={inputCls}
+              value={expiration}
+              onChange={(e) => setExpiration(e.target.value)}
+            >
+              <option value="7-days">7 days</option>
+              <option value="30-days">30 days</option>
+              <option value="never">Never</option>
+            </select>
+          </label>
+        </details>
+
+        <h3 className="mb-3 mt-4 border-t border-edge pt-4 text-[17px] font-semibold">
+          Or paste a provider key
+        </h3>
         {connectedMsg && (
           <p role="status" className="mb-3 text-[15px] text-good">
             {connectedMsg}
@@ -306,38 +307,6 @@ export function ConnectSheet(props: ConnectSheetProps): JSX.Element {
           {checking ? "Checking…" : "Check and save"}
         </button>
       </div>
-
-      {shopId && (
-        <>
-          <div
-            role="tabpanel"
-            id="connect-panel-claude"
-            aria-labelledby="connect-tab-claude"
-            hidden={tab !== "claude"}
-          >
-            {tab === "claude" && <ConnectClaude origin={window.location.origin} shopId={shopId} shopName={shopName ?? ""} />}
-          </div>
-          <div
-            role="tabpanel"
-            id="connect-panel-shop"
-            aria-labelledby="connect-tab-shop"
-            hidden={tab !== "shop"}
-          >
-            <p className="mb-4 text-[15px] text-mute">
-              An owner or admin connects one key for the shop. Everyone in the shop chats with it, up to a monthly limit.
-            </p>
-            {tab === "shop" && (
-              <ShopAiPanel
-                shopId={shopId}
-                onUse={(next) => {
-                  setConnection_(next);
-                  onClose();
-                }}
-              />
-            )}
-          </div>
-        </>
-      )}
     </Dialog>
   );
 }

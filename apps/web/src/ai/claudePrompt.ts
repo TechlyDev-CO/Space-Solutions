@@ -1,39 +1,35 @@
-/**
- * The prompt a person pastes into Claude so Claude connects itself to Cabinet Studio's MCP server. It never holds the
- * key: Claude asks for it, and the prompt says how to make one.
- */
+/** The reusable setup prompt contains the shop name and MCP address, never a project or a secret. */
 export function claudeConnectPrompt(input: { origin: string; shopName: string }): string {
   const url = `${input.origin}/mcp`;
   const shop = input.shopName.trim();
-  return `I use Cabinet Studio for my cabinet shop${shop ? `, ${shop}` : ""}. Please connect yourself to it through its MCP server, so you can read my jobs, pieces and materials, and suggest changes that I approve in Cabinet Studio.
+  return `Help me connect Claude to my whole shop${shop ? ` (${shop})` : ""} in Cabinet Studio. Use my existing permissions to read jobs, pieces and materials across the shop.
 
 Server
 - URL: ${url}
 - Transport: Streamable HTTP
-- Authentication: the header "Authorization: Bearer <my Cabinet Studio API key>". Keys start with csk_.
 
-Step 1. Ask me for my Cabinet Studio API key. If I don't have one, tell me how to make it:
+Step 1. Check whether Cabinet Studio is already connected. If it is, go to step 3. Otherwise, ask which Claude app I'm using if you're unsure. Show me only the setup that fits my app.
+
+Step 2. Connect to Cabinet Studio.
+- On claude.ai or Claude Desktop, open Connectors, choose Add, then Custom, then Web. Name it Cabinet Studio and enter ${url}. Choose Sign in now and, if asked about the OAuth client, Register automatically. Sign in to Cabinet Studio, select my shop and review the permissions. On mobile, use claude.ai for setup if needed. Skip API key creation for this sign-in flow.
+- For Claude Code or a manual Claude Desktop configuration, ask me for my Cabinet Studio API key by guiding me to enter it locally in place of <KEY>. Never ask me to paste a secret into chat. If I need a key:
   1. Open Cabinet Studio (${input.origin}) and sign in.
   2. Open Ask AI, then Connect your AI, then Connect to Claude.
-  3. Under "Create an API key", choose whether you may suggest changes, then choose Create key.
-  4. Copy the key. Cabinet Studio shows it only once.
-Treat the key like a password: use it only in the setup below. Don't repeat it back to me or save it anywhere else.
+  3. Under "Create an API key if asked", choose whether Claude may suggest changes, then choose Create key.
+  4. Copy the key starting with csk_ while it's visible. Cabinet Studio shows it only once. Use it only for this server.
 
-Step 2. Add the server. Use the option that fits the app I'm using you in:
-- Claude Code, or anywhere you can run commands: run
+For Claude Code, show me this command to run locally:
   claude mcp add --transport http cabinet-studio ${url} --header "Authorization: Bearer <KEY>"
-  then check it with: claude mcp list
-- Claude Desktop: tell me to open Settings, then Developer, then Edit Config, and to add this inside "mcpServers" in claude_desktop_config.json. It needs Node.js. Then I quit and reopen Claude Desktop.
+Then check with claude mcp list.
+
+For manual Claude Desktop setup with Node.js, show me how to open Settings, then Developer, then Edit Config. Add this inside "mcpServers" in claude_desktop_config.json and restart Claude Desktop:
   "cabinet-studio": {
     "command": "npx",
     "args": ["-y", "mcp-remote", "${url}", "--header", "Authorization:\${CABINET_STUDIO_AUTH}"],
     "env": { "CABINET_STUDIO_AUTH": "Bearer <KEY>" }
   }
-- claude.ai on the web, or the Claude mobile app: no key is needed. Tell me to open Settings, then Connectors, then Add custom connector, name it Cabinet Studio, paste ${url}, choose Connect, sign in to Cabinet Studio and allow it.
 
-Step 3. Check the connection: list my jobs with the Cabinet Studio tool jobs__list and tell me how many you found.
+Step 3. Use the Cabinet Studio tool jobs__list to check the connection and tell me how many jobs you found. If the tool is unavailable, help me enable it before claiming success.
 
-After that
-- Reading is safe: use the list and get tools.
-- A change (adding pieces, renaming a job, a price) doesn't happen right away. It waits in Cabinet Studio, under Ask AI, until I approve it. Tell me when something is waiting for me.`;
+If I allow suggestions, each change waits for my approval in Cabinet Studio under Ask AI. Tell me when a suggestion is ready for review.`;
 }
