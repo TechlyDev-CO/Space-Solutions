@@ -1,5 +1,4 @@
-import { isOllamaUrl, localModelName } from "./ollama";
-import { PROVIDERS, type Connection, type ConnectionStores } from "./types";
+import type { Connection, ConnectionStores } from "./types";
 
 export function connectionKey(scope: string): string {
   return `cabinet-studio-ai:${scope}`;
@@ -13,15 +12,13 @@ function isVia(via: unknown): boolean {
   return typeof via === "object" && via !== null && typeof (via as { shopId?: unknown }).shopId === "string";
 }
 
-export function isValid(c: unknown): c is Connection {
+function isValid(c: unknown): c is Connection {
   if (typeof c !== "object" || c === null) return false;
   const o = c as Record<string, unknown>;
   return (
     typeof o.provider === "string" &&
     typeof o.key === "string" &&
-    (o.provider === "ollama"
-      ? o.key === "" && o.via == null && isOllamaUrl(o.baseUrl) && typeof o.model === "string" && localModelName(o.model)
-      : Object.hasOwn(PROVIDERS, o.provider) && (o.via == null ? o.key.length > 0 : isVia(o.via) && o.key === "")) &&
+    (o.key.length > 0 || isVia(o.via)) &&
     typeof o.model === "string" &&
     o.model.length > 0 &&
     typeof o.label === "string" &&
@@ -29,7 +26,8 @@ export function isValid(c: unknown): c is Connection {
   );
 }
 
-export function readConnection(raw: string | null): Connection | null {
+function read(stores: Required<ConnectionStores>, key: string): Connection | null {
+  const raw = stores.session.getItem(key) ?? stores.local.getItem(key);
   if (raw === null) return null;
   try {
     const parsed = JSON.parse(raw);
@@ -46,8 +44,7 @@ function remove(stores: Required<ConnectionStores>, key: string): void {
 
 export function loadConnection(scope: string, stores?: ConnectionStores): Connection | null {
   const s = resolve(stores);
-  const key = connectionKey(scope);
-  return readConnection(s.session.getItem(key) ?? s.local.getItem(key));
+  return read(s, connectionKey(scope));
 }
 
 export function saveConnection(scope: string, c: Connection, stores?: ConnectionStores): void {

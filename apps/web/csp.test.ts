@@ -14,8 +14,6 @@ describe("buildCsp", () => {
     expect(csp).toContain("https://api.openai.com");
     expect(csp).toContain("https://generativelanguage.googleapis.com");
     expect(csp).toContain("https://openrouter.ai");
-    expect(csp).toContain("http://localhost:11434");
-    expect(csp).toContain("http://127.0.0.1:11434");
     expect(csp).toContain("media-src 'self' blob:");
     expect(csp).toContain("worker-src 'self' blob:");
     expect(csp).toContain("object-src 'none'");

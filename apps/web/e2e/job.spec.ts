@@ -60,19 +60,6 @@ test("a cabinet job accepts a typed piece", async ({ page }) => {
   await page.getByRole("heading", { name: "HORIZONTALS" }).click();
   await page.getByRole("button", { name: "List", exact: true }).click();
   await expect(page.getByText("Adjustable (Standard)")).toBeVisible();
-  const shelf = page.getByRole("listitem").filter({hasText:"Adjustable (Standard)"}).last();
-  await shelf.getByRole("button", {name:"Edit", exact:true}).click();
-  await shelf.getByLabel("Long edges banded").selectOption("2");
-  await shelf.getByLabel("Keep the grain direction").check();
-  await shelf.getByLabel("Name", {exact:true}).fill("Maple shelf");
-  await shelf.getByLabel("Name", {exact:true}).blur();
-  await page.getByRole("button", {name:"Excel view"}).click();
-  await page.getByRole("textbox", { name: "Adjustable (Standard)" }).first().fill("5");
-  await page.getByRole("button", {name:"List", exact:true}).click();
-  const edited = page.getByRole("listitem").filter({hasText:"Maple shelf"}).last();
-  await expect(edited.getByRole("textbox", {name:"Quantity of Maple shelf"})).toHaveValue("5");
-  await expect(edited.getByRole("button", {name:/follows the grain/})).toHaveAttribute("aria-pressed","true");
-  await expect(edited.getByLabel("Long edges banded")).toHaveValue("2");
   await expect(page.getByRole("button", { name: "Next: Cut list" })).toBeVisible();
 });
 

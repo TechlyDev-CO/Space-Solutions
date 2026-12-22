@@ -256,10 +256,6 @@ function StudioJob({ id }: { id: string }) {
       )}
       {tab === "Price" && (
         <PriceStep
-          example
-          projectName={job.name}
-          clientName="Example"
-          onQuote={() => change("Quote")}
           details={details}
           run={run}
           estimate={estimate}
@@ -273,8 +269,6 @@ function StudioJob({ id }: { id: string }) {
       )}
       {tab === "Quote" && (
         <SendStep
-          depositPct={settings.quote.depositPct}
-          leadTime={details.leadTime}
           example
           expert
           projectName={job.name}

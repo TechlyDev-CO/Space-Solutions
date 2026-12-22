@@ -148,7 +148,7 @@ export function runJob(parts: JobPart[], details: JobDetails, materials: Materia
       cutCount: group.result.cutCount,
       bandFt,
       bandPricePerFt: details.prices?.[group.key + ":edge"] ?? buckets.get(group.key)?.material.band.pricePerFt ?? null,
-      packed: { ...group, partIds: source.parts.map(p => p.id), sheetArea },
+      packed: group,
     };
   });
   const boxes = details.generated ? (details.run?.count ?? 0) : 0;

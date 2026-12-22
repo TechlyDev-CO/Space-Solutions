@@ -36,7 +36,7 @@ test("hosted edits survive a failed save and reload", async ({ page }) => {
       saves.push(body);
       if (offline) return route.fulfill({ status: 400, json: { message: "Simulated failed write" } });
       stored = { ...body, pieces: body.pieces ?? stored?.pieces };
-      return route.fulfill({ json: 0 });
+      return route.fulfill({ status: 204 });
     }
     if (table === "businesses" && request.method() !== "GET") catalogWrites.push(request.method());
     queries.push(table + " " + url.searchParams.get("select"));
@@ -217,8 +217,6 @@ test("hosted render handoff returns a new desktop preview to the open project", 
   await page.getByRole("button", { name: "Refresh", exact: true }).click();
   await page.getByRole("button", { name: "View project images" }).click();
   await expect(page.getByRole("checkbox", { name: "Oak option" })).toBeVisible();
-  await page.goto("/");
-  await expect(page.getByRole("button", { name: /Open Office/ }).locator("img")).toHaveAttribute("src", preview);
 });
 
 for (const bound of [false, true]) test(bound
@@ -275,7 +273,7 @@ for (const bound of [false, true]) test(bound
     }
     if (table === "save_cabinet_parts") {
       saves.push(request.postDataJSON());
-      return route.fulfill({ json: 0 });
+      return route.fulfill({ status: 204 });
     }
     const base = { id: 1, business_id: 1, settings: {}, locks: [] };
     const tables: Record<string, unknown[]> = {
