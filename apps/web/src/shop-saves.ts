@@ -4,8 +4,14 @@ import type { JobPart } from "@cabinet-studio/shop";
 type Write = () => Promise<void>;
 export type SaveStatus = { pending: boolean; error?: string };
 
+export interface SiteWrite {
+  revision: number;
+  id: string;
+  prior: string[];
+}
+
 interface Writers {
-  project: (id: string, parts: JobPart[] | null, details?: JobDetails, expectedSite?: JobDetails["site"]) => Promise<void>;
+  project: (id: string, parts: JobPart[] | null, details: JobDetails | undefined, write: SiteWrite) => Promise<number>;
   catalog: (book: JobBook) => Promise<void>;
 }
 
@@ -13,7 +19,8 @@ interface Writers {
 export function shopSaves(initial: JobBook, writers: Writers, report: (status: SaveStatus) => void) {
   let observed = initial;
   const savedParts = { ...initial.parts };
-  const savedDetails = { ...initial.details };
+  const revisions = { ...initial.siteRevisions };
+  const unconfirmed = new Map<string, string[]>();
   const pending = new Map<string, Write>();
   const failed = new Map<string, string>();
   let tail = Promise.resolve();
@@ -53,9 +60,19 @@ export function shopSaves(initial: JobBook, writers: Writers, report: (status: S
       if (parts === previous.parts[id] && details === previous.details[id]) continue;
       schedule("project:" + id, async () => {
         // Compare at execution time. A previous write may have failed while this edit was queued.
-        await writers.project(id, savedParts[id] === parts ? null : parts, details, savedDetails[id]?.site);
-        if (details) savedDetails[id] = details;
-        savedParts[id] = parts;
+        const write = { revision: revisions[id] ?? 0, id: crypto.randomUUID(), prior: unconfirmed.get(id) ?? [] };
+        try {
+          const revision = await writers.project(id, savedParts[id] === parts ? null : parts, details, write);
+          if (details) {
+            revisions[id] = revision;
+            unconfirmed.delete(id);
+          }
+          savedParts[id] = parts;
+        } catch (error) {
+          // A lost response can mean the server committed. The next write checks under the row lock.
+          if (details) unconfirmed.set(id, [...write.prior, write.id]);
+          throw error;
+        }
       });
     }
     if (previous.materials !== book.materials || previous.materialMap !== book.materialMap)

@@ -129,3 +129,21 @@ it("excludes remote aliases and embedding-only models from local chat", async ()
   expect(result.ok && chatModels("ollama", result.models)).toEqual(["llama3.2:latest"]);
   expect(isValid({...local, model: "remote:cloud"})).toBe(false);
 });
+
+it("cancels model discovery before sending any job data", async () => {
+  const controller = new AbortController();
+  const seen: string[] = [];
+  const fetcher: typeof fetch = async (url, init) => {
+    seen.push(String(url));
+    expect(init?.redirect).toBe("error");
+    expect(init?.signal).toBe(controller.signal);
+    controller.abort();
+    init?.signal?.throwIfAborted();
+    return json({models: [{name:local.model}]});
+  };
+  const model = createModel(local, fetcher);
+  await expect((model as { doGenerate: (o: unknown) => Promise<unknown> }).doGenerate({
+    abortSignal:controller.signal, prompt:[{role:"user", content:[{type:"text",text:"test"}]}],
+  })).rejects.toMatchObject({name:"AbortError"});
+  expect(seen).toEqual(["http://localhost:11434/api/tags"]);
+});

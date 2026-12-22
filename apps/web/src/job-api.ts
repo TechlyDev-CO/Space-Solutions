@@ -1,4 +1,5 @@
 import type { CustomerQuote, JobPart } from "@cabinet-studio/shop";
+import type { SiteWrite } from "./shop-saves";
 import { getBackend } from "./backend";
 import {
   emptyBook,
@@ -45,7 +46,7 @@ export async function loadRemoteBook(businessId: string): Promise<JobBook> {
     backend.from("picture_jobs").select("id,project_id,status,picture").eq("business_id", bid),
     backend.from("quotes").select("token,project_id,status").eq("business_id", bid).order("id"),
     backend.from("approvals").select("id,project_id,action,detail,status").eq("business_id", bid),
-    backend.from("projects").select("id,job_details").eq("business_id",bid),
+    backend.from("projects").select("id,job_details,site_revision").eq("business_id",bid),
     backend.from("businesses").select("catalog").eq("id",bid),
   ]);
   if (projects.error || shops.error) fail("Project settings could not be loaded.");
@@ -83,6 +84,7 @@ export async function loadRemoteBook(businessId: string): Promise<JobBook> {
   }
   return {
     materials: catalog?.materials ?? [],
+    siteRevisions: Object.fromEntries((projects.data ?? []).map(row => [String(row.id), Number(row.site_revision ?? 0)])),
     details: Object.fromEntries(((projects.data ?? []) as Array<{id:number;job_details:JobDetails|null}>)
       .filter(row=>row.job_details).map(row=>[String(row.id),row.job_details!])),
     materialMap: catalog?.materialMap ?? {},
@@ -125,13 +127,16 @@ export async function projectImages(shopId: string, projectId: string) {
   }));
 }
 
-export async function replaceParts(businessId: string, projectId: string, parts: JobPart[] | null, details?:JobDetails, expectedSite?: JobDetails["site"]) {
-  const {error}=await client().rpc("save_cabinet_parts",{
-    bid:Number(businessId),pid:Number(projectId),pieces:parts,choices:details ?? null,expected_site:expectedSite ?? null,
+export async function replaceParts(businessId: string, projectId: string, parts: JobPart[] | null, details: JobDetails | undefined, write: SiteWrite) {
+  const {data,error}=await client().rpc("save_cabinet_parts",{
+    bid:Number(businessId),pid:Number(projectId),pieces:parts,choices:details ?? null,
+    expected_revision:write.revision,write_id:write.id,prior_writes:write.prior,
   });
+  if (error?.code === "P4092") fail("Check all installation steps and resolve open notes before marking the job complete.");
   if (error?.code === "P4091") fail("Installation changed in another session. Copy your unsaved edits, reload the project and reconcile them with the saved checklist.");
   if (error?.code === "23505") fail("Two pieces have the same ID. Remove the duplicate before retrying.");
-  if (error) fail("The cabinet project could not be saved. Check your connection and shop access.");
+  if (error || data == null || !Number.isSafeInteger(Number(data))) fail("The cabinet project could not be saved. Check your connection and shop access.");
+  return Number(data);
 }
 
 export async function saveCatalog(shopId:string,book:JobBook) {

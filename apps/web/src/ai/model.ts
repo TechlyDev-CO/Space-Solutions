@@ -77,7 +77,9 @@ export function createModel(
     if (!chatModels("ollama", [model]).length) throw new Error("Choose an installed local chat model.");
     const localFetch: typeof fetch = async (input, init) => {
       // A saved name may later be replaced with a cloud alias. Recheck before sending job data.
-      const current = await listOllamaModels(base, fetcher);
+      const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
+      const current = await listOllamaModels(base, fetcher, signal);
+      signal?.throwIfAborted();
       if (!current.ok || !current.models.includes(model)) throw new Error("Check your local Ollama model in AI providers.");
       return (fetcher ?? globalThis.fetch)(input, { ...init, redirect: "error" });
     };

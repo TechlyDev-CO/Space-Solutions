@@ -1,4 +1,4 @@
-import { isValid } from "./connections";
+import { connectionKey, isValid, readConnection } from "./connections";
 import type { Connection, ConnectionStores } from "./types";
 
 /** The jobs the app does with an AI. Each one can use a different saved provider. */
@@ -156,6 +156,13 @@ export function upsertProvider(
   const state = loadProviders(scope, stores);
   const identity = identityOf(connection);
   const existing = state.providers.find((p) => identityOf(p.connection) === identity);
+  if (!connection.remember) {
+    // A session default can hide a remembered copy of the key being made tab-only.
+    const { local } = resolve(stores);
+    const key = connectionKey(scope);
+    const saved = readConnection(local.getItem(key));
+    if (saved && identityOf(saved) === identity) local.removeItem(key);
+  }
   const id = existing?.id ?? newId();
   const next: SavedProvider = {
     id,
@@ -200,6 +207,15 @@ export function updateProvider(
 
 export function removeProvider(scope: string, id: string, stores?: ConnectionStores): void {
   const state = loadProviders(scope, stores);
+  // The device default may be hidden by a different session default in this tab.
+  const removed = state.providers.find(p => p.id === id);
+  if (!removed) return;
+  const { local, session } = resolve(stores);
+  for (const storage of [local, session]) {
+    const key = connectionKey(scope);
+    const saved = readConnection(storage.getItem(key));
+    if (saved && identityOf(saved) === identityOf(removed.connection)) storage.removeItem(key);
+  }
   // Removing a tab override reveals any device-wide choice underneath it.
   const shared = cleanRoutes(resolve(stores).local.getItem(routesKey(scope)), state.providers.filter(p => p.connection.remember));
   const routes = { ...state.routes };

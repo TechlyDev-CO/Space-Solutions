@@ -4,23 +4,7 @@ import { useState } from "react";
 import { CheckIcon, ImageIcon, PlusIcon } from "../lib/icons";
 import type { JobDetails } from "../book";
 import { btnPrimary, btnQuiet } from "../ui/cls";
-
-const steps = [
-  ["pack", "Pack-out & hardware", "Check panels, fittings, fixings and tools."],
-  ["studs", "Studs & laser datum", "Mark supports, services and the floor high point."],
-  ["base", "Base cabinets", "Level, shim and fasten the base run."],
-  ["upper", "Upper cabinets", "Check alignment and secure adjoining boxes."],
-  ["scribe", "Fillers & trim", "Scribe edges and fit molding."],
-  ["reveal", "Final reveal & handoff", "Adjust doors and drawers, then review with the client."],
-] as const;
-
-export interface Installation {
-  date?: string;
-  lead?: string;
-  checked?: string[];
-  complete?: boolean;
-  notes?: { id: string; text: string; time: string; done: boolean }[];
-}
+import { steps, readyForHandoff, type Installation } from "./installation";
 
 export function Install({
   details,
@@ -40,7 +24,8 @@ export function Install({
   const notes = site.notes ?? [];
   const count = steps.filter(([id]) => checked.includes(id)).length;
   const [note, setNote] = useState("");
-  const ready = count === steps.length && notes.every((n) => n.done);
+  const ready = readyForHandoff(site);
+  const complete = ready && site.complete === true;
   function update(patch: Partial<Installation>) {
     onDetails({ ...details, site: { ...site, complete: false, ...patch } });
   }
@@ -50,12 +35,12 @@ export function Install({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-xl font-semibold">Site install</h2>
           <button
-            className={site.complete ? btnQuiet : btnPrimary}
-            disabled={!ready && !site.complete}
-            onClick={() => update({ complete: !site.complete })}
+            className={complete ? btnQuiet : btnPrimary}
+            disabled={!ready}
+            onClick={() => update({ complete: !complete })}
           >
             <CheckIcon className="size-4" />
-            {site.complete ? "Reopen install" : "Mark install complete"}
+            {complete ? "Reopen install" : "Mark install complete"}
           </button>
         </div>
         <div className="studio-form my-5 grid gap-3 sm:grid-cols-2">
@@ -99,7 +84,7 @@ export function Install({
           </label>
         ))}
         <p role="status" className="mt-4 text-sm text-mute">
-          {site.complete
+          {complete
             ? "Installation complete"
             : ready
               ? "Ready for handoff"

@@ -91,7 +91,7 @@ export function SheetPlayer({
     if (step >= total) return setPlaying(false);
     const id = setTimeout(() => setStep((n) => n + 1), (reduced ? 600 : 900) / speed);
     return () => clearTimeout(id);
-  }, [playing, step, total, speed, reduced]);
+  }, [playing, step, total, speed, reduced, startSignal]);
 
   useEffect(() => {
     const list = ref.current;

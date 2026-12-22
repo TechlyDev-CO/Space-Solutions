@@ -193,3 +193,22 @@ test("pressing Enter in the piece quantity resets the visible value", async ({ p
   await qty.press("Enter");
   await expect(qty).toHaveValue("1");
 });
+
+test("an empty Ollama recheck removes unavailable chat models", async ({ page }) => {
+  let installed = true;
+  await page.route("http://localhost:11434/api/tags", (route) =>
+    route.fulfill({ json: { models: installed ? [{ name: "workshop" }] : [] } }),
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: "Menu" }).click();
+  await page.getByRole("button", { name: "AI providers" }).click();
+  await page.getByRole("radio", { name: /Ollama/ }).check();
+  await page.getByRole("button", { name: "Check Ollama and save" }).click();
+  const card = page.getByRole("listitem", { name: /Ollama/ }).filter({ has: page.getByRole("heading") });
+  await expect(card.getByRole("combobox")).toHaveValue("workshop");
+  installed = false;
+  await card.getByRole("button", { name: "Test connection" }).click();
+  await expect(card.getByRole("alert")).toContainText("No local chat models installed");
+  await expect(card.getByRole("combobox")).toBeDisabled();
+  await expect(card.locator('option[value="workshop"]')).toHaveCount(0);
+});

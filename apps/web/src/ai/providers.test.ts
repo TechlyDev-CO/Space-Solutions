@@ -1,3 +1,4 @@
+import { loadConnection, saveConnection } from "./connections";
 import { describe, it, expect } from "vitest";
 import {
   clearProviders, identityOf, keyHint, loadProviders, providersKey, removeProvider, routedConnection, routesKey, setRoute,
@@ -146,8 +147,25 @@ it("reveals the device route when removing an override and forgets keys made tab
   setRoute("shop", "ask", tab, s);
   removeProvider("shop", tab, s);
   expect(loadProviders("shop", s).routes.ask).toBe(saved);
+  const other = { ...stores(), local: s.local };
+  saveConnection("shop", claude, other);
   upsertProvider("shop", {...claude, remember:false}, {}, s);
+  expect(loadConnection("shop", other)).toBeNull();
   expect(s.local.getItem(providersKey("shop"))).toBeNull();
   expect(s.local.getItem(routesKey("shop"))).toBeNull();
   expect(loadProviders("shop", s).routes.ask).toBe(saved);
+});
+
+it("removes a hidden device default without clearing this tab's different default", () => {
+  const first = stores();
+  const second = { ...stores(), local: first.local };
+  saveConnection("shop", gpt, first);
+  upsertProvider("shop", gpt, {}, first);
+  saveConnection("shop", claude, second);
+  const sharedId = upsertProvider("shop", claude, {}, second);
+  expect(loadConnection("shop", first)).toEqual(gpt);
+  removeProvider("shop", sharedId, first);
+  expect(loadConnection("shop", first)).toEqual(gpt);
+  expect(loadConnection("shop", second)).toBeNull();
+  expect(loadProviders("shop", second).providers).toEqual([]);
 });

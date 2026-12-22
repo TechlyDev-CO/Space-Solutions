@@ -78,18 +78,55 @@ insert into documents(business_id,project_id,kind,title,image) values(1,1,'rende
 assert.equal((await db.query("select piece_key from parts")).rows[0].piece_key, "abc");
 await assert.rejects(db.exec("select save_cabinet_parts(1,1,'[{}]',null)"));
 assert.equal((await db.query("select count(*) from parts")).rows[0].count, 1);
-// A stale browser cannot roll back installation progress, even on a retry that also replaces pieces.
-const saveSite = (site, expected, pieces = null) => db.query("select save_cabinet_parts(1,1,$1,$2,$3)", [
-  pieces, JSON.stringify({ site }), expected ? JSON.stringify(expected) : null,
-]);
-const finishedSite = { complete: true, checked: ["pack", "base"], notes: [{ id: "n", text: "Adjust door" }] };
-await saveSite(finishedSite);
-await saveSite(finishedSite); // retry after an acknowledgement was lost
-await assert.rejects(saveSite({ checked: ["pack"] }, undefined, "[]"), { code: "P4091" });
-await assert.rejects(db.exec("select save_cabinet_parts(1,1,null,'{}')"), { code: "P4091" });
+// Compare revisions even when another operator completed the same checklist twice.
+const writeProject = async (details, write, pieces = null) => (await db.query(
+  "select save_cabinet_parts(1,1,$1,$2,$3,$4,$5) as revision",
+  [pieces, JSON.stringify(details), write.revision, write.id, write.prior],
+)).rows[0].revision;
+const attempt = (revision) => ({revision, id:crypto.randomUUID(), prior:[]});
+const finishedSite = {
+  complete: true, checked: ["pack","studs","base","upper","scribe","reveal"],
+  notes: [{ id: "n", text: "Adjust door", done: true }],
+};
+const reopened = {...finishedSite, complete:false};
+await assert.rejects(writeProject({site:{complete:true}}, attempt(0)), {code:"P4092"});
+await assert.rejects(writeProject({site:{...finishedSite, notes:[{done:false}]}}, attempt(0)), {code:"P4092"});
+await assert.rejects(db.exec(`update projects set job_details='{"site":{"complete":true}}' where id=1`), {code:"P4091"});
+assert.equal(await writeProject({site:finishedSite}, attempt(0)), 1);
+await assert.rejects(db.exec("select save_cabinet_parts(1,1,null,'{}')"), {code:"P4091"});
+await assert.rejects(db.exec("update projects set job_details='{}' where id=1"), {code:"P4091"});
+assert.equal(await writeProject({site:reopened}, attempt(1)), 2);
+assert.equal(await writeProject({site:finishedSite}, attempt(2)), 3);
+await assert.rejects(writeProject({site:reopened}, attempt(1), "[]"), {code:"P4091"});
 assert.deepEqual((await db.query("select job_details->'site' as site from projects")).rows[0].site, finishedSite);
 assert.equal((await db.query("select count(*) from parts")).rows[0].count, 1);
-await saveSite(undefined, finishedSite);
+
+// Lose a committed response, queue the next edit, and distinguish our own write from a concurrent edit.
+const installationBook = {...emptyBook(), siteRevisions:{1:3}, details:{1:{site:finishedSite}}};
+let loseResponse = true;
+const installSaves = shopSaves(installationBook, {
+  async project(id, pieces, details, write) {
+    const revision = await writeProject(details, write);
+    if (loseResponse) { loseResponse = false; throw Error("lost response"); }
+    return revision;
+  },
+}, () => {});
+const changeSite = site => installSaves.update({...installationBook, details:{1:{site}}});
+changeSite(reopened);
+await Promise.resolve();
+changeSite({...reopened, lead:"Ada"});
+assert.equal(await installSaves.flush(), true);
+assert.equal((await db.query("select job_details#>>'{site,lead}' as lead from projects")).rows[0].lead, "Ada");
+loseResponse = true;
+changeSite({...reopened, lead:"Ben"});
+assert.equal(await installSaves.flush(), false);
+assert.equal(await writeProject({site:finishedSite}, attempt(6)), 7);
+changeSite({...reopened, lead:"Clara"});
+assert.equal(await installSaves.flush(), false);
+installSaves.retry();
+assert.equal(await installSaves.flush(), false);
+assert.equal(await writeProject({}, attempt(7)), 8);
+console.log("Installation validation, lost responses, stale retries and completion cycles passed");
 // Exercise the command and web save paths together, using the same SQL as the hosted shop.
 let session = callCommand(emptySession(), "jobs.create", { id: "1" }, "you").session;
 const command = (name, args) => {

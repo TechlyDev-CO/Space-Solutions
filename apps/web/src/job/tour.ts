@@ -10,6 +10,8 @@ export interface Pose {
   look: Vec;
   up: Vec;
   fit?: [number, number];
+  /** Front-facing overview. Include every corner of the cabinet volume in perspective. */
+  bounds?: Vec;
 }
 /** A resolved camera, with a concrete vertical field of view in degrees. */
 export interface Cam {
@@ -75,7 +77,19 @@ export function resolveCam(pose: Pose, aspect: number): Cam {
   if (pose.fit && aspect > 0) {
     const delta = eye.map((v, i) => v - pose.look[i]);
     const dist = Math.hypot(...delta);
-    const required = Math.max(pose.fit[0] / aspect, pose.fit[1]) / (2 * Math.tan(fov * Math.PI / 360));
+    const tangent = Math.tan(fov * Math.PI / 360);
+    let required = Math.max(pose.fit[0] / aspect, pose.fit[1]) / (2 * tangent);
+    if (pose.bounds && dist > 0) {
+      const [width, height, depth] = pose.bounds;
+      // The overview is centered on X and pitched about it, so both X extremes fit equally.
+      const sin = delta[1] / dist, cos = delta[2] / dist;
+      for (const y of [0, height]) for (const z of [0, depth]) {
+        const dy = y - pose.look[1], dz = z - pose.look[2];
+        const towardEye = sin * dy + cos * dz;
+        const vertical = Math.abs(cos * dy - sin * dz);
+        required = Math.max(required, towardEye + 1.05 * Math.max(width / (2 * aspect), vertical) / tangent);
+      }
+    }
     if (dist > 0 && required > dist) {
       for (let i = 0; i < 3; i++) eye[i] = pose.look[i] + delta[i] * required / dist;
     }
@@ -136,6 +150,7 @@ export function tourStops(run: RunDesign): Stop[] {
       look: [w / 2, h * 0.48, d * 0.5],
       up: UP,
       fit: [w * 1.12, h * 1.2],
+      bounds: [w, h, d + (doors ? t : 0)],
     },
   });
 

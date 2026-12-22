@@ -29,8 +29,7 @@ export function isValid(c: unknown): c is Connection {
   );
 }
 
-function read(stores: Required<ConnectionStores>, key: string): Connection | null {
-  const raw = stores.session.getItem(key) ?? stores.local.getItem(key);
+export function readConnection(raw: string | null): Connection | null {
   if (raw === null) return null;
   try {
     const parsed = JSON.parse(raw);
@@ -47,7 +46,8 @@ function remove(stores: Required<ConnectionStores>, key: string): void {
 
 export function loadConnection(scope: string, stores?: ConnectionStores): Connection | null {
   const s = resolve(stores);
-  return read(s, connectionKey(scope));
+  const key = connectionKey(scope);
+  return readConnection(s.session.getItem(key) ?? s.local.getItem(key));
 }
 
 export function saveConnection(scope: string, c: Connection, stores?: ConnectionStores): void {

@@ -31,11 +31,11 @@ export function localModelName(name: string): boolean {
 export type OllamaResult = { ok: true; models: string[] } | { ok: false; reason: "offline" | "unknown"; status?: number };
 
 /** The models installed in Ollama. A refusal usually means the browser was not allowed (OLLAMA_ORIGINS). */
-export async function listOllamaModels(baseUrl: string, fetcher: typeof fetch = globalThis.fetch): Promise<OllamaResult> {
+export async function listOllamaModels(baseUrl: string, fetcher: typeof fetch = globalThis.fetch, signal?: AbortSignal | null): Promise<OllamaResult> {
   const base = normalizeOllamaUrl(baseUrl);
   if (!base) return { ok: false, reason: "offline" };
   try {
-    const res = await fetcher(`${base}/api/tags`, { method: "GET", redirect: "error" });
+    const res = await fetcher(`${base}/api/tags`, { method: "GET", redirect: "error", signal });
     if (!res.ok) return { ok: false, reason: "unknown", status: res.status };
     const body = (await res.json()) as { models?: Array<{ name?: unknown; remote_model?: unknown; remote_host?: unknown; capabilities?: unknown }> };
     const models = Array.isArray(body?.models)
@@ -45,7 +45,8 @@ export async function listOllamaModels(baseUrl: string, fetcher: typeof fetch = 
           .map(m => m?.name).filter((n): n is string => typeof n === "string" && localModelName(n))
       : [];
     return { ok: true, models };
-  } catch {
+  } catch (error) {
+    if (signal?.aborted) throw signal.reason ?? error;
     return { ok: false, reason: "offline" };
   }
 }

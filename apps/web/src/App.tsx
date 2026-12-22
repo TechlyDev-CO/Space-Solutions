@@ -289,7 +289,7 @@ export function App() {
     setOwner(shop.owner);
     setSync({pending:false});
     saves.current = shopSaves(loaded, {
-      project: (id, parts, details, expectedSite) => replaceParts(shop.businessId, id, parts, details, expectedSite),
+      project: (id, parts, details, write) => replaceParts(shop.businessId, id, parts, details, write),
       catalog: snapshot => saveCatalog(shop.businessId, snapshot),
     }, setSync);
     setBook(loaded);

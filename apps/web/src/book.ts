@@ -77,7 +77,7 @@ export interface SavedGuide {
 }
 
 export interface JobDetails {
-  site?: import("./job/Install").Installation;
+  site?: import("./job/installation").Installation;
   joistReference?: string;
   /** A workbook layout can be reused only after verification against every current piece. */
   savedGuide?: SavedGuide;
@@ -106,6 +106,8 @@ export interface JobDetails {
 }
 
 export interface JobBook {
+  /** Hosted revisions read alongside job details when opening this shop. */
+  siteRevisions?: Record<string, number>;
   parts: Record<string, JobPart[]>;
   documents: DocNote[];
   pictures: PictureJob[];

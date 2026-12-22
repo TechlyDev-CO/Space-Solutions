@@ -1,8 +1,9 @@
+import { readyForHandoff } from "./installation";
 import type { JobDetails } from "../book";
 
 export const stages = { all: "All jobs", design: "Design", review: "Review", install: "Install", done: "Complete" };
 export function stageFor(details?: JobDetails, status?: string): keyof typeof stages {
-  if (details?.site?.complete) return "done";
+  if (details?.site?.complete === true) return readyForHandoff(details.site) ? "done" : "install";
   if (details?.site?.date || details?.site?.notes?.length || details?.site?.checked?.length || status === "accepted")
     return "install";
   return status === "sent" ? "review" : "design";

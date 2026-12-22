@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { PerspectiveCamera, Vector3 } from "three";
 import type { RunDesign } from "./design";
 import { freePose, heading, markerTransform, mixCam, resolveCam, resolveFov, tourStops } from "./tour";
 
@@ -43,11 +44,19 @@ it("frames the full width in portrait and the tops of cabinets from above", () =
   const stops = tourStops({ ...run, width: 120 });
   for (const [stop, aspect] of [[stops[0], 370 / 480], [stops.at(-1)!, 16 / 9]] as const) {
     const { eye, look, fov } = resolveCam(stop.pose, aspect);
-    const height = 2 * Math.hypot(...eye.map((v, i) => v - look[i])) * Math.tan(fov * Math.PI / 360);
-    expect(height * aspect).toBeGreaterThanOrEqual(120);
+    const camera = new PerspectiveCamera(fov, aspect, 0.05, 6000);
+    camera.position.set(...eye);
+    camera.up.set(...stop.pose.up);
+    camera.lookAt(...look);
+    camera.updateMatrixWorld();
+    for (const x of [0, 120]) for (const y of [0, run.height]) for (const z of [0, run.depth]) {
+      const corner = new Vector3(x, y, z).project(camera);
+      expect(Math.abs(corner.x)).toBeLessThan(1);
+      expect(Math.abs(corner.y)).toBeLessThan(1);
+    }
     if (stop.id === "overhead") {
       expect(look[1]).toBe(run.height);
-      expect(height).toBeGreaterThanOrEqual(run.roomDepth);
+      expect(Math.abs(new Vector3(0, 0, run.roomDepth).project(camera).y)).toBeLessThan(1);
     }
   }
 });

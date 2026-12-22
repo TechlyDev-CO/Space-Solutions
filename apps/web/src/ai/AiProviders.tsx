@@ -70,12 +70,18 @@ export function AiProviders(): JSX.Element {
     const connection = effective(p);
     const result = await testConnection(connection);
     const models = result.ok ? chatModels(connection.provider, result.models) : undefined;
-    const missing = result.ok && models && models.length > 0 && !models.includes(connection.model);
+    const local = connection.provider === "ollama";
+    const missing = models && (local || models.length > 0) && !models.includes(connection.model);
     const record = stamp(
       result,
-      missing ? `${connection.model} is not in the provider's list. Pick another model.` : undefined,
+      local && models?.length === 0
+        ? "No local chat models installed. Install a model and test again."
+        : missing
+          ? `${connection.model} is not in the provider's list. Pick another model.`
+          : undefined,
     );
-    updateProvider(scope, p.id, { test: record, ...(models && models.length ? { models } : {}) });
+    if (local && missing) record.ok = false;
+    updateProvider(scope, p.id, { test: record, ...(models && (local || models.length) ? { models } : {}) });
     setBusy((b) => {
       const next = new Set(b);
       next.delete(p.id);
@@ -207,7 +213,8 @@ function ProviderCard(props: {
     : connection.provider === "ollama"
       ? `On this computer · ${connection.baseUrl}`
       : `${hint ? `Key ending ${hint} · ` : ""}${connection.remember ? "Kept on this device" : "Forgotten when this tab closes"}`;
-  const models = saved.models.includes(connection.model) ? saved.models : [connection.model, ...saved.models];
+  const local = connection.provider === "ollama";
+  const models = local || saved.models.includes(connection.model) ? saved.models : [connection.model, ...saved.models];
   return (
     <li className="studio-panel flex flex-col gap-3" aria-label={connection.label}>
       <div className="flex flex-wrap items-center gap-2">
@@ -232,9 +239,9 @@ function ProviderCard(props: {
       )}
       <ModelField
         id={saved.id}
-        model={connection.model}
+        model={local && !models.includes(connection.model) ? "" : connection.model}
         models={models}
-        disabled={!!connection.via}
+        disabled={!!connection.via || (local && !models.length)}
         free={connection.provider !== "ollama" && saved.models.length === 0}
         onChange={props.onModel}
       />
@@ -291,6 +298,11 @@ function ModelField(props: {
           disabled={props.disabled}
           onChange={(e) => props.onChange(e.target.value)}
         >
+          {!props.model && (
+            <option value="" disabled>
+              {props.models.length ? "Choose a model" : "No local models"}
+            </option>
+          )}
           {props.models.map((m) => (
             <option key={m} value={m}>
               {m}
