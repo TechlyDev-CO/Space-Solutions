@@ -1,3 +1,4 @@
+import { playbackCuts } from "../cutting/plan";
 import { PublishButton } from "../access/ManageAccess";
 import { GuideButton } from "../cutting/GuideButton";
 import { useMemo, useRef, useState } from "react";
@@ -14,8 +15,10 @@ import { SourceChip } from "../ui/SourceChip";
 import { cutQueueCsv, layoutDxf, type ExportSheet } from "../cutting/export";
 import { groupPartIds, grainLocked, metricsFor } from "../cutting/metrics";
 import { downloadText, usd } from "./money";
+import { grainOf } from "./run-job";
 
 interface CutStepProps {
+  workbook?: import("../cutting/plan").Snapshot;
   projectId?: string;
   canShare?: boolean;
   guided?: boolean;
@@ -33,6 +36,7 @@ interface CutStepProps {
 }
 
 export function CutStep({
+  workbook,
   projectId = "practice",
   canShare,
   guided,
@@ -54,13 +58,25 @@ export function CutStep({
   const [page, setPage] = useState(0);
   const sheets = active?.result.sheets ?? [];
   const sheet = sheets[page] ?? sheets[0];
+  const ordered = useMemo(() => {
+    if (!size) return null;
+    if (workbook) return sheets;
+    const verified = [];
+    for (const candidate of sheets) {
+      const cuts = playbackCuts(candidate, settings.stock.kerfIn, size.trimIn);
+      if (!cuts) return null;
+      verified.push({ ...candidate, cuts });
+    }
+    return verified;
+  }, [sheets, size, workbook, settings.stock.kerfIn]);
+  const cuts = ordered?.[page]?.cuts ?? ordered?.[0]?.cuts;
   const material = materials.find((item) => item.id === active?.key.split(":")[0]);
   const [startSignal, setStartSignal] = useState(0);
   const player = useRef<HTMLDivElement>(null);
   const metric = settings.units.display === "mm";
   const mine = useMemo(() => (active ? metricsFor([active], parts) : null), [active, parts]);
   const job = useMemo(() => metricsFor(groups, parts), [groups, parts]);
-  const locked = material?.grain ? true : active ? grainLocked(active, parts) : null;
+  const locked = active ? grainLocked(active, parts) : null;
 
   function setGrain(on: boolean) {
     if (!active || !parts || !onParts) return;
@@ -68,6 +84,22 @@ export function CutStep({
     setPage(0);
     onParts(parts.map((part) => (ids.has(part.id) ? { ...part, grain: on } : part)));
   }
+
+  const grain = Boolean(active && grainOf(details, active.key, material));
+  const placed = sheets.flatMap((s) => s.placements);
+  const turned = placed.filter((p) => p.rotated && p.lengthIn !== p.widthIn).length;
+
+  const snapshot = workbook
+    ? { ...workbook, metric }
+    : {
+        version: 1 as const,
+        title: active?.label ?? "",
+        sheets,
+        trim: size?.trimIn ?? 0,
+        kerf: settings.stock.kerfIn,
+        metric,
+        grain,
+      };
 
   function pick(sizeId: string) {
     if (!active) return;
@@ -81,19 +113,9 @@ export function CutStep({
     !active.unplaced.length &&
     sheets.length > 0 &&
     sheets.every((s) => s.cuts.length > 0);
-  const guideSnapshot =
-    guideReady && active && size
-      ? {
-          version: 1 as const,
-          title: active.label,
-          sheets,
-          trim: size.trimIn,
-          kerf: settings.stock.kerfIn,
-          metric,
-        }
-      : null;
+  const guideSnapshot = guideReady && size && cuts ? snapshot : null;
   const startable =
-    !!guideSnapshot || (!!active && !active.result.estimateOnly && !active.unplaced.length && !!sheet?.cuts.length);
+    !!guideSnapshot || (active?.result.mode === "cnc" && !!cuts && !active.unplaced.length && !!sheet?.cuts.length);
 
   return (
     <div className="flex flex-col gap-4">
@@ -148,7 +170,11 @@ export function CutStep({
             {startable ? (
               <div className="flex flex-col gap-2 sm:flex-row [&>button]:w-full sm:[&>button]:w-auto">
                 {guideSnapshot ? (
-                  <GuideButton projectId={projectId} snapshot={guideSnapshot} />
+                  <GuideButton
+                    projectId={projectId}
+                    saved={workbook ? details.savedGuide : undefined}
+                    snapshot={guideSnapshot}
+                  />
                 ) : (
                   <button
                     type="button"
@@ -170,16 +196,16 @@ export function CutStep({
               <button
                 type="button"
                 className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-edge bg-panel px-4 font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saw-ink aria-pressed:border-saw aria-pressed:bg-saw-soft disabled:opacity-60"
-                aria-pressed={locked === true}
-                disabled={material?.grain === true || locked === null}
+                aria-pressed={grain || locked === true}
+                disabled={grain || locked === null}
                 title={
-                  material?.grain
-                    ? "This material always keeps its grain."
+                  grain
+                    ? "Sheet grain already keeps all pieces aligned."
                     : "Keep every piece in this material the same way up."
                 }
                 onClick={() => setGrain(!locked)}
               >
-                Grain lock: {locked ? "On" : "Off"}
+                Grain lock: {grain || locked ? "On" : "Off"}
               </button>
             ) : null}
           </div>
@@ -255,6 +281,35 @@ export function CutStep({
           </div>
         ) : null}
       </details>
+      {!guided && active && size ? (
+        <div role="radiogroup" aria-label="Grain direction" className="flex flex-wrap items-center gap-2 print:hidden">
+          <span className="font-semibold">Grain direction</span>
+          {[false, true].map((has) => (
+            <label
+              key={String(has)}
+              className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-full border px-3 ${has === grain ? "border-saw bg-saw-soft" : "border-edge"}`}
+            >
+              <input
+                type="radio"
+                name="grain"
+                checked={has === grain}
+                onChange={() => {
+                  setPage(0);
+                  onDetails({ ...details, grain: { ...details.grain, [active.key]: has } });
+                }}
+              />
+              {has ? "Has grain" : "No grain"}
+            </label>
+          ))}
+          <p className="m-0 w-full text-sm text-mute" aria-live="polite">
+            {grain
+              ? `No piece is turned. The length of every piece runs with the grain, along the ${displaySize(size.lengthIn, settings.units)} side.`
+              : turned
+                ? `${turned} of ${placed.length} pieces are turned to save material. That is fine on a plain sheet. If yours has lines running one way, like wood, choose Has grain.`
+                : "No piece is turned on these sheets."}
+          </p>
+        </div>
+      ) : null}
       {active ? (
         <p className="text-sm text-mute">
           {active.sheetCount} sheet{active.sheetCount === 1 ? "" : "s"}, {active.result.cutCount} cuts,{" "}
@@ -332,36 +387,44 @@ export function CutStep({
                 pid={projectId}
                 label="Share cut guide"
                 title={"Cut guide · " + active.label}
-                prepare={() => ({ kind: "cut", snapshot: guideSnapshot })}
+                prepare={() => ({
+                  kind: "cut",
+                  sourceGuide: workbook ? details.savedGuide?.id : undefined,
+                  snapshot: guideSnapshot,
+                })}
               />
             </div>
           )}
           <div ref={player}>
-            <SheetPlayer
-              key={active.key + ":" + sheet.index}
-              kerf={settings.stock.kerfIn}
-              metric={metric}
-              grain={locked === true}
-              startSignal={startSignal}
-              name={active?.label}
-              sheet={{
-                lengthIn: sheet.lengthIn,
-                widthIn: sheet.widthIn,
-                trimIn: size.trimIn,
-                placements: sheet.placements,
-                cuts: sheet.cuts,
-              }}
-            />
+            {cuts ? (
+              <SheetPlayer
+                key={active.key + ":" + sheet.index}
+                kerf={settings.stock.kerfIn}
+                metric={metric}
+                grain={grain}
+                startSignal={startSignal}
+                name={active?.label}
+                sheet={{
+                  lengthIn: sheet.lengthIn,
+                  widthIn: sheet.widthIn,
+                  trimIn: size.trimIn,
+                  placements: sheet.placements,
+                  cuts,
+                }}
+              />
+            ) : (
+              <p role="alert">Couldn’t verify the cut sequence. Check the sheet size, trim and kerf before cutting.</p>
+            )}
           </div>
         </div>
       ) : null}
       {active?.result.estimateOnly ? <p>Someone else cuts this job. No sheet drawing.</p> : null}
-      {active && sheet && !active.unplaced.length ? (
+      {active && sheet && ordered && !active.unplaced.length ? (
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
             className="min-h-11 rounded-full border border-edge px-4"
-            onClick={() => downloadText("cut-list.csv", layoutCsv(active.result.sheets), "text/csv")}
+            onClick={() => downloadText("cut-list.csv", layoutCsv(ordered), "text/csv")}
           >
             CSV
           </button>
@@ -369,9 +432,7 @@ export function CutStep({
             type="button"
             className="min-h-11 rounded-full border border-edge px-4"
             aria-label="Cut steps CSV"
-            onClick={() =>
-              downloadText("cut-steps.csv", cutQueueCsv(active.result.sheets as ExportSheet[]), "text/csv")
-            }
+            onClick={() => downloadText("cut-steps.csv", cutQueueCsv(ordered as ExportSheet[]), "text/csv")}
           >
             Cut steps
           </button>
@@ -382,7 +443,7 @@ export function CutStep({
             onClick={() =>
               downloadText(
                 "cut-layout.dxf",
-                layoutDxf(active.result.sheets as ExportSheet[], {
+                layoutDxf(ordered as ExportSheet[], {
                   metric,
                   trimIn: size?.trimIn ?? 0,
                   cuts: active.result.mode !== "subcontract",

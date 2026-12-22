@@ -4,6 +4,7 @@ import { PHASE_LABEL, cutLength, phaseOf } from "../cutting/metrics";
 import { btnQuiet, focusRing } from "./cls";
 import { useReducedMotion } from "./motion";
 import "./sheet-player.css";
+import { useBigPieces } from "./BigPieces";
 
 /** Plain shape; a `CutSheet` from `@cabinet-studio/cutlist` plus `trimIn` satisfies it. */
 export interface SheetPlayerSheet {
@@ -114,6 +115,20 @@ export function SheetPlayer({
       : c.x1 === c.x2
         ? "Vertical at " + fmt(c.x1) + " from left · " + fmt(c.y1) + " to " + fmt(c.y2) + " from top"
         : "Horizontal at " + fmt(c.y1) + " from top · " + fmt(c.x1) + " to " + fmt(c.x2) + " from left";
+  const stage = (c: Cut) => {
+    if (c.kind === "part") return c.label;
+    const horizontal = c.y1 === c.y2;
+    const span = Math.abs(horizontal ? c.x2 - c.x1 : c.y2 - c.y1);
+    const full = Math.abs(span - ((horizontal ? L : W) - 2 * t)) < TOL;
+    return (full ? "Full span" : "Branch") + " · " + fmt(span) + " long";
+  };
+  const status =
+    total === 0 ? "No cuts for this sheet" : cur ? `Cut ${step} of ${total}: ${stage(cur)}` : `${total} cuts ready`;
+  const big = useBigPieces(sheet, kerf, fmt, (to) => {
+    setPlaying(false);
+    setStep(to);
+  });
+
   const fs = Math.max(1.2, Math.min(L, W) / 24);
   const phase = shown ? phaseOf(shown, sheet) : null;
   const finished = total > 0 && step >= total;
@@ -131,16 +146,7 @@ export function SheetPlayer({
             <span />
           )}
           <span role="status" className="sp-mono text-sm font-medium">
-            {total === 0 ? (
-              "No cuts for this sheet"
-            ) : cur ? (
-              <>
-                Cut {step} of {total}
-                <span className="sr-only">: {cur.label}</span>
-              </>
-            ) : (
-              `${total} cuts ready`
-            )}
+            {status}
           </span>
         </div>
         {shown ? (
@@ -232,7 +238,7 @@ export function SheetPlayer({
             stroke="light-dark(#c9ad80,#8a7150)"
             strokeWidth={0.4}
           />
-          {grain ? <rect x={0} y={0} width={L} height={W} fill={`url(#${hatch})`} /> : null}
+          {grain ? <rect data-grain="" x={0} y={0} width={L} height={W} fill={`url(#${hatch})`} /> : null}
           <rect
             x={t}
             y={t}
@@ -308,7 +314,9 @@ export function SheetPlayer({
               />
             );
           })}
+          {big.outline}
         </svg>
+        {big.list}
         <div className="flex flex-col gap-2">
           <div className="flex items-baseline justify-between gap-2">
             <h4 className="m-0 text-base font-semibold">Cut queue</h4>

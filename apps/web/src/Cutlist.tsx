@@ -5,6 +5,7 @@ import type { Settings } from "@cabinet-studio/settings";
 import { optimize, type CutResult } from "@cabinet-studio/cutlist";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { playbackCuts } from "./cutting/plan";
 import { MODE_LABEL } from "./copy";
 
 export function Cutlist({
@@ -44,7 +45,11 @@ export function Cutlist({
     [parts, settings],
   );
 
-  const steps = result.sheets.flatMap((sheet) => sheet.cuts);
+  const schedule = useMemo(() => {
+    const sheets = result.sheets.map((sheet) => playbackCuts(sheet, settings.stock.kerfIn, settings.stock.trimIn));
+    return sheets.some((cuts) => !cuts) ? null : sheets.flatMap((cuts) => cuts ?? []);
+  }, [result, settings.stock.kerfIn, settings.stock.trimIn]);
+  const steps = schedule ?? [];
   const current = steps[Math.min(step, Math.max(steps.length - 1, 0))];
 
   useEffect(() => {
@@ -102,7 +107,9 @@ export function Cutlist({
           </dl>
         </CardContent>
       </Card>
-      {result.estimateOnly ? null : (
+      {result.estimateOnly ? null : !schedule ? (
+        <p role="alert">Couldn’t verify the cut sequence. Check the sheet size, trim and kerf before cutting.</p>
+      ) : (
         <>
           <div className="flex flex-wrap items-center gap-3">
             <Button type="button" variant="outline" onClick={() => setPlaying((value) => !value)}>

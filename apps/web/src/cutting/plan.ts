@@ -6,6 +6,8 @@ export interface Snapshot {
   kerf: number;
   trim: number;
   metric: boolean;
+  /** The sheets have a grain along their length, and no piece was turned across it. */
+  grain?: boolean;
   sheets: CutSheet[];
   // Optional part codes for matching a printed cut list, indexed by placement.
   codes?: string[][];
@@ -27,8 +29,8 @@ function requireValid(value: unknown): asserts value {
 // Replay the solver's actual through cuts. A panel becomes selectable at the exact
 // step that frees its rectangle, even when both outputs are finished panels.
 export function makePlan(snapshot: Snapshot) {
-  const { version, title, kerf, trim, metric } = snapshot;
-  requireValid(version === 1 && typeof title === "string" && typeof metric === "boolean");
+  const { version, title, kerf, trim, metric, grain = false } = snapshot;
+  requireValid(version === 1 && typeof title === "string" && typeof metric === "boolean" && typeof grain === "boolean");
   requireValid(Number.isFinite(kerf) && kerf >= 0 && Number.isFinite(trim) && trim >= 0);
   requireValid(Array.isArray(snapshot.sheets) && snapshot.sheets.length);
   const codes = new Map<string, string>();
@@ -100,9 +102,23 @@ export function makePlan(snapshot: Snapshot) {
         }
       }
     const util = parts.reduce((sum, p) => sum + p.rect[2] * p.rect[3], 0) / (length * width);
-    return { num: i + 1, parts, ...sequence(cuts, parts), util };
+    const scheduled = sequence(cuts, parts);
+    return { num: i + 1, parts, ...scheduled, pieces: workPieces(scheduled.cuts), util };
   });
-  return { title, kerf, trim, metric, sheets };
+  return { title, kerf, trim, metric, grain, sheets };
+}
+
+// The solver visits each strip depth first. Preview the same physical sequence
+// as the guide without reordering its source data (used for saved checklists).
+export function playbackCuts(sheet: CutSheet, kerf: number, trim: number) {
+  if (!sheet.cuts.length || sheet.cuts[0].kind === "part") return sheet.cuts;
+  try {
+    const plan = makePlan({ version: 1, title: "", metric: false, kerf, trim, sheets: [sheet] });
+    return plan.sheets[0].sourceOrder.map((index) => sheet.cuts[index]);
+  } catch {
+    // Don't animate an unverified through cut or lose access to the project.
+    return null;
+  }
 }
 
 type ThroughCut = { step: number; ref: string; axis: string; value: number; rect: Rect; out: Output[] };
@@ -147,4 +163,41 @@ function sequence(cuts: ThroughCut[], parts: { step: number }[]) {
     });
   }
   return { cuts: ordered, sourceOrder };
+}
+
+/** A piece that comes off one cut and goes back on the saw for another. */
+export interface WorkPiece {
+  ref: string;
+  rect: Rect;
+  /** Step that frees it, then every later step made inside it. */
+  made: number;
+  cuts: number[];
+  parts: string[];
+  /** Left by the opening full-span cuts, before any branch: the big pieces to carry away and break down. */
+  big: boolean;
+}
+
+function workPieces(cuts: ThroughCut[]): WorkPiece[] {
+  const span = (cut: ThroughCut) => cut.rect[cut.axis === "x" ? 2 : 3];
+  const branch = cuts.findIndex((c) => c.axis !== cuts[0].axis || !close(span(c), span(cuts[0])));
+  const opening = branch < 0 ? cuts.length : branch;
+  const byInput = new Map(cuts.map((c) => [c.ref, c]));
+  const inside = (ref: string): ThroughCut[] => {
+    const cut = byInput.get(ref);
+    return cut ? [cut, ...cut.out.flatMap((o) => (o.kind === "keep" ? inside(o.ref) : []))] : [];
+  };
+  return cuts.flatMap((cut) =>
+    cut.out.flatMap((o) => {
+      if (o.kind !== "keep") return [];
+      const later = inside(o.ref).sort((a, b) => a.step - b.step);
+      return {
+        ref: o.ref,
+        rect: o.rect!,
+        made: cut.step,
+        cuts: later.map((c) => c.step),
+        parts: later.flatMap((c) => c.out.flatMap((v) => (v.kind === "part" ? [v.ref] : []))),
+        big: cut.step <= opening && later[0].step > opening,
+      };
+    }),
+  );
 }

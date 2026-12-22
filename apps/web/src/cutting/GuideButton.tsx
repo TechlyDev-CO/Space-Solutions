@@ -1,8 +1,15 @@
 import { useEffect, useRef, useState } from "react";
+import type { SavedGuide } from "../book";
 import type { Snapshot } from "./plan";
+import { carryProgress } from "./progress";
 
-/** Opens the cut guide for a plan generated from the project's current pieces. This is the primary "Start cutting" action. */
-export function GuideButton(props: { projectId: string; snapshot: Snapshot; className?: string }) {
+/** Opens the cut guide for a plan generated from the project's current pieces. */
+export function GuideButton(props: {
+  projectId: string;
+  snapshot: Snapshot;
+  className?: string;
+  saved?: Pick<SavedGuide, "id" | "progressId" | "recut">;
+}) {
   const [open, setOpen] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
@@ -11,14 +18,24 @@ export function GuideButton(props: { projectId: string; snapshot: Snapshot; clas
     const modal = dialog.current!;
     const child = frame.current!;
     function send(event: MessageEvent) {
-      if (event.origin !== location.origin || event.source !== child.contentWindow || event.data !== "cut-guide-ready")
+      if (
+        event.origin !== location.origin ||
+        event.source !== child.contentWindow ||
+        event.data !== "cut-guide-ready"
+      )
         return;
       child.contentWindow?.postMessage(
-        { type: "cut-plan", projectId: props.projectId, snapshot: props.snapshot },
+        { type: "cut-plan", projectId: props.projectId, snapshot: props.snapshot, progressId: props.saved?.id },
         location.origin,
       );
     }
     window.addEventListener("message", send);
+    // Keep progress under the current guide ID. Only migrate a previous checklist once.
+    try {
+      if (props.saved) carryProgress(props.saved, localStorage);
+    } catch {
+      // Storage is optional on shared devices.
+    }
     modal.showModal();
     child.src = "/?cutlist#local";
     return () => window.removeEventListener("message", send);

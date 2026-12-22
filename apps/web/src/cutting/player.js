@@ -17,12 +17,18 @@ export function mountGuide(plan, id) {
   $("pieceCount").textContent = pieceCount;
   $("cutCount").textContent = total;
   $("yield").textContent = Number(((100 * data.reduce((n, s) => n + s.util, 0)) / data.length).toFixed(2)) + "%";
+  const across = data.reduce((n, s) => n + s.parts.filter((p) => p.rot && p.rect[2] !== p.rect[3]).length, 0);
   $("notice").textContent =
     (plan.metric ? "Millimeters" : "Inches") +
     " · Kerf " +
     f(plan.kerf * 100) +
-    (plan.trim ? " · Trim " + f(plan.trim * 100) + " from each edge first." : "") +
-    " Confirm units, material, thickness and grain before cutting.";
+    (plan.trim ? " · Trim " + f(plan.trim * 100) + " from each edge first." : ".") +
+    (plan.grain
+      ? " Grain runs along the " + f(stock(data[0])[2]) + " side. No piece is turned."
+      : across
+        ? " " + across + " of " + pieceCount + " pieces are turned. Set the grain direction on the cut list if your sheet has one."
+        : "") +
+    " Confirm units, material and thickness before cutting.";
 
   let sheetScroll = 0,
     sheet = 0,
@@ -84,9 +90,25 @@ export function mountGuide(plan, id) {
   function nextOpen(i) {
     return readyCuts(i)[0] ?? 0;
   }
-  function upcoming() {
+  // A big piece picked to cut up next. The guide finishes it, then goes back for
+  // whatever the pick skipped on this sheet.
+  let picked = "";
+  const pieceOf = (i, ref) => data[i].pieces.find((p) => p.ref === ref);
+  // The cut after this one. Looking through the plan stops at each cut; working skips the marked ones.
+  function upcoming(working = false) {
+    const skip = (i, j) => working && checked(i, j);
+    if (picked) {
+      const { cuts } = pieceOf(sheet, picked);
+      const own = cuts.find((n) => n - 1 > step && !skip(sheet, n - 1));
+      if (own) return [sheet, own - 1];
+      const skipped = data[sheet].cuts.findIndex((_, j) => !checked(sheet, j) && !cuts.includes(j + 1));
+      if (skipped >= 0) return [sheet, skipped];
+    }
     for (let i = sheet; i < data.length; i++) {
-      for (let j = i === sheet ? step + 1 : 0; j < data[i].cuts.length; j++) if (!checked(i, j)) return [i, j];
+      for (let j = i === sheet ? step + 1 : 0; j < data[i].cuts.length; j++) if (!skip(i, j)) return [i, j];
+      // Finish what was skipped on this sheet before the next one goes on the saw.
+      const [left] = working && i === sheet ? readyCuts(i) : [];
+      if (left !== undefined) return [i, left];
     }
     return null;
   }
@@ -98,6 +120,54 @@ export function mountGuide(plan, id) {
     }
     return null;
   }
+  // Fit a size to its actual rectangle. Long narrow strips read along their long side.
+  function fitSize(l, w, name = "", max = 345) {
+    const a = f(l),
+      b = f(w),
+      one = name + a + "×" + b;
+    const lines = [name + a, "×" + b];
+    const width = (str) => [...str].reduce((n, k) => n + (".· ".includes(k) ? 0.34 : k === "×" ? 0.88 : 0.69), 0);
+    const layouts = [];
+    for (const rotated of [false, true]) {
+      const W = rotated ? w : l,
+        H = rotated ? l : w;
+      for (const strings of [[one], lines]) {
+        const font = Math.max(
+          1,
+          Math.min(max, (W - 68) / Math.max(...strings.map(width)), (H - 56) / (strings.length * 1.1)),
+        );
+        const score = font * (rotated ? 0.79 : 1) * (strings.length === 2 ? 0.94 : 1);
+        layouts.push({ font, score, rotated, strings });
+      }
+    }
+    return layouts.sort((a, b) => b.score - a.score)[0];
+  }
+  function mapText([x, y, l, w], { font, rotated, strings }, fill) {
+    return (
+      '<g transform="translate(' +
+      (y + l / 2) +
+      " " +
+      (x + w / 2) +
+      ") rotate(" +
+      (rotated ? -90 : 0) +
+      ')" font-size="' +
+      font +
+      '" font-weight="620" fill="' +
+      fill +
+      '" text-anchor="middle" style="font-variant-numeric:tabular-nums">' +
+      strings
+        .map((str, n) => '<text y="' + font * (0.34 + 1.09 * (n - (strings.length - 1) / 2)) + '">' + str + "</text>")
+        .join("") +
+      "</g>"
+    );
+  }
+  // Uneven, so the lines read as wood grain and not as cuts.
+  const grainLines = ([, , l, w]) =>
+    plan.grain
+      ? '<path data-grain="" class="grain" d="' +
+        [0.04, 0.11, 0.15, 0.24, 0.31, 0.36, 0.46, 0.52, 0.59, 0.68, 0.72, 0.81, 0.88, 0.95].map((y) => "M0 " + y * w + "h" + l).join("") +
+        '"/>'
+      : "";
   function measuredMap(i, ready) {
     const s = data[i];
     let svg =
@@ -115,26 +185,7 @@ export function mountGuide(plan, id) {
     for (const p of s.parts) {
       const [x, y, l, w] = p.rect,
         complete = checked(i, p.step - 1);
-      const a = f(l),
-        b = f(w),
-        one = a + "×" + b;
-      const lines = [a, "×" + b];
-      const width = (str) => [...str].reduce((n, k) => n + (k === "." ? 0.34 : k === "×" ? 0.88 : 0.69), 0);
-      // Fit each label to its actual rectangle. Long narrow strips read along their long side.
-      const layouts = [];
-      for (const rotated of [false, true]) {
-        const W = rotated ? w : l,
-          H = rotated ? l : w;
-        for (const strings of [[one], lines]) {
-          const font = Math.max(
-            1,
-            Math.min(345, (W - 68) / Math.max(...strings.map(width)), (H - 56) / (strings.length * 1.1)),
-          );
-          const score = font * (rotated ? 0.79 : 1) * (strings.length === 2 ? 0.94 : 1);
-          layouts.push({ font, score, rotated, strings });
-        }
-      }
-      const { font, rotated, strings } = layouts.sort((a, b) => b.score - a.score)[0];
+      const size = fitSize(l, w);
       const color = complete ? "#146554" : colors[(+p.tag.slice(1) - 1) % colors.length];
       svg +=
         "<g" +
@@ -160,21 +211,7 @@ export function mountGuide(plan, id) {
         '" stroke="' +
         (complete ? "#fff" : "#44665d") +
         '" stroke-width="10"/>' +
-        '<g transform="translate(' +
-        (y + l / 2) +
-        " " +
-        (x + w / 2) +
-        ") rotate(" +
-        (rotated ? -90 : 0) +
-        ')" font-size="' +
-        font +
-        '" font-weight="620" fill="' +
-        (complete ? "white" : "#153934") +
-        '" text-anchor="middle" style="font-variant-numeric:tabular-nums">' +
-        strings
-          .map((str, n) => '<text y="' + font * (0.34 + 1.09 * (n - (strings.length - 1) / 2)) + '">' + str + "</text>")
-          .join("") +
-        "</g>";
+        mapText(p.rect, size, complete ? "white" : "#153934");
       if (complete && Math.min(l, w) > 930)
         svg +=
           '<path d="M' +
@@ -184,6 +221,7 @@ export function mountGuide(plan, id) {
           ' l66 66 127 -136" fill="none" stroke="white" stroke-width="42" stroke-linecap="round"/>';
       svg += "</g>";
     }
+    svg += grainLines(stock(s));
     for (const [j, t] of s.cuts.entries()) {
       const [x, y, l, w] = t.rect,
         b = t.value;
@@ -219,6 +257,141 @@ export function mountGuide(plan, id) {
         '" class="hitLine"/></g>';
     }
     return svg + "</svg>";
+  }
+  // The same sheet after its long cuts only: each strip is one piece to pick.
+  let view = "pieces";
+  const bigPick = new Map();
+  const bigPieces = (i) => data[i].pieces.filter((p) => p.big);
+  const pieceDone = (i, p) => p.cuts.every((n) => checked(i, n - 1));
+  function bigMap(i) {
+    const s = data[i],
+      [, , L, D] = stock(s),
+      big = bigPieces(i),
+      inside = new Set(big.flatMap((p) => p.parts));
+    const box = ([x, y, l, w], more) =>
+      '<rect x="' + y + '" y="' + x + '" width="' + l + '" height="' + w + '" ' + more + "/>";
+    let svg =
+      '<svg viewBox="0 0 ' +
+      L +
+      " " +
+      D +
+      '" role="group" aria-label="Sheet ' +
+      s.num +
+      ', pieces left by the big cuts"><rect width="' +
+      L +
+      '" height="' +
+      D +
+      '" fill="#c9d0cc"/>';
+    for (const p of s.parts)
+      if (!inside.has(p.id))
+        svg += box(p.rect, 'fill="#f3f5f2" stroke="#44665d" stroke-width="10"') + mapText(p.rect, fitSize(p.rect[2], p.rect[3]), "#153934");
+    for (const [n, p] of big.entries()) {
+      const complete = pieceDone(i, p);
+      svg +=
+        "<g" +
+        (complete ? ' class="cut"' : "") +
+        ' data-big="' +
+        p.ref +
+        '" data-sheet="' +
+        i +
+        '" tabindex="0" role="button" aria-pressed="' +
+        (bigPick.get(i) === p.ref) +
+        '" aria-label="Big piece ' +
+        p.ref +
+        ", " +
+        dim(p.rect) +
+        '"><title>' +
+        p.ref +
+        " · " +
+        dim(p.rect) +
+        (complete ? " · Done" : "") +
+        "</title>" +
+        box(p.rect, 'class="bigFace" fill="' + (complete ? "#146554" : colors[n % colors.length]) + '"') +
+        s.parts
+          .filter((v) => p.parts.includes(v.id))
+          .map((v) => box(v.rect, 'class="bigInside"'))
+          .join("") +
+        mapText(p.rect, fitSize(p.rect[2], p.rect[3], p.ref + " · ", 520), complete ? "white" : "#153934") +
+        box(p.rect, 'class="bigEdge"') +
+        "</g>";
+    }
+    return svg + grainLines(stock(s)) + "</svg>";
+  }
+  function makes(i, p) {
+    const sizes = new Map();
+    for (const v of data[i].parts)
+      if (p.parts.includes(v.id)) sizes.set(dim(v.rect), (sizes.get(dim(v.rect)) ?? 0) + 1);
+    return "<ul>" + [...sizes].map(([size, n]) => "<li><b>" + n + "</b> at " + size + "</li>").join("") + "</ul>";
+  }
+  function bigList(i) {
+    const big = bigPieces(i);
+    if (!big.length) return '<p class="muted">The long cuts on this sheet leave finished pieces only.</p>';
+    return (
+      '<div class="bigList">' +
+      big
+        .map((p) => {
+          const open = bigPick.get(i) === p.ref,
+            t = data[i].cuts[p.made - 1],
+            left = p.cuts.filter((n) => !checked(i, n - 1)).length;
+          return (
+            '<div class="bigRow' +
+            (open ? " open" : "") +
+            '"><button data-action="big" data-args="' +
+            i +
+            "," +
+            p.ref +
+            '" aria-expanded="' +
+            open +
+            '"><b>' +
+            p.ref +
+            "</b><strong>" +
+            dim(p.rect) +
+            "</strong><small>" +
+            (left ? p.parts.length + (p.parts.length === 1 ? " piece" : " pieces") : "✓ Done") +
+            "</small></button>" +
+            (open
+              ? "<div><p>Cut " +
+                num(p.made) +
+                " frees it: " +
+                f(t.value) +
+                " from " +
+                (t.axis === "x" ? "top" : "left") +
+                (t.ref === "Stock" ? "" : " of " + t.ref) +
+                ".</p><p>" +
+                p.cuts.length +
+                (p.cuts.length === 1 ? " more cut makes:" : " more cuts make:") +
+                "</p>" +
+                makes(i, p) +
+                '<button class="action" data-action="pick" data-args="' +
+                i +
+                "," +
+                p.ref +
+                '">Cut up ' +
+                p.ref +
+                ' →</button><button data-action="jump" data-args="' +
+                i +
+                "," +
+                (p.made - 1) +
+                '">Show cut ' +
+                num(p.made) +
+                "</button></div>"
+              : "") +
+            "</div>"
+          );
+        })
+        .join("") +
+      "</div>"
+    );
+  }
+  const sheetMap = (i) => (view === "big" ? bigMap(i) : measuredMap(i, readyCuts(i)));
+  function chooseBig(i, ref) {
+    bigPick.set(i, bigPick.get(i) === ref ? "" : ref);
+    const inMap = document.activeElement?.closest("[data-big]");
+    const place = $("largeMap").open ? $("largeMap") : $("card" + i);
+    $("card" + i).innerHTML = card(i);
+    if ($("largeMap").open) drawLarge(i);
+    // Redrawing drops keyboard focus. Return it to the same piece.
+    place.querySelector(inMap ? '[data-big="' + ref + '"]' : '[data-action="big"][data-args="' + i + "," + ref + '"]')?.focus({ preventScroll: true });
   }
   const selection = new Map();
   function lineDescription(t) {
@@ -302,8 +475,7 @@ export function mountGuide(plan, id) {
     const s = data[i],
       ready = readyCuts(i),
       count = s.cuts.filter((_, j) => checked(i, j)).length;
-    const complete = count === s.cuts.length,
-      remaining = s.cuts.length - count;
+    const complete = count === s.cuts.length;
     const status = complete ? "✓ Complete" : count + " / " + s.cuts.length + " done";
     const sizes = new Map();
     for (const p of s.parts) {
@@ -326,14 +498,32 @@ export function mountGuide(plan, id) {
       '">' +
       status +
       "</span></span></button>" +
-      measuredMap(i, ready) +
+      sheetMap(i) +
       '<div class="row mapmeta"><small>' +
       s.parts.length +
       " panels · " +
       (100 * s.util).toFixed(1) +
-      '% used</small><button class="enlarge" data-action="enlarge" data-args="' +
+      "% used</small>" +
+      (count
+        ? '<button class="enlarge" data-action="clear" data-args="' +
+          i +
+          '" aria-label="Clear the ' +
+          count +
+          " done cut" +
+          (count === 1 ? "" : "s") +
+          " on sheet " +
+          s.num +
+          '">Clear done</button>'
+        : "") +
+      '<button class="enlarge" data-action="enlarge" data-args="' +
       i +
       '">Zoom +</button></div>' +
+      (view === "big" ? bigList(i) : pieceDetails(i, ready, complete, count, sizes))
+    );
+  }
+  function pieceDetails(i, ready, complete, count, sizes) {
+    const remaining = data[i].cuts.length - count;
+    return (
       '<div class="lineReadout" aria-live="polite">' +
       (selection.has(i) ? lineDetails(i, selection.get(i)) : "") +
       "</div>" +
@@ -407,22 +597,59 @@ export function mountGuide(plan, id) {
     clearTimeout(toast.hide);
     toast.hide = setTimeout(() => (toast.hidden = true), 4200);
   }
+  // Ticks are only a record. Let a sheet that was never cut start again without touching the others.
+  function clearSheet(i) {
+    const ticks = [...done].filter((item) => item.startsWith(i + "-"));
+    if (!confirm("Mark every cut on sheet " + num(i + 1) + " as not cut? The other sheets keep their progress.")) return;
+    for (const item of ticks) done.delete(item);
+    if (sheet === i) step = 0;
+    save();
+    $("card" + i).innerHTML = card(i);
+    overviewTitle();
+    $("card" + i).querySelector(".sheetOpen").focus({ preventScroll: true });
+  }
   function enlarge(i) {
     const dlg = $("largeMap");
     $("bigTitle").textContent = "Sheet " + num(i + 1) + " · " + dim(stock(data[i]));
-    $("bigDrawing").innerHTML = measuredMap(i, readyCuts(i));
-    dlg.querySelector(".lineReadout").innerHTML = selection.has(i) ? lineDetails(i, selection.get(i)) : "";
+    drawLarge(i);
     dlg.showModal();
-    $("bigDrawing").scrollTo(0, 0);
+    // Big pieces carry their size in the middle, so open there.
+    const box = $("bigDrawing");
+    box.scrollTo(view === "big" ? (box.scrollWidth - box.clientWidth) / 2 : 0, 0);
+  }
+  function drawLarge(i) {
+    const box = $("bigDrawing"),
+      { scrollLeft, scrollTop } = box;
+    box.innerHTML = sheetMap(i);
+    box.scrollTo(scrollLeft, scrollTop);
+    $("largeMap").querySelector(".lineReadout").innerHTML =
+      view === "big" ? bigList(i) : selection.has(i) ? lineDetails(i, selection.get(i)) : "";
   }
   function showOverview(c) {
+    const big = view === "big";
     c.innerHTML =
-      '<div class="row" id="sheetTitle"></div><div class="mapKey"><span id="overall" aria-live="polite"></span><span class="dashKey">Ready cut</span><span class="solidKey">Finished panel</span></div>' +
-      '<p class="overviewNote">Tap a line to measure it here. Tap a piece to open its cut. Sizes are across × down.</p>' +
+      '<div class="row" id="sheetTitle"></div><div class="views" role="group" aria-label="Show on each sheet">' +
+      '<button data-action="view" data-args="pieces" aria-pressed="' +
+      !big +
+      '">Finished pieces</button><button data-action="view" data-args="big" aria-pressed="' +
+      big +
+      '">Big cuts</button></div>' +
+      '<div class="mapKey"><span id="overall" aria-live="polite"></span>' +
+      (big ? "" : '<span class="dashKey">Ready cut</span>') +
+      '<span class="solidKey">Finished ' +
+      (big ? "cutting" : "panel") +
+      "</span></div>" +
+      '<p class="overviewNote">' +
+      (big
+        ? "The pieces left by the long cuts, before any branch. Tap one to see its cuts. Sizes are across × down."
+        : "Tap a line to measure it here. Tap a piece to open its cut. Sizes are across × down.") +
+      "</p>" +
       '<div class="sheetgrid">' +
       data.map((s, i) => '<article id="card' + i + '">' + card(i) + "</article>").join("") +
       "</div>" +
-      '<dialog id="largeMap"><div class="row"><b id="bigTitle"></b><button data-close>Close</button></div><p class="muted">Drag to pan. Tap a line to measure it or a piece to open its cut.</p><div id="bigDrawing"></div><div class="lineReadout" aria-live="polite"></div></dialog>' +
+      '<dialog id="largeMap"><div class="row"><b id="bigTitle"></b><button data-close>Close</button></div><p class="muted">' +
+      (big ? "Drag to pan. Tap a piece to see its cuts." : "Drag to pan. Tap a line to measure it or a piece to open its cut.") +
+      '</p><div id="bigDrawing"></div><div class="lineReadout" aria-live="polite"></div></dialog>' +
       '<div id="toast" role="status" hidden></div>';
     overviewTitle();
   }
@@ -497,6 +724,19 @@ export function mountGuide(plan, id) {
     selectedPart = node.dataset.panel;
     drawStep();
   }
+  // Put a piece that still needs cutting under the blade.
+  function pickPiece(i, ref) {
+    const { cuts } = pieceOf(i, ref);
+    if ($("largeMap")?.open) $("largeMap").close();
+    jump(i, (cuts.find((n) => !checked(i, n - 1)) ?? cuts[0]) - 1, ref);
+  }
+  function openBig(event) {
+    const map = event.target.closest("[data-big]"),
+      tag = event.target.closest("[data-pick]");
+    if (map) chooseBig(+map.dataset.sheet, map.dataset.big);
+    if (tag) pickPiece(sheet, tag.dataset.pick);
+    return Boolean(map || tag);
+  }
   // Mobile browsers can retarget a narrow stroke to an adjacent panel when
   // synthesizing a click. Hit-test the original tap, without blocking panning.
   let touchedLine;
@@ -531,14 +771,23 @@ export function mountGuide(plan, id) {
     if (button?.dataset.action) {
       const [i, j, yes] = button.dataset.args.split(",");
       if (button.dataset.action === "inspect") inspect(+i, +j, true);
+      if (button.dataset.action === "view" && view !== i) {
+        view = i;
+        showOverview($("content"));
+        $("content").querySelector('[data-args="' + i + '"]').focus({ preventScroll: true });
+      }
+      if (button.dataset.action === "big") chooseBig(+i, j);
+      if (button.dataset.action === "pick") pickPiece(+i, j);
       if (button.dataset.action === "jump") {
         if ($("largeMap")?.open) $("largeMap").close();
         jump(+i, j === undefined ? undefined : +j);
       }
       if (button.dataset.action === "enlarge") enlarge(+i);
+      if (button.dataset.action === "clear") clearSheet(+i);
       if (button.dataset.action === "quickMark") quickMark(+i, +j, yes === "true");
       return;
     }
+    if (openBig(event)) return;
     const piece = event.target.closest("[data-panel]");
     if (piece) {
       event.stopPropagation();
@@ -551,6 +800,10 @@ export function mountGuide(plan, id) {
     if (line) {
       event.preventDefault();
       inspect(+line.dataset.sheet, +line.dataset.line);
+      return;
+    }
+    if (openBig(event)) {
+      event.preventDefault();
       return;
     }
     const piece = event.target.closest("[data-panel]");
@@ -641,8 +894,9 @@ export function mountGuide(plan, id) {
     }
     paintTimer();
   }
-  function jump(i, j = nextOpen(i)) {
+  function jump(i, j = nextOpen(i), ref = "") {
     selectedPart = "";
+    picked = ref;
     pause(true);
     if (mode === "sheets") sheetScroll = window.scrollY;
     const entering = mode !== "guide";
@@ -666,25 +920,35 @@ export function mountGuide(plan, id) {
       const target = upcoming();
       if (!target) return;
       [i, j] = target;
-    } else if (j < 0) {
+    } else if (picked) {
+      // Its cuts are not always next to each other. Go back the way Next came.
+      j = (pieceOf(i, picked).cuts.findLast((n) => n - 1 < step) ?? step) - 1;
+    }
+    if (j < 0) {
       i--;
       j = data[i]?.cuts.length - 1;
     }
+    show(i, j);
+  }
+  function show(i, j) {
     if (!data[i]) return;
+    if (picked && (i !== sheet || !pieceOf(i, picked).cuts.includes(j + 1))) picked = "";
     sheet = i;
     step = j;
     refreshCut();
     save();
   }
-  // One drawing of the whole sheet, replayed up to the current cut: finished
-  // panels, pieces to cut again, offcuts and the piece under the blade.
+  // One drawing of the whole sheet as the plan has it at the current cut: pieces
+  // already free, pieces to cut again, offcuts and the piece under the blade.
+  // Green and a check are only for cuts marked done, never for how far one has looked.
   const icons = {
-    part: '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="currentColor"/><path d="M5.6 10.3l3 3 5.8-6.2" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    part: '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="5" width="15" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>',
+    done: '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="currentColor"/><path d="M5.6 10.3l3 3 5.8-6.2" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     keep: '<svg viewBox="0 0 20 20" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="5" cy="5.5" r="2.6"/><circle cx="5" cy="14.5" r="2.6"/><path d="M7.2 7l10 8.5M7.2 13l10-8.5"/></g></svg>',
     off: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
     trim: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.8l8 14.2H2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M10 8v4.2M10 14.6v.1" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>',
   };
-  const kinds = { part: "Finished panel", keep: "Cut again later", off: "Offcut", trim: "Edge trim" };
+  const kinds = { part: "Final size", keep: "Cut again later", off: "Offcut", trim: "Edge trim" };
   const tool = (d, fill) =>
     '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="' +
     d +
@@ -700,23 +964,27 @@ export function mountGuide(plan, id) {
   };
   const compact = (r) => f(r[2]) + "×" + f(r[3]);
 
-  // The sheet as it lies at the saw before cut j: what is finished, what is
-  // waiting for another cut and what is offcut. The piece being cut is drawn apart.
+  // The sheet as it lies at the saw before cut j: what is free, what is waiting
+  // for another cut and what is offcut. The piece being cut is drawn apart. A cut
+  // marked done out of order counts too, unless it needs cut j first.
   function sheetAt(i, j) {
     const s = data[i],
-      finished = new Set(),
+      free = new Set(),
+      after = new Set([j]),
       offcuts = [],
       pending = new Map([["Stock", stock(s)]]);
-    for (const t of s.cuts.slice(0, j)) {
+    for (const [k, t] of s.cuts.entries()) {
+      if (after.has(parseInt(t.ref, 10) - 1)) after.add(k);
+      if (after.has(k) || (k > j && !checked(i, k))) continue;
       pending.delete(t.ref);
       for (const o of t.out) {
-        if (o.kind === "part") finished.add(o.ref);
+        if (o.kind === "part") free.add(o.ref);
         else if (o.kind === "keep") pending.set(o.ref, o.rect);
         else if (o.kind === "off") offcuts.push(o.rect);
       }
     }
     pending.delete(s.cuts[j].ref);
-    return { finished, offcuts, pending };
+    return { free, offcuts, pending };
   }
 
   // The sheet is drawn lengthwise or turned a quarter turn, whichever is larger
@@ -806,7 +1074,8 @@ export function mountGuide(plan, id) {
     svg += rect(t.rect, "gInput");
     for (const o of t.out) if (o.kind === "off") svg += rect(o.rect, "gInputOff");
     for (const p of s.parts) {
-      const finished = now.finished.has(p.id);
+      const cut = checked(sheet, p.step - 1),
+        free = now.free.has(p.id);
       svg +=
         "<g" +
         tapAttrs(p, sheet) +
@@ -817,13 +1086,14 @@ export function mountGuide(plan, id) {
         p.id.split("-").at(-1) +
         " · " +
         dim(p.rect) +
-        (finished ? " · Finished" : " · Cut " + p.step) +
+        (cut ? " · Done" : " · Cut " + p.step) +
         "</title>" +
-        rect(p.rect, finished ? "gDone" : "gFuture") +
-        (finished ? label(p.rect, compact(p.rect)) : "") +
+        rect(p.rect, cut ? "gDone" : free ? "gFree" : "gFuture") +
+        (free ? label(p.rect, compact(p.rect)) : "") +
         "</g>";
     }
     svg += rect(t.rect, "gInputEdge");
+    if (picked) svg += rect(pieceOf(sheet, picked).rect, "gPicked");
     // Blade path, centered on the kerf, and the measured section up to it.
     const [y, x, l, w] = t.rect,
       across = t.axis === "x",
@@ -851,6 +1121,57 @@ export function mountGuide(plan, id) {
     }
     cx = Math.max(tagW / 2 + 2, Math.min(W - tagW / 2 - 2, cx));
     cy = Math.max(tagH / 2 + 2, Math.min(H - tagH / 2 - 2, cy));
+    // Name and size of each piece that goes back on the saw, clear of the measurement.
+    const taken = [[cx - tagW / 2, cy - tagH / 2, tagW, tagH]];
+    const pieceTag = (ref, r) => {
+      const [x, y, w, h] = area(r),
+        size = Math.min(w, h) < 18 ? 10.5 : 12.5,
+        tall = size + 7,
+        side = h > w;
+      for (const text of [ref + " · " + compact(r), compact(r)]) {
+        const long = text.length * size * 0.6 + 12;
+        if (Math.max(w, h) < long + 4) continue;
+        for (const at of [0.25, 0.75, 0.5, 0.14, 0.86, 0.38, 0.62]) {
+          const [tw, th] = side ? [tall, long] : [long, tall];
+          const px = side ? x + w / 2 : Math.max(x + tw / 2 + 2, Math.min(x + w - tw / 2 - 2, x + w * at)),
+            py = side ? Math.max(y + th / 2 + 2, Math.min(y + h - th / 2 - 2, y + h * at)) : y + h / 2;
+          const at4 = [px - tw / 2, py - th / 2, tw, th];
+          if (taken.some(([a, b, c, d]) => at4[0] < a + c + 3 && a < at4[0] + tw + 3 && at4[1] < b + d + 3 && b < at4[1] + th + 3))
+            continue;
+          taken.push(at4);
+          const box = (grow, cls) =>
+            '<rect class="' + cls + '" x="' + n(-long / 2 - grow) + '" y="' + n(-tall / 2 - grow) + '" width="' + n(long + 2 * grow) + '" height="' + n(tall + 2 * grow) + '" rx="' + n(tall / 2) + '"/>';
+          return (
+            '<g class="gPiece" data-pick="' +
+            ref +
+            '" tabindex="0" role="button" aria-label="Cut up piece ' +
+            ref +
+            ", " +
+            dim(r) +
+            '" transform="translate(' +
+            n(px) +
+            " " +
+            n(py) +
+            ")" +
+            (side ? " rotate(-90)" : "") +
+            '">' +
+            box(8, "gReach") +
+            box(0, "gPill") +
+            '<text font-size="' +
+            size +
+            '" text-anchor="middle" dominant-baseline="central">' +
+            text +
+            "</text></g>"
+          );
+        }
+      }
+      return "";
+    };
+    // Longest first, so a crowded sheet keeps the big pieces labeled.
+    const waiting = [...now.pending, ...t.out.filter((o) => o.kind === "keep").map((o) => [o.ref, o.rect])].sort(
+      ([, a], [, b]) => b[2] * b[3] - a[2] * a[3],
+    );
+    const tags = waiting.map(([ref, r]) => pieceTag(ref, r)).join("");
     svg +=
       '<path class="gDim" d="M' +
       n(d1x) +
@@ -885,7 +1206,9 @@ export function mountGuide(plan, id) {
       n(font) +
       '" text-anchor="middle" dominant-baseline="central">' +
       value +
-      "</text></g></svg>";
+      "</text></g>" +
+      tags +
+      "</svg>";
     box.innerHTML = svg;
     if (animate && !reduced.matches)
       box.querySelector(".gBlade").animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], {
@@ -908,18 +1231,25 @@ export function mountGuide(plan, id) {
       : o.kind === "trim"
         ? "Check clearance"
         : o.ref;
+    const again = o.kind === "keep",
+      cut = part && checked(sheet, step);
     return (
-      '<div class="gChip ' +
+      (again
+        ? '<button type="button" data-action="pick" data-args="' + sheet + "," + o.ref + '" title="Cut up ' + o.ref + ' next" class="gChip '
+        : '<div class="gChip ') +
       o.kind +
+      (cut ? " done" : "") +
       '">' +
-      icons[o.kind] +
+      icons[cut ? "done" : o.kind] +
       "<span><b>" +
       (o.rect ? dim(o.rect) : "No remainder") +
       "</b><small>" +
-      kinds[o.kind] +
-      " · " +
+      // The name goes on the piece at the saw, so keep it when the line is cut short.
       code +
-      "</small></span></div>"
+      " · " +
+      (cut ? "Done" : kinds[o.kind]) +
+      "</small></span>" +
+      (again ? "</button>" : "</div>")
     );
   }
 
@@ -932,9 +1262,19 @@ export function mountGuide(plan, id) {
         ? '<span>✓ Cut done</span><button type="button" data-cut="undo">Undo</button>'
         : state === "Waiting"
           ? "<span>Cut " + num(depends(sheet, step) + 1) + ' comes first</span><button type="button" data-cut="first">Go to it</button>'
-          : "<span>Next marks this cut done</span>";
-    const next = upcoming();
-    $("next").textContent = !next ? "Finish ✓" : next[0] !== sheet ? "Next sheet ›" : "Next ›";
+          : "<span>Not cut yet</span>";
+    // Green on the track is what was cut. The gray under it is the cut on screen.
+    const runs = [];
+    for (const [n, cut] of data.flatMap((s, i) => s.cuts.map((_, j) => checked(i, j))).entries()) {
+      if (!cut) continue;
+      if (runs.at(-1)?.[1] === n) runs.at(-1)[1]++;
+      else runs.push([n, n + 1]);
+    }
+    $("cutRuns").innerHTML = runs
+      .map(([a, b]) => '<span class="gCut" style="left:' + (100 * a) / total + "%;width:" + (100 * (b - a)) / total + '%"></span>')
+      .join("");
+    $("next").disabled = atEnd();
+    $("mark").disabled = state !== "Ready";
     $("back").disabled = sheet === 0 && step === 0;
     $("status").textContent =
       done.size +
@@ -951,7 +1291,7 @@ export function mountGuide(plan, id) {
     const overall = data.slice(0, sheet).reduce((n, x) => n + x.cuts.length, 0) + step + 1;
     $("wideCount").textContent = "Cut " + overall + " of " + total;
     $("sheet").value = sheet;
-    $("sheetSize").textContent = dim(stock(s));
+    $("sheetSize").textContent = dim(stock(s)) + (plan.grain ? " · grain along " + f(stock(s)[2]) : "");
     $("trackFill").style.transform = "scaleX(" + overall / total + ")";
     $("banner").hidden = step !== 0;
     $("banner").innerHTML =
@@ -968,6 +1308,23 @@ export function mountGuide(plan, id) {
       dim(t.rect) +
       "</b>" +
       (t.ref === "Stock" ? "" : " <small>" + t.ref + "</small>");
+    // Which big piece this cut is part of, and how far along it is.
+    const whole = picked ? pieceOf(sheet, picked) : s.pieces.find((p) => p.big && p.cuts.includes(t.step));
+    $("whole").hidden = !whole;
+    if (whole)
+      $("whole").innerHTML =
+        "<span>" +
+        (picked ? "Cutting up <b>" : "Part of <b>") +
+        whole.ref +
+        "</b> · " +
+        dim(whole.rect) +
+        " · " +
+        (whole.cuts.indexOf(t.step) + 1) +
+        " of " +
+        whole.cuts.length +
+        "</span>" +
+        (picked ? '<button type="button" id="unpick">All cuts</button>' : "");
+    $("whole").classList.toggle("on", Boolean(picked));
     const prev = s.cuts[step - 1];
     $("same").classList.toggle("on", !!prev && prev.axis === t.axis && Math.abs(prev.value - t.value) < 0.00005);
     $("value").textContent = f(t.value);
@@ -998,15 +1355,16 @@ export function mountGuide(plan, id) {
       tools.full +
       "</button></div></div>" +
       '<div class="gTrack" id="track" title="Jump to a point in the plan">' +
-      '<div id="trackFill"></div>' +
+      '<div id="trackFill"></div><div id="cutRuns"></div>' +
       ticks +
       '<div class="timebar" aria-hidden="true"><div id="elapsed"></div></div></div>' +
       '<div class="gBody"><div class="gStage"><div id="drawing"></div><div id="banner" class="gBanner"></div></div>' +
-      '<div class="gInfo"><p id="inputPiece" class="gPanel"></p>' +
+      '<div class="gInfo"><div id="whole" class="gWhole"></div><p id="inputPiece" class="gPanel"></p>' +
       '<div class="gMeasure" aria-live="polite"><span>Cut at</span><strong id="value"></strong><em id="same">Same setting</em></div>' +
       '<p id="instruction" class="gHint"></p><div id="results" class="gChips"></div>' +
       '<div id="cutState" class="gState"></div></div></div>' +
-      '<div class="gNav"><button type="button" id="back">‹ Back</button><button type="button" class="action" id="next">Next ›</button></div></div>';
+      '<div class="gNav"><button type="button" id="back">‹ Back</button><button type="button" id="next">Next ›</button>' +
+      '<button type="button" class="action" id="mark">✓ Cut done</button></div></div>';
     stageObserver = new ResizeObserver(() => drawStep());
     stageObserver.observe($("drawing"));
     $("full").onclick = toggleWide;
@@ -1030,24 +1388,33 @@ export function mountGuide(plan, id) {
         pause(true);
         undo(sheet, step);
         save();
-        refreshChecks();
+        refreshCut(false);
       }
       if (action === "first") jump(sheet, depends(sheet, step));
     };
+    $("whole").onclick = (e) => {
+      if (e.target.id !== "unpick") return;
+      picked = "";
+      refreshCut(false);
+    };
     $("back").onclick = () => move(-1);
-    $("next").onclick = async () => {
+    // Back and Next only turn the page. Looking ahead must never count as cutting.
+    $("next").onclick = () => move(1);
+    $("mark").onclick = async () => {
+      if (stateOf(sheet, step) !== "Ready") return;
       pause(true);
-      // Next is the saw operator's "done": record the cut, then show the next open one.
-      if (stateOf(sheet, step) === "Ready") {
-        done.add(sheet + "-" + step);
-        save();
-      }
-      if (atEnd()) {
+      done.add(sheet + "-" + step);
+      save();
+      const next = upcoming(true);
+      if (!next) {
         if ($("player").classList.contains("wide")) await toggleWide();
         mode = "sheets";
         render();
         $("content").scrollIntoView({ block: "start" });
-      } else move(1);
+      } else {
+        selectedPart = "";
+        show(...next);
+      }
     };
     $("seconds").onfocus = () => pause();
     $("seconds").oninput = setSeconds;

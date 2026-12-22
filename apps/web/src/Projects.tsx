@@ -79,7 +79,7 @@ export function ProjectsScreen({
           const details = book.details[id];
           const pieces = (book.parts[id] ?? []).reduce((n, p) => n + p.qty, 0);
           const quote = book.quotes.filter((q) => q.projectId === id).at(-1);
-          const result = pieces ? run() : null;
+          const result = pieces && !details?.savedGuide?.materialKey ? run() : null;
           const sheets = result?.groups.reduce((sum, g) => sum + g.sheetCount, 0) ?? 0;
           const stock = result?.groups.map((group) => group.label).join(" · ");
           const cover =

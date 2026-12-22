@@ -352,6 +352,15 @@ export function PiecesStep({
                       </span>
                       <span className="block text-[13px] text-mute">{sectionLabel(note?.section || "other")}</span>
                     </span>
+                    <button
+                      type="button"
+                      aria-label={part.label + " follows the grain"}
+                      aria-pressed={part.grain}
+                      className={`ml-auto min-h-11 rounded-full border px-3 text-sm ${part.grain ? "border-saw bg-saw-soft" : "border-edge"}`}
+                      onClick={() => changePart(part.id, { grain: !part.grain })}
+                    >
+                      {part.grain ? "Follows grain" : "Can turn"}
+                    </button>
                     <QtyStepper
                       value={part.qty}
                       label={`Quantity of ${part.label}`}

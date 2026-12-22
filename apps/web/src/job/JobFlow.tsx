@@ -1,5 +1,6 @@
 import { ManageAccess, PublishButton } from "../access/ManageAccess";
 import { Install } from "./Install";
+import type { useWorkbook } from "../cutting/useWorkbook";
 import { Work } from "../Work";
 import { useMemo, useRef, useState, useEffect, type ReactNode } from "react";
 import { ShareView } from "./ShareView";
@@ -49,6 +50,7 @@ export type ProjectSurface = (typeof STEPS)[number]["id"] | (typeof TOOLS)[numbe
 interface JobFlowProps {
   projects: Array<{ id: string; name: string; client?: string }>;
   onSwitch: (id: string) => void;
+  workbook?: ReturnType<typeof useWorkbook>;
   start: Start | null;
   remote: boolean;
   locked: (path: SettingPath) => boolean;
@@ -102,14 +104,15 @@ export function JobFlow(props: JobFlowProps) {
   }, [step]);
   const details = useMemo(() => ready(props.details, props.materials), [props.details, props.materials]);
   const run = useMemo(
-    () => runJob(props.parts, details, props.materials, props.settings),
-    [props.parts, details, props.materials, props.settings],
+    () => runJob(props.parts, details, props.materials, props.settings, props.workbook?.plan),
+    [props.parts, details, props.materials, props.settings, props.workbook?.plan],
   );
   const scene = useMemo(
     () => (run.layoutChanged ? undefined : sceneFor(details, props.materials)),
     [details, props.materials, run.layoutChanged],
   );
   const files = [...new Set(props.parts.map((p) => details.pieces[p.id]?.sourceFile).filter(Boolean))];
+  const pending = props.workbook?.state === "loading" || props.workbook?.state === "error";
   const pieceCount = props.parts.reduce((n, p) => n + p.qty, 0);
   const sheetCount = run.groups.reduce((n, g) => n + g.sheetCount, 0);
   const index = STEPS.findIndex((item) => item.id === (step === "designer" ? "design" : step));
@@ -182,7 +185,7 @@ export function JobFlow(props: JobFlowProps) {
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
             <h1 className="text-3xl font-semibold">{props.projectName}</h1>
             <span className="text-sm text-mute">
-              {pieceCount} piece{pieceCount === 1 ? "" : "s"} · {sheetCount} sheet{sheetCount === 1 ? "" : "s"}
+              {pieceCount} piece{pieceCount === 1 ? "" : "s"}{!pending && <> · {sheetCount} sheet{sheetCount === 1 ? "" : "s"}</>}
             </span>
           </div>
           {props.remote && (
@@ -235,7 +238,7 @@ export function JobFlow(props: JobFlowProps) {
         {step === "design" ? (
           <>
             {scene && <Presentation scene={scene} desktop />}
-            {(run.groups.length > 0 || details.hardware.length > 0) && (
+            {!pending && (run.groups.length > 0 || details.hardware.length > 0) && (
               <details className="studio-panel">
                 <summary>
                   Materials &amp; hardware · {sheetCount} sheets{total != null && " · " + usd.format(total)}
@@ -399,11 +402,15 @@ export function JobFlow(props: JobFlowProps) {
             onMap={props.onMap}
             onAsk={props.onAsk}
             onUnits={props.onUnits}
-            total={shown}
+            total={pending ? null : shown}
             totalLabel={total == null ? "So far" : "Total"}
           />
         ) : null}
-        {step === "cut" && run.missingStock ? (
+        {pending && (step === "cut" || step === "price" || step === "send") ? (
+          props.workbook?.state === "error" ? (
+            <p role="alert">Couldn’t verify the original layout. <button className="studio-action" type="button" onClick={props.workbook.retry}>Try again</button></p>
+          ) : <p role="status">Checking the original layout against your pieces…</p>
+        ) : step === "cut" && run.missingStock ? (
           <p role="alert">
             Some pieces have unavailable stock. Check the material and finish in Project details or reimport those
             pieces before cutting.
@@ -440,9 +447,16 @@ export function JobFlow(props: JobFlowProps) {
                 />
               </label>
             </div>
+            {props.workbook?.state === "ready" && (
+              <p className="text-sm text-mute" role="status">
+                {run.workbook ? "Original layout · Matches all current pieces and sheet settings."
+                  : "Recalculated layout · The pieces or sheet settings differ from the original. Check the new sequence before cutting."}
+              </p>
+            )}
             <CutStep
               parts={props.parts}
               onParts={props.onParts}
+              workbook={run.workbook}
               canShare={canShare}
               projectId={props.projectId}
               groups={run.groups}
@@ -456,7 +470,7 @@ export function JobFlow(props: JobFlowProps) {
             />
           </>
         ) : null}
-        {step === "price" ? (
+        {step === "price" && !pending ? (
           <PriceStep onQuote={() => setStep("send")} {...props} details={details} run={run} estimate={run.estimate}>
             <JoistHandoff
               projectName={props.projectName}
@@ -466,7 +480,7 @@ export function JobFlow(props: JobFlowProps) {
             />
           </PriceStep>
         ) : null}
-        {step === "send" ? (
+        {step === "send" && !pending ? (
           <SendStep
             leadTime={details.leadTime}
             depositPct={props.settings.quote.depositPct}
@@ -486,11 +500,11 @@ export function JobFlow(props: JobFlowProps) {
         <div className="job-bar fixed inset-x-0 bottom-0 z-30 print:hidden">
           <TotalBar
             inline
-            total={usd.format(shown)}
+            total={pending ? "—" : usd.format(shown)}
             totalLabel={total == null ? "So far" : "Total"}
             missingPrices={run.estimate.missing.length}
             onBack={index > 0 ? () => setStep(STEPS[index - 1].id) : undefined}
-            nextDisabled={step === "send" && (total == null || props.sending || (props.remote && !canShare))}
+            nextDisabled={step === "send" && (pending || total == null || props.sending || (props.remote && !canShare))}
             nextLabel={
               step === "customer"
                 ? "Back to pieces"

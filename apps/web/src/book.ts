@@ -63,7 +63,11 @@ export interface CustomSheet {
 /** Customer step and per-piece choices. Stored with the job, beside the part list. */
 /** A published, encrypted cut plan kept with a project, such as one laid out in another optimizer. */
 export interface SavedGuide {
+  /** Set by the trusted importer only when the workbook was restored as editable rows. */
+  materialKey?: string;
+  /** The plan this one replaced. Its ticks still apply, except on the sheets (from 1) laid out again. */
   progressId?: string;
+  recut?: number[];
   id: string;
   key: string;
   sheets: number;
@@ -75,7 +79,7 @@ export interface SavedGuide {
 export interface JobDetails {
   site?: import("./job/Install").Installation;
   joistReference?: string;
-  /** The plan the shop cuts from when it was not made from this project's pieces. */
+  /** A workbook layout can be reused only after verification against every current piece. */
   savedGuide?: SavedGuide;
   /** Measured stock and prices for this job only. */
   projectMaterials?: Material[];
@@ -97,6 +101,8 @@ export interface JobDetails {
   /** Group key -> sheet id the user picked. Absent means the optimizer chooses. */
   sheetPick: Record<string, string>;
   customSheets: Record<string, CustomSheet>;
+  /** Group key -> whether this job's sheets have a grain. Absent means what the material says. */
+  grain?: Record<string, boolean>;
 }
 
 export interface JobBook {

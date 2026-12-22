@@ -1,6 +1,8 @@
 import { optimizeGroups, type GroupResult, type GroupSize } from "@cabinet-studio/cutlist";
 import { sheetPrice, type Material, type Settings } from "@cabinet-studio/settings";
 import { round2, estimateMaterials, type JobPart, type MaterialEstimate } from "@cabinet-studio/shop";
+import { workbookGroup } from "../cutting/workbook";
+import type { Snapshot } from "../cutting/plan";
 import { cutParts } from "./design";
 import type { JobDetails } from "../book";
 
@@ -11,6 +13,7 @@ export interface PieceAssignment {
 }
 
 export interface JobRun {
+  workbook?: Snapshot;
   layoutChanged: boolean;
   missingStock: boolean;
   pieceCosts: { id: string; label: string; qty: number; cost: number | null }[];
@@ -34,6 +37,11 @@ function assignment(partId: string, details: JobDetails, materials: Material[]):
 
 function groupKey(materialId: string, colorId: string): string {
   return `${materialId}:${colorId}`;
+}
+
+/** With a grain, no piece turns: its length stays along the length of the sheet. */
+export function grainOf(details: JobDetails, key: string, material: Material | undefined): boolean {
+  return details.grain?.[key] ?? material?.grain ?? false;
 }
 
 function sizesFor(
@@ -81,7 +89,7 @@ function bandFeet(part: JobPart): number {
 }
 
 /** Pack each material and color, then price the job. A missing rate stays null. */
-export function runJob(parts: JobPart[], details: JobDetails, materials: Material[], settings: Settings): JobRun {
+export function runJob(parts: JobPart[], details: JobDetails, materials: Material[], settings: Settings, workbook?: Snapshot): JobRun {
   const buckets = new Map<string, { material: Material; colorId: string; parts: JobPart[] }>();
   const issues: string[] = [];
   for (const part of parts) {
@@ -99,20 +107,24 @@ export function runJob(parts: JobPart[], details: JobDetails, materials: Materia
   const requestGroups = [...buckets.entries()].map(([key, bucket]) => ({
     key,
     label: `${bucket.material.name}, ${bucket.material.colors.find((color) => color.id === bucket.colorId)?.name ?? "Color"}`,
-    grain: bucket.material.grain,
+    grain: grainOf(details, key, bucket.material),
     parts: bucket.parts.map((part) => ({
       id: part.id,
       label: part.label,
       lengthIn: part.lengthIn,
       widthIn: part.widthIn,
       qty: part.qty,
-      grain: part.grain || bucket.material.grain,
+      grain: part.grain || grainOf(details, key, bucket.material),
     })),
     sizes: sizesFor(bucket.material, bucket.colorId, details.sheetPick[key], details.customSheets[key], settings).map(
       (size) => ({ ...size, cost: details.prices?.[key + ":" + size.id] ?? size.cost }),
     ),
   }));
-  const packed = optimizeGroups(
+  const original = workbook && details.savedGuide && !missingStock && requestGroups.length === 1 &&
+    settings.cutting.mode === "panel_saw" && parts.every(p=>!p.bandLong && !p.bandShort)
+    ? workbookGroup(details.savedGuide, workbook, requestGroups[0], settings.stock.kerfIn)
+    : undefined;
+  const packed = original ? { groups: [original] } : optimizeGroups(
     { groups: requestGroups, kerfIn: settings.stock.kerfIn, mode: settings.cutting.mode },
     settings.cutting.goalOrder,
   );
@@ -220,7 +232,7 @@ export function runJob(parts: JobPart[], details: JobDetails, materials: Materia
       return { id: part.id, label: part.label, qty: part.qty, cost };
     });
   });
-  return { layoutChanged, missingStock, pieceCosts, groups: groups.map((group) => group.packed), estimate, chosen };
+  return { workbook: original ? workbook : undefined, layoutChanged, missingStock, pieceCosts, groups: groups.map((group) => group.packed), estimate, chosen };
 }
 
 export type { JobPart, MaterialEstimate };

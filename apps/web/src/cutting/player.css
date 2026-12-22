@@ -360,16 +360,22 @@ button:active {
 }
 .sheetgrid .mapmeta {
   margin: 3px 0;
+  flex-wrap: nowrap;
+  gap: 2px;
+}
+.sheetgrid .mapmeta small {
+  margin-right: auto;
 }
 .mapmeta small {
   font-size: 13px;
 }
 .sheetgrid .enlarge {
   min-height: 40px;
-  padding: 4px 8px;
+  padding: 4px 6px;
   color: #125a47;
   border: 0;
   font-size: 13px;
+  white-space: nowrap;
 }
 .readyTitle {
   border-top: 1px solid #e3ebe5;
@@ -569,6 +575,13 @@ html.viewing main > *:not(#content) {
   width: 100%;
 }
 
+.grain {
+  stroke: #163934;
+  stroke-width: 9;
+  opacity: 0.3;
+  pointer-events: none;
+}
+
 /* Lines are hit-testable even if a prerequisite is still waiting. */
 [data-line] .visibleLine {
   stroke: #43675e;
@@ -746,10 +759,17 @@ html.viewing main > *:not(#content) {
   position: absolute;
   inset: 0;
   border-radius: 4px;
-  background: #126857;
+  background: #748596;
   transform: scaleX(0);
   transform-origin: left;
   transition: transform 0.25s ease;
+}
+.gCut {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 2px;
+  background: #126857;
 }
 .gTrack i {
   position: absolute;
@@ -923,6 +943,9 @@ html.viewing main > *:not(#content) {
   color: #5a6b65;
 }
 .gChip.part {
+  color: #56616b;
+}
+.gChip.done {
   background: #e5f2db;
   color: #3e7d27;
 }
@@ -972,12 +995,15 @@ html.viewing main > *:not(#content) {
   min-height: 54px;
   font-size: 17px;
 }
-#back {
-  flex: none;
-  padding: 8px 20px;
-}
+#back,
 #next {
+  flex: none;
+  padding: 8px clamp(10px, 3vw, 20px);
+}
+#mark {
   flex: 1;
+  padding: 8px 6px;
+  white-space: nowrap;
 }
 
 /* Drawing layers. Sizes are in screen pixels. */
@@ -1012,6 +1038,11 @@ html.viewing main > *:not(#content) {
   stroke: #5e8e44;
   stroke-width: 1;
 }
+#drawing .gFree {
+  fill: white;
+  stroke: #56616b;
+  stroke-width: 1;
+}
 #drawing .gFuture {
   fill: transparent;
   stroke: #7d8da0;
@@ -1031,7 +1062,7 @@ html.viewing main > *:not(#content) {
   opacity: 1;
 }
 #drawing .gSize {
-  fill: #24461a;
+  fill: #1d2b3a;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   pointer-events: none;
@@ -1076,6 +1107,191 @@ html.viewing main > *:not(#content) {
   fill: #1d2b3a;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
+}
+
+/* Pieces that go back on the saw. The tag is the tap target, with room around it. */
+#drawing .gPicked {
+  fill: none;
+  stroke: #0f2346;
+  stroke-width: 3;
+  pointer-events: none;
+}
+#drawing .gPiece {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+#drawing .gReach {
+  fill: transparent;
+}
+#drawing .gPill {
+  fill: #fff;
+  stroke: #3346b0;
+  stroke-width: 1.3;
+}
+#drawing .gPiece text {
+  fill: #26358c;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+#drawing .gPiece:hover .gPill,
+#drawing .gPiece:focus-visible .gPill {
+  fill: #dfe4fb;
+}
+#drawing .gPiece:focus-visible {
+  outline: none;
+}
+#drawing .gPiece:focus-visible .gPill {
+  stroke-width: 3;
+}
+button.gChip small {
+  font-weight: 400;
+}
+button.gChip {
+  justify-content: flex-start;
+  text-align: left;
+  border: 1px solid #b9c3ee;
+}
+.gWhole {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  color: #48554f;
+  font-variant-numeric: tabular-nums;
+}
+.gWhole.on {
+  padding: 2px 4px 2px 10px;
+  border-radius: 10px;
+  background: #0f2346;
+  color: #fff;
+}
+.gWhole button {
+  flex: none;
+  white-space: nowrap;
+  min-height: 34px;
+  padding: 2px 10px;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-decoration: underline;
+}
+
+/* All sheets, drawn after the long cuts only. */
+.views {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 10px;
+  border-radius: 14px;
+  background: #e6ece7;
+}
+.views button {
+  flex: 1;
+  border-color: transparent;
+  background: none;
+}
+.views button[aria-pressed="true"] {
+  background: #fff;
+  color: #125a47;
+  box-shadow: 0 1px 3px #153a3326;
+}
+[data-big] {
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+[data-big]:focus {
+  outline: none;
+}
+.bigInside,
+.bigEdge {
+  fill: none;
+  stroke: #44665d;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+.bigInside {
+  stroke-width: 0.8;
+  stroke-dasharray: 3 3;
+  opacity: 0.4;
+}
+.bigEdge {
+  stroke-width: 1.2;
+}
+/* Keep the size readable over the dashed outlines inside the piece. */
+[data-big] text {
+  paint-order: stroke;
+  stroke: #ffffffb3;
+  stroke-width: 90;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+[data-big].cut text {
+  stroke: none;
+}
+[data-big][aria-pressed="true"] .bigEdge {
+  stroke: #0f2346;
+  stroke-width: 3.5;
+}
+[data-big]:focus-visible .bigEdge {
+  stroke: #104eaa;
+  stroke-width: 4;
+}
+.bigList {
+  display: grid;
+  gap: 6px;
+  margin-top: 4px;
+}
+.bigRow {
+  border: 1px solid #d5dfd9;
+  border-radius: 12px;
+  overflow: hidden;
+}
+.bigRow.open {
+  border-color: #0f2346;
+}
+.sheetgrid .bigRow > button,
+#largeMap .bigRow > button {
+  display: flex;
+  width: 100%;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 0;
+  justify-content: flex-start;
+  font-variant-numeric: tabular-nums;
+}
+.bigRow > button b {
+  min-width: 26px;
+  color: #26358c;
+}
+.bigRow > button strong {
+  font-size: 16px;
+}
+.bigRow > button small {
+  margin-left: auto;
+  font-weight: 500;
+  color: #5d7169;
+}
+.bigRow > div {
+  padding: 0 12px 12px;
+  font-size: 14px;
+}
+.bigRow p {
+  margin: 0 0 8px;
+}
+.bigRow ul {
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+  font-variant-numeric: tabular-nums;
+}
+.bigRow > div button {
+  margin-right: 6px;
 }
 
 @media (min-width: 760px) {
@@ -1167,6 +1383,9 @@ html.viewing main > *:not(#content) {
   }
   .gWhere b {
     font-size: 18px;
+  }
+  .gChip b {
+    font-size: 15px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
