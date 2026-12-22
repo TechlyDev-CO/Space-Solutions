@@ -5,8 +5,6 @@ import { getBackend } from "../backend";
 import type { DocNote } from "../book";
 import { btnPrimary, btnQuiet } from "../ui/cls";
 import { Presentation } from "./Presentation";
-import { PortalHeader } from "./SignOff";
-import "./viewer.css";
 import type { Scene } from "./design";
 
 interface View {
@@ -114,15 +112,12 @@ export function ShareView({
     <section className="studio-panel space-y-3">
       <h2 className="font-semibold text-lg">Share with a client or installer</h2>
       <p className="text-sm text-mute">
-        Clients open a guided 3D walkthrough, the floor plan and a split view of both{feedback ? ", with a place to leave feedback" : ""}.
-      </p>
-      <p className="text-sm text-mute">
         Anyone with this link can see the saved layout, finishes and selected images. It contains no prices or contact
         details. Replacing the link closes its discussion and starts a new one.
       </p>
       {!backend && <p className="text-sm text-warn">Sample mode · This link works in this browser only.</p>}
       {documents.map((doc) => (
-        <label key={doc.id} className="vw-check items-center">
+        <label key={doc.id} className="flex items-center gap-2">
           <input
             type="checkbox"
             checked={included.includes(doc.id)}
@@ -132,12 +127,12 @@ export function ShareView({
           {doc.title}
         </label>
       ))}
-      <label className="vw-check">
+      <label className="flex items-center gap-2">
         <input type="checkbox" checked={feedback} onChange={(event) => allowFeedback(event.target.checked)} />
         Allow anyone with the {token ? "new " : ""}link to read and post comments
       </label>
       {token && (
-        <a className="vw-card block break-all text-saw-ink underline" href={link} target="_blank" rel="noreferrer">
+        <a className="block break-all underline" href={link} target="_blank" rel="noreferrer">
           {link}
         </a>
       )}
@@ -191,33 +186,19 @@ export function SharedView({ token }: { token: string }) {
       cancel = true;
     };
   }, [token]);
-  const discussion = view?.feedback === true;
   return (
-    <main className="vw-page mx-auto max-w-6xl space-y-5 p-5">
-      <PortalHeader subtitle="Shared design" />
+    <main className="mx-auto max-w-4xl space-y-5 p-5">
       {view ? (
         <>
           <h1 className="text-3xl font-semibold">{view.name}</h1>
-          <div className={discussion ? "vw-columns" : undefined}>
-            <div className="vw-main">
-              {view.scene && <Presentation scene={view.scene} />}
-              {view.images.length > 0 && (
-                <div className="vw-gallery">
-                  {view.images.map((item, i) => (
-                    <figure key={i}>
-                      <img src={item.image} alt={item.title} />
-                      <figcaption>{item.title}</figcaption>
-                    </figure>
-                  ))}
-                </div>
-              )}
-            </div>
-            {discussion && (
-              <aside className="vw-aside" aria-label="Feedback">
-                <Discussion token={token} />
-              </aside>
-            )}
-          </div>
+          {view.scene && <Presentation scene={view.scene} />}
+          {view.images.map((item, i) => (
+            <figure key={i}>
+              <img src={item.image} alt={item.title} className="rounded-card w-full" />
+              <figcaption>{item.title}</figcaption>
+            </figure>
+          ))}
+          {view.feedback && <Discussion token={token} />}
         </>
       ) : (
         <p>{view === undefined ? "Opening design…" : "This view is unavailable. Ask the designer for a current link."}</p>

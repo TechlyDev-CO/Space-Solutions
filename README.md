@@ -4,9 +4,7 @@ Plan, cut, price and present cabinet jobs.
 
 Start from a Cabinet Vision export, design a cabinet run with AI, or enter pieces by hand. Jump between steps as the job changes.
 
-In **Projects**, search by job, client, stock or Joist number. Filter by stage to see jobs in design, awaiting review, ready for installation or complete. Open a job and use the project switcher to stay on the same step while changing jobs.
-
-Each project has four tabs.
+Each project has four tabs:
 
 1. **Design** – floor plan, 3D walkthrough and renders, or design a cabinet run from wall measurements.
 2. **Pieces** – import a Cabinet Vision CUT or Collada export, a CSV, or type pieces in.
@@ -14,17 +12,6 @@ Each project has four tabs.
 4. **Cost & Joist** – cost per piece, total cost of the job and a suggested sale price, plus a ready-to-copy Joist line. Missing rates are flagged.
 
 Project details, files, tasks and the client quote link are under **More**.
-
-- In **Design**, choose **Split view** to follow the walkthrough on the floor plan. You can save the floor plan or export the generated cabinet geometry as a FreeCAD macro or Blender script. Check dimensions in your CAD software before fabrication.
-- In **Materials & rates → Prices**, choose Company, Client or Project before editing. A reset previews the inherited settings. Choose **Save changes** to apply them. Job-specific material prices remain on the job.
-- In **Cost & Joist**, choose **Review quote** to check the client version before creating a link. A booking deposit and lead time appear on the quote and PDF when set. The deposit is part of the total. The client can review the checklist and accept or decline. Checklist ticks stay on the open page.
-- In **Site Install**, schedule the visit, assign the lead technician and log punch list items. Check each installation step and resolve all open items to enable **Mark install complete**. If another session changes the installation, a stale save is blocked. Copy unsaved edits before reloading and reconcile them with the latest checklist.
-
-## AI providers
-
-Open **Menu → AI providers** to test a connection, choose a model and assign providers to chat, layout suggestions and estimate review. **Review with AI** sends the estimate line items, quantities, costs and missing rates to the chosen provider when you click it. Review suggestions leave your rates and totals unchanged.
-
-Use a provider API key, OpenRouter sign-in or a local Ollama model. Personal subscriptions and CLI sessions cannot be used as API keys. Remembered keys are stored unencrypted in this browser. Sign out to clear the current shop’s saved connections. For Ollama, allow the app origin in `OLLAMA_ORIGINS` and use localhost or 127.0.0.1 on port 11434.
 
 ## Connect to Claude
 
@@ -49,7 +36,7 @@ Choose **New project → Guided setup** to save work to a shop, or try `/?guide`
 
 ## At the saw
 
-In **Cut list**, select a panel-saw material and choose **Start cutting**. The cut list updates from your current pieces. **CSV** exports placements, **Cut steps** exports the sequence, and **DXF** exports sheet geometry. Each sheet shows finished sizes and the next available cuts. Tap a line to read the cut length, measurement from the indicated edge, input size and both outputs. **All cut measurements** lists every step on the sheet. Tap a piece to jump to the cut that releases it. The saw view turns horizontal cuts so the top of the map is on the left. The sheet preview and guide finish the full-span cuts on each sheet first. They then group repeated settings and prioritize longer cuts among the available branches. Each branch starts only after the cut that frees it. **Needs cut** takes you to the prerequisite. Back and Next only change the preview. Choose **Cut done** to record a finished cut. Undo clears its dependent checks. Full screen works in either orientation, and timed playback pauses when the page is hidden. Checks and the playback interval belong to this browser. The guide requires a complete layout with cuts on every sheet.
+In **Cut list**, select a panel-saw material and choose **Open cut guide**. Each sheet shows finished sizes and the next available cuts. Tap a line to read the cut length, measurement from the indicated edge, input size and both outputs. **All cut measurements** lists every step on the sheet. Tap a piece to jump to the cut that releases it. The saw view turns horizontal cuts so the top of the map is on the left. The sheet preview and guide finish the full-span cuts on each sheet first. They then group repeated settings and prioritize longer cuts among the available branches. Each branch starts only after the cut that frees it. **Needs cut** takes you to the prerequisite. Check each cut manually. Undo clears its dependent checks. Full screen works in either orientation, and timed playback pauses when the page is hidden. Checks and the playback interval belong to this browser. The guide requires a complete layout with cuts on every sheet.
 
 ## Manage access
 
@@ -78,7 +65,7 @@ The examples never call an AI provider, publish a link or send a message to anot
 - Open **Tasks** in a project to request a render with a snapshot of its current layout and finishes. A later edit does not silently change a queued render. Cancel and recreate a task to change that snapshot.
 - [Desktop setup](apps/desktop/README.md) covers local Blender rendering and handoffs to other design tools. The web and desktop apps use the same Amplify Gen 3 backend. Task claims and preview publication are handled by database functions. Original CAD files and full-resolution renders stay on the workstation.
 - In **Design**, choose the images to share. Links are view-only by default. Allow comments to open a discussion visible to anyone with that link. Guest names are unverified. Project members with sharing permission can reply from Manage access. Open **Work** to see active links awaiting a team reply in your current shop. Refresh for changes. Replacing or revoking a link closes access to that discussion. Each link allows up to 100 messages.
-- The sample workspace runs in one browser. Cross-device sync requires a hosted shop. Apply all migrations in order before using the connected apps. Apply migrations through `20261222020000_installation_revisions.sql` before deploying this web build so hosted saves can check installation changes. Earlier picture requests remain visible in Design and can still be resolved by uploading images there.
+- The sample workspace runs in one browser. Cross-device sync requires a hosted shop. Apply all migrations in order before using the connected apps. Earlier picture requests remain visible in Design and can still be resolved by uploading images there.
 
 ## Layout
 

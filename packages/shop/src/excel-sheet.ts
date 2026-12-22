@@ -35,10 +35,7 @@ export interface SheetNote {
   lcr: [number, number, number] | null;
 }
 
-// Source properties travel with the row through edits and pastes, never into spreadsheet cells.
-const sources = Symbol("source pieces");
 export interface SheetRow {
-  [sources]?: Record<string, JobPart>;
   depth: number | null;
   width: number | null;
   height: number | null;
@@ -389,15 +386,8 @@ export interface SheetPiece {
 /** One grid block becomes cut-list parts. Empty rows produce nothing. */
 export function partsFromRows(block: SheetBlockId, rows: SheetRow[]): SheetPiece[] {
   const out: SheetPiece[] = [];
-  const reserved = new Set(rows.flatMap(row => Object.values(row[sources] ?? {}).map(part => part.id)));
   rows.forEach((row, index) => {
-    const start = out.length;
-    const id = (typeId: string) => {
-      const base = `sh-${block}-${index}-${typeId}`;
-      let candidate = base;
-      for (let n = 1; reserved.has(candidate); n++) candidate = base + "-" + n;
-      return candidate;
-    };
+    const id = (typeId: string) => `sh-${block}-${index}-${typeId}`;
     if (block === "H") {
       for (const typeId of H_TYPES) {
         const qty = row[typeId];
@@ -452,13 +442,6 @@ export function partsFromRows(block: SheetBlockId, rows: SheetRow[]): SheetPiece
         note: noteBase(block, row, "nailer", { eng: false, color: "" }),
       });
     }
-    for (const { part, note } of out.slice(start)) {
-      const saved = row[sources]?.[note.column];
-      if (!saved) continue;
-      const { id, label, grain, bandLong, bandShort } = saved;
-      Object.assign(part, { id, label, grain, bandLong, bandShort });
-      if (STRIP_WIDTH[note.column] !== undefined) part.widthIn = saved.widthIn;
-    }
   });
   return out;
 }
@@ -480,8 +463,7 @@ export function rowsFromParts(pieces: Array<{ part: JobPart; note: SheetNote | n
     const notes = note.block === "N" ? "" : note.notes;
     if (note.block === "H") {
       const strip = STRIPS.has(note.column);
-      const row = findRow(rows.H, (item) => !item[sources]?.[note.column] && close(item.width, part.lengthIn) && item.color === color && item.notes === notes && item.eng === note.eng && (strip || close(item.depth, part.widthIn) || item.depth == null));
-      (row[sources] ??= {})[note.column] = part;
+      const row = findRow(rows.H, (item) => close(item.width, part.lengthIn) && item.color === color && item.notes === notes && item.eng === note.eng && (strip || close(item.depth, part.widthIn) || item.depth == null));
       row.width = part.lengthIn;
       if (!strip) row.depth = part.widthIn;
       row.color = color;
@@ -490,8 +472,7 @@ export function rowsFromParts(pieces: Array<{ part: JobPart; note: SheetNote | n
       row[note.column as "adj_shelf"] = (row[note.column as "adj_shelf"] || 0) + part.qty;
     } else if (note.block === "V") {
       const filler = note.column === "filler";
-      const row = findRow(rows.V, (item) => !item[sources]?.[note.column] && close(item.height, part.lengthIn) && item.color === color && item.notes === notes && (filler || (close(item.depth, part.widthIn) && item.eng === note.eng && item.shaped === note.shaped) || item.depth == null));
-      (row[sources] ??= {})[note.column] = part;
+      const row = findRow(rows.V, (item) => close(item.height, part.lengthIn) && item.color === color && item.notes === notes && (filler || (close(item.depth, part.widthIn) && item.eng === note.eng && item.shaped === note.shaped) || item.depth == null));
       row.height = part.lengthIn;
       row.color = color;
       row.notes = notes;
@@ -499,21 +480,20 @@ export function rowsFromParts(pieces: Array<{ part: JobPart; note: SheetNote | n
         row.depth = part.widthIn;
         row.eng = note.eng;
         row.shaped = note.shaped;
-        const lcr = note.lcr && note.lcr.reduce((a, b) => a + b, 0) === part.qty
-          ? note.lcr : [0, part.qty, 0];
+        const lcr = note.lcr ?? [0, part.qty, 0];
         const prefix = note.column === "partition_wall" ? "w" : "f";
         row[`${prefix}l` as "fl"] += lcr[0];
         row[`${prefix}c` as "fc"] += lcr[1];
         row[`${prefix}r` as "fr"] += lcr[2];
       } else row.filler += part.qty;
     } else if (note.block === "F") {
-      rows.F.push({ ...emptySheetRow(), [sources]: { [note.column]: part }, qty: part.qty, width: part.widthIn, length: part.lengthIn, kind: note.kind || note.column, hinge: note.hinge, eng: note.eng, color, notes });
+      rows.F.push({ ...emptySheetRow(), qty: part.qty, width: part.widthIn, length: part.lengthIn, kind: note.kind || note.column, hinge: note.hinge, eng: note.eng, color, notes });
     } else if (note.block === "D") {
-      rows.D.push({ ...emptySheetRow(), [sources]: { [note.column]: part }, qty: part.qty, width: part.lengthIn, depth: part.widthIn, height: note.heightIn, notes });
+      rows.D.push({ ...emptySheetRow(), qty: part.qty, width: part.lengthIn, depth: part.widthIn, height: note.heightIn, notes });
     } else if (note.block === "C") {
-      rows.C.push({ ...emptySheetRow(), [sources]: { [note.column]: part }, qty: part.qty, left: part.lengthIn, right: part.widthIn, dl: note.leftDepthIn, dr: note.rightDepthIn, eng: note.eng, notes });
+      rows.C.push({ ...emptySheetRow(), qty: part.qty, left: part.lengthIn, right: part.widthIn, dl: note.leftDepthIn, dr: note.rightDepthIn, eng: note.eng, notes });
     } else if (note.block === "N") {
-      rows.N.push({ ...emptySheetRow(), [sources]: { [note.column]: part }, qty: part.qty, length: part.lengthIn });
+      rows.N.push({ ...emptySheetRow(), qty: part.qty, length: part.lengthIn });
     }
   }
   return rows;

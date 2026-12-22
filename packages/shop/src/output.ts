@@ -48,7 +48,7 @@ export function textPdf(title: string, lines: string[]): string {
     "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
     "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
     `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
-    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
   ];
   let body = "%PDF-1.4\n";
   const offsets: number[] = [0];
@@ -65,15 +65,7 @@ export function textPdf(title: string, lines: string[]): string {
 }
 
 function pdfText(value: string): string {
-  // Keep the PDF ASCII so string lengths are byte offsets, including in UTF-8 downloads.
-  const winAnsi = "€?‚ƒ„…†‡ˆ‰Š‹Œ?Ž??‘’“”•–—˜™š›œ?žŸ";
-  return Array.from(value.normalize("NFC"), (char) => {
-    const code = char.codePointAt(0)!;
-    if (code < 32 || code === 127) return " ";
-    if (code < 128) return /[()\\]/.test(char) ? "\\" + char : char;
-    const byte = code >= 160 && code <= 255 ? code : winAnsi.indexOf(char) + 128;
-    return byte < 128 ? "?" : "\\" + byte.toString(8).padStart(3, "0");
-  }).join("");
+  return value.replaceAll("\\", "\\\\").replaceAll("(", "\\(").replaceAll(")", "\\)");
 }
 
 export interface ShopReportInput {

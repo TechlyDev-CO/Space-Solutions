@@ -1,11 +1,8 @@
-import { breakdownCsv, shopReportPdf, spreadsheetXml, type MaterialEstimate } from "@cabinet-studio/shop";
-import { downloadQuote, proposalLines } from "./proposal";
-import { downloadText } from "./money";
+import { breakdownCsv, shopReportPdf, spreadsheetXml, textPdf, type MaterialEstimate } from "@cabinet-studio/shop";
+import { downloadText, usd } from "./money";
 
 interface SendStepProps {
   example?: boolean;
-  depositPct?: number | null;
-  leadTime?: string;
   projectName: string;
   quoteName: string;
   link: string;
@@ -19,8 +16,6 @@ interface SendStepProps {
 
 export function SendStep({
   example,
-  depositPct,
-  leadTime,
   projectName,
   quoteName,
   link,
@@ -32,7 +27,13 @@ export function SendStep({
   documents,
 }: SendStepProps) {
   const title = quoteName || projectName;
-  const lines = proposalLines(estimate, depositPct, leadTime);
+  const lines = [
+    "Cabinets: " + usd.format(estimate.sell ?? 0),
+    ...estimate.lines
+      .filter((line) => ["installation", "discount", "tax"].includes(line.id) && line.amount)
+      .map((line) => line.label + ": " + usd.format(line.amount!)),
+    "Total: " + usd.format(estimate.total ?? 0),
+  ];
   return (
     <div className="flex flex-col gap-4">
       <h2 className="text-2xl font-semibold">Client quote</h2>
@@ -80,7 +81,9 @@ export function SendStep({
         type="button"
         disabled={estimate.total == null}
         className="min-h-11 self-start rounded-full border border-edge px-5 disabled:opacity-50"
-        onClick={() => downloadQuote(title, lines)}
+        onClick={() =>
+          downloadText(`${title.replace(/\s+/g, "-").toLowerCase()}-quote.pdf`, textPdf(title, lines), "application/pdf")
+        }
       >
         Quote PDF
       </button>

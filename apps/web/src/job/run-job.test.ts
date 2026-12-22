@@ -35,15 +35,3 @@ test("a single piece keeps its direction on a sheet without grain", () => {
   expect(labels).not.toContain("Panel");
   expect(labels).toContain("Shelf");
 });
-
-test("outsourced estimates count source parts, banding and yield without a drawing", async () => {
-  const { metricsFor } = await import("../cutting/metrics");
-  const source = [{ ...parts[0], bandLong: 1 }];
-  const job = runJob(source, { ...emptyDetails(), boxMaterialId: plain.id, boxColorId: plain.colors[0].id }, materials,
-    { ...APP_DEFAULTS, cutting: { ...APP_DEFAULTS.cutting, mode: "subcontract" } });
-  expect(job.groups[0].result.sheets).toEqual([]);
-  const metrics = metricsFor(job.groups, source);
-  expect(metrics.parts).toBe(3);
-  expect(metrics.bandIn).toBe(93);
-  expect(metrics.yieldPct).toBeGreaterThan(0);
-});

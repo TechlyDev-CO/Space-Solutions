@@ -15,8 +15,6 @@ export function buildCsp(backendUrl: string): string {
     "https://api.openai.com",
     "https://generativelanguage.googleapis.com",
     "https://openrouter.ai",
-    "http://localhost:11434",
-    "http://127.0.0.1:11434",
   );
 
   return [

@@ -1,8 +1,7 @@
-import { listOllamaModels } from "./ollama";
-import type { Connection, ProviderId } from "./types";
+import type { ProviderId } from "./types";
 import { PROVIDERS } from "./types";
 
-export type ValidationFailure = "connector-key" | "invalid" | "no-credit" | "network" | "unknown";
+type ValidationFailure = "connector-key" | "invalid" | "no-credit" | "network" | "unknown";
 
 export type ValidateResult =
   | { ok: true; models: string[] }
@@ -128,36 +127,4 @@ export function reasonMessage(provider: ProviderId, reason: ValidationFailure): 
     case "unknown":
       return `${name} didn't accept the check. Try again in a minute.`;
   }
-}
-
-/** What a connection test found. `ms` is how long the provider took to answer. */
-export type TestResult =
-  | { ok: true; models: string[]; ms: number }
-  | { ok: false; message: string; ms?: number };
-
-const TEST_LIMIT_MS = 10_000;
-
-/**
- * Check a saved connection the same way it was first checked: list models with its own key, at its own provider.
- * Nothing is sent anywhere new. The shop's shared AI is managed in Team and is not tested here.
- */
-export async function testConnection(connection: Connection, fetcher: typeof fetch = globalThis.fetch): Promise<TestResult> {
-  const limited: typeof fetch = (input, init) => fetcher(input, { ...init, signal: AbortSignal.timeout(TEST_LIMIT_MS) });
-  const started = Date.now();
-  const took = () => Date.now() - started;
-  if (connection.via) return { ok: false, message: "The shop's shared AI is managed in Team." };
-  if (connection.provider === "ollama") {
-    const result = await listOllamaModels(connection.baseUrl ?? "", limited);
-    if (result.ok) return { ok: true, models: result.models, ms: took() };
-    return {
-      ok: false,
-      message:
-        result.reason === "offline"
-          ? "Couldn't reach Ollama on this computer. Start it, and allow this site with OLLAMA_ORIGINS."
-          : "Ollama didn't accept the check. Allow this site with OLLAMA_ORIGINS, then try again.",
-    };
-  }
-  const result = await validateKey(connection.provider, connection.key, limited);
-  if (result.ok) return { ok: true, models: result.models, ms: took() };
-  return { ok: false, message: reasonMessage(connection.provider, result.reason), ms: took() };
 }
