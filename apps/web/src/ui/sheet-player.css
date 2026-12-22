@@ -1,0 +1,24 @@
+/* Sheet player. Mobile first: the cut in hand is a big card with thumb-size controls. */
+.cut-player { --live: var(--copper, #b8663a); --live-soft: var(--copper-soft, light-dark(#f6e3d6, #4a2f20)); }
+.cut-player .sp-now { display: grid; gap: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 14px; box-shadow: var(--sh); }
+.cut-player .sp-badge { display: inline-flex; align-items: center; min-height: 24px; border-radius: 999px; padding: 0 10px; font-size: 12px; font-weight: 600; letter-spacing: .02em; background: var(--saw-soft); color: var(--saw-ink); }
+.cut-player .sp-badge[data-phase="branch"] { background: var(--live-soft); color: var(--live); }
+.cut-player .sp-mono { font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-variant-numeric: tabular-nums; }
+.cut-player .sp-controls { display: grid; grid-template-columns: 1fr 1.4fr 1fr; gap: 8px; }
+.cut-player .sp-controls button { min-height: 56px; font-size: 16px; border-radius: 14px; }
+.cut-player .sp-play { background: var(--saw); color: var(--on-saw, #fff); border: 0; font-weight: 600; }
+.cut-player .sp-bar { height: 4px; border-radius: 4px; background: var(--ply2); overflow: hidden; }
+.cut-player .sp-bar > span { display: block; height: 100%; background: var(--live); transition: width .3s; }
+.cut-player .sp-queue { max-height: 320px; list-style: none; margin: 0; padding: 0; }
+.cut-player .sp-queue button { width: 100%; min-height: 56px; display: grid; grid-template-columns: 28px 1fr auto; align-items: center; gap: 10px; text-align: left; padding: 8px 12px; font-size: 14px; border-bottom: 1px solid var(--line); color: var(--ink); background: transparent; }
+.cut-player .sp-queue button[aria-current="step"] { background: var(--saw); color: var(--on-saw, #fff); }
+.cut-player .sp-queue button[aria-current="step"] .sp-badge { background: rgb(255 255 255 / .2); color: inherit; }
+.cut-player .sp-queue .sp-done { opacity: .6; }
+@media (min-width: 900px) {
+  .cut-player .sp-layout { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 16px; align-items: start; }
+}
+@media print {
+  .cut-player .sp-now { display: none; }
+  .cut-player .sp-queue { max-height: none; overflow: visible; background: white !important; }
+  .cut-player .sp-queue button { min-height: 0; color: black !important; background: transparent !important; break-inside: avoid; }
+}

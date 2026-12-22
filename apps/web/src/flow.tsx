@@ -15,6 +15,8 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Presentation } from "./job/Presentation";
+import { PortalHeader, SignOff } from "./job/SignOff";
+import "./job/viewer.css";
 import type { Scene } from "./job/design";
 import type { AskRecord, DocNote, PictureJob, SentQuote } from "./book";
 export function ImportScreen({
@@ -245,6 +247,8 @@ export function QuoteLines({ quote }: { quote: CustomerQuote }) {
         <dt className="font-medium">Total</dt>
         <dd className="text-lg font-semibold tabular-nums">{quote.totalCents == null ? "PRICE NEEDED" : formatUsd(quote.totalCents)}</dd>
       </div>
+      {quote.notes?.filter(note => /^(Deposit \(\d+(?:\.\d+)?%\): |Lead time: )/.test(note)).map(note =>
+        <div key={note} className="text-sm text-mute"><dt className="sr-only">Quote terms</dt><dd>{note}</dd></div>)}
     </dl>
   );
 }
@@ -506,6 +510,8 @@ export function CustomerPage({ token, remote }: { token: string; remote: boolean
   const [status, setStatus] = useState("");
   const [signer, setSigner] = useState("");
   const [error, setError] = useState("");
+  const [answerError, setAnswerError] = useState("");
+  const [busy, setBusy] = useState(false);
   const [missing, setMissing] = useState(false);
 
   useEffect(() => {
@@ -548,72 +554,81 @@ export function CustomerPage({ token, remote }: { token: string; remote: boolean
   }, [remote, token]);
 
   async function answer(decision: "accepted" | "declined") {
-    setError("");
+    setAnswerError("");
     if (decision === "accepted" && signer.trim() === "") {
-      setError("Enter your name to accept.");
+      setAnswerError("Enter your name to accept.");
       return;
     }
-    if (remote) {
-      const { respondCustomerQuote } = await import("./job-api");
-      const result=await respondCustomerQuote(token, decision, signer.trim());
-      if (!result) throw new Error("This quote is unavailable.");
-      setStatus(result.status); setSigner(result.signer); return;
-    } else {
-      const { saveQuoteResponse } = await import("./book");
-      saveQuoteResponse(token, decision, signer.trim());
+    setBusy(true);
+    try {
+      if (remote) {
+        const { respondCustomerQuote } = await import("./job-api");
+        const result=await respondCustomerQuote(token, decision, signer.trim());
+        if (!result) throw new Error("This quote is unavailable.");
+        setStatus(result.status); setSigner(result.signer); return;
+      } else {
+        const { saveQuoteResponse } = await import("./book");
+        saveQuoteResponse(token, decision, signer.trim());
+      }
+      setStatus(decision);
+    } catch (reason) {
+      setAnswerError(reason instanceof Error ? reason.message : "That answer was not saved.");
+    } finally {
+      setBusy(false);
     }
-    setStatus(decision);
   }
 
+  const shown = documents.filter((note) => note.image);
+  // The checklist names only what this quote link actually contains.
+  const items = [
+    ...(scene ? ["The layout and dimensions look right", "The materials and finishes look right"] : []),
+    ...(shown.length ? [shown.length === 1 ? "I have looked at the image" : `I have looked at all ${shown.length} images`] : []),
+    ...(quote ? ["I have read the quote lines and total"] : []),
+  ];
   return (
-    <main className="mx-auto flex min-h-svh w-full max-w-3xl flex-col gap-5 p-5">
+    <main className="vw-page mx-auto flex min-h-svh w-full max-w-6xl flex-col gap-5 p-5">
+      <PortalHeader subtitle="Client sign-off" status={status || undefined} />
       <h1 className="text-2xl font-semibold tracking-tight">{quote?.projectName || "Quote"}</h1>
       {missing ? <p>This link does not match a quote.</p> : null}
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
-      {scene && <Presentation scene={scene}/>}
-      {quote ? <QuoteLines quote={quote} /> : null}
-      {documents.length > 0 ? (
-        <ul className="flex flex-col gap-1 text-sm">
-          {documents.map((note) => (
-            <li key={note.title}>
-              {note.image && <img src={note.image} alt={note.title} className="w-full rounded-card"/>}
-              {note.title} <span className="text-muted-foreground">({note.kind})</span>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {status === "sent" && quote && quote.totalCents!=null ? (
-        <form
-          className="flex flex-col gap-3"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void answer("accepted").catch((reason: unknown) => {
-              setError(reason instanceof Error ? reason.message : "That answer was not saved.");
-            });
-          }}
-        >
-          <Field>
-            <FieldLabel htmlFor="signer">Your name</FieldLabel>
-            <Input id="signer" value={signer} onChange={(event) => setSigner(event.target.value)} />
-          </Field>
-          <div className="flex gap-2">
-            <Button type="submit">Accept</Button>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                void answer("declined").catch((reason: unknown) => {
-                  setError(reason instanceof Error ? reason.message : "That answer was not saved.");
-                });
-              }}
-            >
-              Decline
-            </Button>
-          </div>
-        </form>
-      ) : null}
-      {status === "accepted" ? <p>Accepted{signer ? ` by ${signer}` : ""}.</p> : null}
-      {status === "declined" ? <p>Declined.</p> : null}
+      <div className={scene || documents.length ? "vw-columns" : "mx-auto w-full max-w-xl"}>
+        <div className="vw-main">
+          {scene && <Presentation scene={scene}/>}
+          {documents.length > 0 ? (
+            <ul className="vw-gallery">
+              {documents.map((note) => (
+                <li key={note.title} className="list-none">
+                  {note.image && <img src={note.image} alt={note.title} className="w-full rounded-card"/>}
+                  <p className="pt-1 text-sm">
+                    {note.title} <span className="text-muted-foreground">({note.kind})</span>
+                  </p>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+        <aside className="vw-aside" aria-label="Quote and decision">
+          {quote ? (
+            <section className="vw-card space-y-2">
+              <h2 className="text-lg font-semibold">Quote</h2>
+              <QuoteLines quote={quote} />
+            </section>
+          ) : null}
+          {quote ? (
+            <SignOff
+              items={items}
+              open={status === "sent" && quote.totalCents != null}
+              status={status}
+              signer={signer}
+              onSigner={setSigner}
+              onAccept={() => void answer("accepted")}
+              onDecline={() => void answer("declined")}
+              busy={busy}
+              error={answerError}
+            />
+          ) : null}
+        </aside>
+      </div>
     </main>
   );
 }

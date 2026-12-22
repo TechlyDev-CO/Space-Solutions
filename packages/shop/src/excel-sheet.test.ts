@@ -46,3 +46,21 @@ describe("excel sheet", () => {
     expect(text.startsWith("\t14\t36\t2")).toBe(true);
   });
 });
+
+it("retains distinct list edits and source ids when spreadsheet rows move", () => {
+  const row = { ...emptySheetRow(), width: 36, depth: 14, adj_shelf: 2 };
+  const made = partsFromRows("H", [row, row]);
+  Object.assign(made[1].part, { label: "Oak", grain: true, bandLong: 2, bandShort: 1 });
+  const loaded = rowsFromParts(made).H;
+  expect(loaded).toHaveLength(2);
+  const updated = partsFromRows("H", [{...loaded[1], adj_shelf: 4}, row]);
+  expect(updated[0].part).toEqual({ ...made[1].part, qty: 4 });
+  expect(updated[1].part.id).not.toBe(made[1].part.id);
+  expect(updated[1].part.grain).toBe(false);
+});
+
+it("never restores stale left/center/right totals over edited quantities", () => {
+  const [partition] = partsFromRows("V", [{...emptySheetRow(), depth: 14, height: 72, fl: 1, fr: 1}]);
+  partition.part.qty = 5;
+  expect(partsFromRows("V", rowsFromParts([partition]).V)[0].part.qty).toBe(5);
+});

@@ -6,21 +6,22 @@
    #3d3427 / #2f2a22, which sit under 1.5:1 on the dark page and hide controls. */
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#f6f8f6, #121b19);
-  --ink: light-dark(#172f29, #f0f5f1);
-  --mute: light-dark(#536960, #b4c7bf);
-  --ply: light-dark(#e9f0eb, #23362f);
-  --ply2: light-dark(#d6e5db, #365047);
-  --edge: light-dark(#bdcdc4, #647c71);
-  --line: light-dark(#dbe4de, #496158);
-  --panel: light-dark(#ffffff, #1b2a25);
-  --saw: #19604e;
-  --saw-ink: light-dark(#185440, #94dfc0);
-  --saw-soft: light-dark(#dcefe5, #27473b);
-  --good: light-dark(#1f7a4d, #5fd39a);
+  --bg: light-dark(#f7fafa, #101415);
+  --ink: light-dark(#181c1d, #f0f5f1);
+  --mute: light-dark(#3f484a, #b4c7bf);
+  --ply: light-dark(#f1f4f4, #1d2021);
+  --ply2: light-dark(#dbe4e5, #343536);
+  --edge: light-dark(#bfc8c9, #647c71);
+  --line: light-dark(#ccd5d6, #496158);
+  --panel: light-dark(#ffffff, #191c1d);
+  --saw: #004349;
+  --saw-ink: light-dark(#004349, #92d1d9);
+  --saw-soft: light-dark(#d5eef0, #27473b);
+  --good: light-dark(#1f6e58, #5fd39a);
   --good-soft: light-dark(#e2f4ea, #173025);
   --warn: light-dark(#8a5a00, #f3c26b);
   --warn-soft: light-dark(#fff2d6, #33280f);
+  --copper-soft: light-dark(#f6e4d8, #492c1b);
   --r: 12px;
   --sh: 0 1px 2px rgb(0 0 0 / 0.06), 0 8px 24px -12px rgb(60 40 10 / 0.25);
 }

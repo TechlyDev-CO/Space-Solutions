@@ -1,10 +1,10 @@
+import { playbackCuts } from "../cutting/plan";
 import { PublishButton } from "../access/ManageAccess";
 import { GuideButton } from "../cutting/GuideButton";
-import { useMemo, useState } from "react";
-import { playbackCuts } from "../cutting/plan";
+import { useMemo, useRef, useState } from "react";
 import type { GroupResult, GroupSize } from "@cabinet-studio/cutlist";
 import type { Material, Settings } from "@cabinet-studio/settings";
-import { checkCommand, layoutCsv } from "@cabinet-studio/shop";
+import { checkCommand, layoutCsv, type JobPart } from "@cabinet-studio/shop";
 import type { JobDetails } from "../book";
 import { displaySize } from "../copy";
 import { PriceNeeded } from "../ui/PriceNeeded";
@@ -12,6 +12,8 @@ import { SizeField } from "../ui/SizeField";
 import { UnitSystem } from "../ui/UnitSystem";
 import { SheetPlayer } from "../ui/SheetPlayer";
 import { SourceChip } from "../ui/SourceChip";
+import { cutQueueCsv, layoutDxf, type ExportSheet } from "../cutting/export";
+import { groupPartIds, grainLocked, metricsFor } from "../cutting/metrics";
 import { downloadText, usd } from "./money";
 import { grainOf } from "./run-job";
 
@@ -26,6 +28,9 @@ interface CutStepProps {
   details: JobDetails;
   settings: Settings;
   kerfLabel: string;
+  /** The job's pieces. With `onParts`, this turns on the grain lock and edge band numbers. */
+  parts?: JobPart[];
+  onParts?: (parts: JobPart[]) => void;
   onDetails: (details: JobDetails) => void;
   onUnits: (units: Settings["units"]) => void;
 }
@@ -41,6 +46,8 @@ export function CutStep({
   details,
   settings,
   kerfLabel,
+  parts,
+  onParts,
   onDetails,
   onUnits,
 }: CutStepProps) {
@@ -51,21 +58,48 @@ export function CutStep({
   const [page, setPage] = useState(0);
   const sheets = active?.result.sheets ?? [];
   const sheet = sheets[page] ?? sheets[0];
-  const cuts = useMemo(() => {
-    if (!sheet || !size) return null;
-    // Bound workbook sheets already follow the replayed guide order.
-    return workbook ? sheet.cuts : playbackCuts(sheet, settings.stock.kerfIn, size.trimIn);
-  }, [sheet, size, workbook, settings.stock.kerfIn]);
+  const ordered = useMemo(() => {
+    if (!size) return null;
+    if (workbook) return sheets;
+    const verified = [];
+    for (const candidate of sheets) {
+      const cuts = playbackCuts(candidate, settings.stock.kerfIn, size.trimIn);
+      if (!cuts) return null;
+      verified.push({ ...candidate, cuts });
+    }
+    return verified;
+  }, [sheets, size, workbook, settings.stock.kerfIn]);
+  const cuts = ordered?.[page]?.cuts ?? ordered?.[0]?.cuts;
   const material = materials.find((item) => item.id === active?.key.split(":")[0]);
+  const [startSignal, setStartSignal] = useState(0);
+  const player = useRef<HTMLDivElement>(null);
+  const metric = settings.units.display === "mm";
+  const mine = useMemo(() => (active ? metricsFor([active], parts) : null), [active, parts]);
+  const job = useMemo(() => metricsFor(groups, parts), [groups, parts]);
+  const locked = active ? grainLocked(active, parts) : null;
+
+  function setGrain(on: boolean) {
+    if (!active || !parts || !onParts) return;
+    const ids = groupPartIds(active);
+    setPage(0);
+    onParts(parts.map((part) => (ids.has(part.id) ? { ...part, grain: on } : part)));
+  }
 
   const grain = Boolean(active && grainOf(details, active.key, material));
   const placed = sheets.flatMap((s) => s.placements);
   const turned = placed.filter((p) => p.rotated && p.lengthIn !== p.widthIn).length;
 
-  const metric = settings.units.display === "mm";
   const snapshot = workbook
     ? { ...workbook, metric }
-    : { version: 1 as const, title: active?.label ?? "", sheets, trim: size?.trimIn ?? 0, kerf: settings.stock.kerfIn, metric, grain };
+    : {
+        version: 1 as const,
+        title: active?.label ?? "",
+        sheets,
+        trim: size?.trimIn ?? 0,
+        kerf: settings.stock.kerfIn,
+        metric,
+        grain,
+      };
 
   function pick(sizeId: string) {
     if (!active) return;
@@ -73,10 +107,27 @@ export function CutStep({
     onDetails({ ...details, sheetPick: { ...details.sheetPick, [active.key]: sizeId } });
   }
 
+  const guideReady =
+    !!active &&
+    active.result.mode === "panel_saw" &&
+    !active.unplaced.length &&
+    sheets.length > 0 &&
+    sheets.every((s) => s.cuts.length > 0);
+  const guideSnapshot = guideReady && size && cuts ? snapshot : null;
+  const startable =
+    !!guideSnapshot || (active?.result.mode === "cnc" && !!cuts && !active.unplaced.length && !!sheet?.cuts.length);
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-2xl font-semibold">Cut list</h2>
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-2xl font-semibold">Cut list</h2>
+          {groups.length ? (
+            <span className="rounded-full bg-good-soft px-3 py-0.5 text-sm font-semibold text-good">
+              {job.yieldPct}% yield
+            </span>
+          ) : null}
+        </div>
         <SourceChip source={kerfLabel} />
       </div>
       {groups.length === 0 ? <p className="text-mute">Add pieces to see a cut list.</p> : null}
@@ -97,6 +148,73 @@ export function CutStep({
           </button>
         ))}
       </div>
+      {active && mine ? (
+        <>
+          <dl className="m-0 grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Material summary">
+            <Kpi label="Sheets" value={`${mine.sheets}`} note={sizeNote(size, settings.units)} />
+            <Kpi
+              label="Parts"
+              value={`${mine.parts}`}
+              note={active.result.estimateOnly ? "Outsourced" : `${mine.cuts} cuts`}
+            />
+            {mine.bandIn != null ? (
+              <Kpi
+                label="Edge banding"
+                value={bandText(mine.bandIn, metric)}
+                note={mine.bandIn ? "to apply" : "none set"}
+              />
+            ) : null}
+            <Kpi
+              label="Offcut"
+              value={`${mine.offcutPct}%`}
+              note={active.result.estimateOnly ? "Estimated" : `largest ${areaText(mine.largestOffcutSqIn, metric)}`}
+            />
+          </dl>
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center print:hidden">
+            {startable ? (
+              <div className="flex flex-col gap-2 sm:flex-row [&>button]:w-full sm:[&>button]:w-auto">
+                {guideSnapshot ? (
+                  <GuideButton
+                    projectId={projectId}
+                    saved={workbook ? details.savedGuide : undefined}
+                    snapshot={guideSnapshot}
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    className="inline-flex min-h-14 items-center justify-center gap-2 rounded-full bg-saw px-8 text-lg font-semibold text-on-saw hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saw-ink"
+                    onClick={() => {
+                      setStartSignal((n) => n + 1);
+                      player.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+                    }}
+                  >
+                    <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="currentColor">
+                      <path d="M7 4.5v15l12-7.5z" />
+                    </svg>
+                    Start cutting
+                  </button>
+                )}
+              </div>
+            ) : null}
+            {parts && onParts && active.result.mode !== "subcontract" ? (
+              <button
+                type="button"
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-edge bg-panel px-4 font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saw-ink aria-pressed:border-saw aria-pressed:bg-saw-soft disabled:opacity-60"
+                aria-pressed={grain || locked === true}
+                disabled={grain || locked === null}
+                title={
+                  grain
+                    ? "Sheet grain already keeps all pieces aligned."
+                    : "Keep every piece in this material the same way up."
+                }
+                onClick={() => setGrain(!locked)}
+              >
+                Grain lock: {grain || locked ? "On" : "Off"}
+              </button>
+            ) : null}
+          </div>
+        </>
+      ) : null}
       <details>
         <summary>{guided ? "Measurement settings" : "Sheet size and measurement settings"}</summary>
         <UnitSystem name="cut-units" units={settings.units} onChange={onUnits} />
@@ -239,6 +357,22 @@ export function CutStep({
                 ))}
               </select>
             </label>
+            {sheets.length > 1 && (
+              <div className="flex flex-wrap gap-1 print:hidden" role="group" aria-label="Sheet shortcuts">
+                {sheets.slice(0, 4).map((s, i) => (
+                  <button
+                    key={s.index}
+                    type="button"
+                    className="min-h-11 min-w-11 rounded-full border border-line aria-pressed:bg-saw aria-pressed:text-white"
+                    aria-pressed={s.index === sheet.index}
+                    onClick={() => setPage(i)}
+                  >
+                    S{s.index}
+                  </button>
+                ))}
+                {sheets.length > 4 && <span className="self-center text-sm text-mute">+{sheets.length - 4} more</span>}
+              </div>
+            )}
             <span className="hidden print:block">
               Sheet {sheet.index} of {sheets.length}
             </span>
@@ -251,58 +385,80 @@ export function CutStep({
               {displaySize(size.trimIn, settings.units)}
             </span>
           </div>
-          {cuts && active.result.mode === "panel_saw" &&
-            !active.unplaced.length &&
-            sheets.every((s) => s.cuts.length > 0) && (
-              <div className="flex flex-wrap gap-2">
-                <GuideButton
-                  projectId={projectId}
-                  saved={workbook ? details.savedGuide : undefined}
-                  snapshot={snapshot}
-                />
-                {canShare && (
-                  <PublishButton
-                    pid={projectId}
-                    label="Share cut guide"
-                    title={"Cut guide · " + active.label}
-                    prepare={() => ({
-                      kind: "cut",
-                      sourceGuide: workbook ? details.savedGuide?.id : undefined,
-                      snapshot,
-                    })}
-                  />
-                )}
-              </div>
-            )}
-          {cuts ? (
-            <SheetPlayer
-              key={active.key + ":" + sheet.index}
-              kerf={settings.stock.kerfIn}
-              metric={settings.units.display === "mm"}
-              name={active?.label}
-              grain={grain}
-              sheet={{
-                lengthIn: sheet.lengthIn,
-                widthIn: sheet.widthIn,
-                trimIn: size.trimIn,
-                placements: sheet.placements,
-                cuts,
-              }}
-            />
-          ) : (
-            <p role="alert">Couldn’t verify the cut sequence. Check the sheet size, trim and kerf before cutting.</p>
+          {guideSnapshot && canShare && (
+            <div className="flex flex-wrap gap-2">
+              <PublishButton
+                pid={projectId}
+                label="Share cut guide"
+                title={"Cut guide · " + active.label}
+                prepare={() => ({
+                  kind: "cut",
+                  sourceGuide: workbook ? details.savedGuide?.id : undefined,
+                  snapshot: guideSnapshot,
+                })}
+              />
+            </div>
           )}
+          <div ref={player}>
+            {cuts ? (
+              <SheetPlayer
+                key={active.key + ":" + sheet.index}
+                kerf={settings.stock.kerfIn}
+                metric={metric}
+                grain={grain}
+                startSignal={startSignal}
+                name={active?.label}
+                sheet={{
+                  lengthIn: sheet.lengthIn,
+                  widthIn: sheet.widthIn,
+                  trimIn: size.trimIn,
+                  placements: sheet.placements,
+                  cuts,
+                }}
+              />
+            ) : (
+              <p role="alert">Couldn’t verify the cut sequence. Check the sheet size, trim and kerf before cutting.</p>
+            )}
+          </div>
         </div>
       ) : null}
       {active?.result.estimateOnly ? <p>Someone else cuts this job. No sheet drawing.</p> : null}
-      {active && sheet && !active.unplaced.length ? (
+      {active && sheet && ordered && !active.unplaced.length ? (
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
             className="min-h-11 rounded-full border border-edge px-4"
-            onClick={() => downloadText("cut-list.csv", layoutCsv(active.result.sheets), "text/csv")}
+            onClick={() => downloadText("cut-list.csv", layoutCsv(ordered), "text/csv")}
           >
             CSV
+          </button>
+          <button
+            type="button"
+            className="min-h-11 rounded-full border border-edge px-4"
+            aria-label="Cut steps CSV"
+            onClick={() =>
+              downloadText("cut-steps.csv", cutQueueCsv(ordered as ExportSheet[], size?.trimIn), "text/csv")
+            }
+          >
+            Cut steps
+          </button>
+          <button
+            type="button"
+            className="min-h-11 rounded-full border border-edge px-4"
+            aria-label="Download DXF"
+            onClick={() =>
+              downloadText(
+                "cut-layout.dxf",
+                layoutDxf(ordered as ExportSheet[], {
+                  metric,
+                  trimIn: size?.trimIn ?? 0,
+                  cuts: active.result.mode !== "subcontract",
+                }),
+                "image/vnd.dxf",
+              )
+            }
+          >
+            DXF
           </button>
           <button
             type="button"
@@ -315,4 +471,26 @@ export function CutStep({
       ) : null}
     </div>
   );
+}
+
+function Kpi({ label, value, note }: { label: string; value: string; note?: string }) {
+  return (
+    <div className="flex flex-col gap-0.5 rounded-card border border-edge bg-panel px-3 py-2">
+      <dt className="text-[13px] font-medium text-mute">{label}</dt>
+      <dd className="m-0 text-xl font-semibold leading-tight">{value}</dd>
+      {note ? <dd className="m-0 text-[13px] text-mute">{note}</dd> : null}
+    </div>
+  );
+}
+
+function sizeNote(size: GroupSize | null | undefined, units: Settings["units"]): string {
+  return size ? `${displaySize(size.lengthIn, units)} × ${displaySize(size.widthIn, units)}` : "";
+}
+
+function bandText(inches: number, metric: boolean): string {
+  return metric ? `${(inches * 0.0254).toFixed(1)} m` : `${(inches / 12).toFixed(1)} ft`;
+}
+
+function areaText(sqIn: number, metric: boolean): string {
+  return metric ? `${(sqIn * 0.00064516).toFixed(2)} m²` : `${(sqIn / 144).toFixed(1)} sq ft`;
 }
