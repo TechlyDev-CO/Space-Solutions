@@ -217,6 +217,8 @@ test("hosted render handoff returns a new desktop preview to the open project", 
   await page.getByRole("button", { name: "Refresh", exact: true }).click();
   await page.getByRole("button", { name: "View project images" }).click();
   await expect(page.getByRole("checkbox", { name: "Oak option" })).toBeVisible();
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: /Open Office/ }).locator("img")).toHaveAttribute("src", preview);
 });
 
 for (const bound of [false, true]) test(bound

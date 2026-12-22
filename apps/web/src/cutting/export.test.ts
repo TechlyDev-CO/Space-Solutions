@@ -45,7 +45,7 @@ describe("layoutDxf", () => {
 
 describe("cutQueueCsv", () => {
   it("lists cuts in saw order and neutralizes formulas", () => {
-    const rows = cutQueueCsv([sheet]).trim().split("\n");
+    const rows = cutQueueCsv([sheet], 0.5).trim().split("\n");
     expect(rows[0]).toBe("sheet,step,phase,cut,from_x_in,from_y_in,to_x_in,to_y_in,length_in");
     expect(rows[1]).toBe("1,1,Big cut,Rip,0.5,24.5,95.5,24.5,95");
     expect(rows[2]).toBe("1,2,Branch,Crosscut,30.5,0.5,30.5,24.5,24");

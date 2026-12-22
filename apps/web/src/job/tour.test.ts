@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RunDesign } from "./design";
-import { freePose, heading, mixCam, resolveCam, resolveFov, tourStops } from "./tour";
+import { freePose, heading, markerTransform, mixCam, resolveCam, resolveFov, tourStops } from "./tour";
 
 const run: RunDesign = { width: 90, height: 84, depth: 14, roomDepth: 96, count: 3, shelves: 4, doors: false, thickness: 0.75 };
 
@@ -37,4 +37,27 @@ describe("guided tour", () => {
     expect(heading({ eye: [0, 0, 10], look: [0, 0, 0] })).toBe(0);
     expect(heading({ eye: [0, 0, 0], look: [5, 0, 0] })).toBe(90);
   });
+});
+
+it("frames the full width in portrait and the tops of cabinets from above", () => {
+  const stops = tourStops({ ...run, width: 120 });
+  for (const [stop, aspect] of [[stops[0], 370 / 480], [stops.at(-1)!, 16 / 9]] as const) {
+    const { eye, look, fov } = resolveCam(stop.pose, aspect);
+    const height = 2 * Math.hypot(...eye.map((v, i) => v - look[i])) * Math.tan(fov * Math.PI / 360);
+    expect(height * aspect).toBeGreaterThanOrEqual(120);
+    if (stop.id === "overhead") {
+      expect(look[1]).toBe(run.height);
+      expect(height).toBeGreaterThanOrEqual(run.roomDepth);
+    }
+  }
+});
+
+it("keeps off-plan markers on the room edge in both plan views", () => {
+  const angle = resolveCam(tourStops(run).find(s => s.id === "angle")!.pose, 16 / 9);
+  expect(angle.eye[0]).toBeGreaterThan(run.width);
+  for (const scale of [1, 3.75]) {
+    expect(markerTransform(angle, scale, run)).toBe(
+      `translate(${run.width * scale} ${angle.eye[2] * scale}) rotate(${heading(angle)})`
+    );
+  }
 });

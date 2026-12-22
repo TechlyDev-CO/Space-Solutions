@@ -41,7 +41,7 @@ export async function loadRemoteBook(businessId: string): Promise<JobBook> {
   const backend = client();
   const [parts, documents, pictures, quotes, asks, projects, shops] = await Promise.all([
     loadParts(backend,bid),
-    backend.from("documents").select("id,project_id,kind,title").eq("business_id", bid),
+    backend.from("documents").select("id,project_id,kind,title").eq("business_id", bid).order("id"),
     backend.from("picture_jobs").select("id,project_id,status,picture").eq("business_id", bid),
     backend.from("quotes").select("token,project_id,status").eq("business_id", bid).order("id"),
     backend.from("approvals").select("id,project_id,action,detail,status").eq("business_id", bid),
@@ -54,6 +54,18 @@ export async function loadRemoteBook(businessId: string): Promise<JobBook> {
   if (pictures.error) fail("Picture jobs could not be loaded.");
   if (quotes.error) fail("Quotes could not be loaded.");
   if (asks.error) fail("Approvals could not be loaded.");
+  // Request just the newest render per project, under the same shop and document access rules.
+  const latest = new Map<number, number>();
+  for (const doc of documents.data ?? []) {
+    if (doc.kind === "render") latest.set(Number(doc.project_id), Number(doc.id));
+  }
+  const covers = new Map<number, string>();
+  const ids = [...latest.values()];
+  for (let i = 0; i < ids.length; i += 25) {
+    const { data } = await backend.from("documents").select("id,image")
+      .eq("business_id", bid).eq("kind", "render").in("id", ids.slice(i, i + 25));
+    for (const doc of data ?? []) if (typeof doc.image === "string") covers.set(Number(doc.id), doc.image);
+  }
   const grouped: JobBook["parts"] = {};
   for (const row of parts) {
     const projectId = String(row.project_id);
@@ -79,6 +91,7 @@ export async function loadRemoteBook(businessId: string): Promise<JobBook> {
       id: String(row.id),
       projectId: String(row.project_id),
       kind: row.kind as DocNote["kind"],
+      image: covers.get(Number(row.id)),
       title: String(row.title),
     })),
     pictures: ((pictures.data ?? []) as Array<Record<string, unknown>>).map((row) => ({
@@ -102,7 +115,7 @@ export async function loadRemoteBook(businessId: string): Promise<JobBook> {
   };
 }
 
-// Quote snapshots are fetched by token. Images are only needed in the open project.
+// Quote snapshots are fetched by token. Load the remaining images for the open project.
 export async function projectImages(shopId: string, projectId: string) {
   const { data, error } = await client().from("documents").select("id,kind,title,image")
     .eq("business_id", Number(shopId)).eq("project_id", Number(projectId)).not("image", "is", null);
@@ -112,8 +125,11 @@ export async function projectImages(shopId: string, projectId: string) {
   }));
 }
 
-export async function replaceParts(businessId: string, projectId: string, parts: JobPart[] | null, details?:JobDetails) {
-  const {error}=await client().rpc("save_cabinet_parts",{bid:Number(businessId),pid:Number(projectId),pieces:parts,choices:details ?? null});
+export async function replaceParts(businessId: string, projectId: string, parts: JobPart[] | null, details?:JobDetails, expectedSite?: JobDetails["site"]) {
+  const {error}=await client().rpc("save_cabinet_parts",{
+    bid:Number(businessId),pid:Number(projectId),pieces:parts,choices:details ?? null,expected_site:expectedSite ?? null,
+  });
+  if (error?.code === "P4091") fail("Installation changed in another session. Copy your unsaved edits, reload the project and reconcile them with the saved checklist.");
   if (error?.code === "23505") fail("Two pieces have the same ID. Remove the duplicate before retrying.");
   if (error) fail("The cabinet project could not be saved. Check your connection and shop access.");
 }

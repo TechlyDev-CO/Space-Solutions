@@ -5,7 +5,7 @@ type Write = () => Promise<void>;
 export type SaveStatus = { pending: boolean; error?: string };
 
 interface Writers {
-  project: (id: string, parts: JobPart[] | null, details?: JobDetails) => Promise<void>;
+  project: (id: string, parts: JobPart[] | null, details?: JobDetails, expectedSite?: JobDetails["site"]) => Promise<void>;
   catalog: (book: JobBook) => Promise<void>;
 }
 
@@ -13,6 +13,7 @@ interface Writers {
 export function shopSaves(initial: JobBook, writers: Writers, report: (status: SaveStatus) => void) {
   let observed = initial;
   const savedParts = { ...initial.parts };
+  const savedDetails = { ...initial.details };
   const pending = new Map<string, Write>();
   const failed = new Map<string, string>();
   let tail = Promise.resolve();
@@ -52,7 +53,8 @@ export function shopSaves(initial: JobBook, writers: Writers, report: (status: S
       if (parts === previous.parts[id] && details === previous.details[id]) continue;
       schedule("project:" + id, async () => {
         // Compare at execution time. A previous write may have failed while this edit was queued.
-        await writers.project(id, savedParts[id] === parts ? null : parts, details);
+        await writers.project(id, savedParts[id] === parts ? null : parts, details, savedDetails[id]?.site);
+        if (details) savedDetails[id] = details;
         savedParts[id] = parts;
       });
     }

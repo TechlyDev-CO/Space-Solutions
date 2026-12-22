@@ -1,5 +1,5 @@
 import { proposalTerms } from "./job/proposal";
-import { clearProviders, identityOf, loadProviders, removeProvider } from "./ai/providers";
+import { clearProviders, identityOf, loadProviders, removeProvider, upsertProvider } from "./ai/providers";
 import { useWorkbook } from "./cutting/useWorkbook";
 import { PublishDialog } from "./access/ManageAccess";
 import { AiProviders } from "./ai/AiProviders";
@@ -54,7 +54,7 @@ import { ShopAiPanel } from "./ai/ShopAiPanel";
 import { ConnectSheet } from "./ai/ConnectSheet";
 import { ConnectorConsent } from "./ai/ConnectorConsent";
 import { AiContext, type AiContextValue } from "./ai/context";
-import { clearConnection, loadConnection, migrateLegacyKey, saveConnection } from "./ai/connections";
+import { connectionKey, clearConnection, loadConnection, migrateLegacyKey, saveConnection } from "./ai/connections";
 import { DEFAULT_MODEL } from "./ai/model";
 import { finishOpenRouterConnect, isOpenRouterCallback } from "./ai/openrouter";
 import type { Connection } from "./ai/types";
@@ -154,7 +154,17 @@ export function App() {
   const [arrived, setArrived] = useState<Connection | null>(null);
   useEffect(() => {
     if (!aiReady) return setAiConnection(null);
-    setAiConnection(loadConnection(aiScope) ?? migrateLegacyKey(aiScope));
+    const saved = loadConnection(aiScope) ?? migrateLegacyKey(aiScope);
+    // Migrate only from the actual default store, never from a stale React render.
+    if (saved && !loadProviders(aiScope).providers.some(p => identityOf(p.connection) === identityOf(saved))) {
+      upsertProvider(aiScope, saved);
+    }
+    setAiConnection(saved);
+    const refresh = (event: StorageEvent) => {
+      if (!event.key || event.key === connectionKey(aiScope)) setAiConnection(loadConnection(aiScope));
+    };
+    window.addEventListener("storage", refresh);
+    return () => window.removeEventListener("storage", refresh);
   }, [aiReady, aiScope]);
   useEffect(() => {
     const url = new URL(window.location.href);
@@ -180,6 +190,7 @@ export function App() {
   useEffect(() => {
     if (!arrived || !aiReady) return;
     saveConnection(aiScope, arrived);
+    upsertProvider(aiScope, arrived);
     setAiConnection(arrived);
     setArrived(null);
   }, [arrived, aiReady, aiScope]);
@@ -187,7 +198,10 @@ export function App() {
     scope: aiScope,
     connection: aiConnection,
     setConnection: (next) => {
-      if (next) saveConnection(aiScope, next);
+      if (next) {
+        saveConnection(aiScope, next);
+        upsertProvider(aiScope, next);
+      }
       else {
         clearConnection(aiScope);
         const saved = aiConnection && loadProviders(aiScope).providers.find(p => identityOf(p.connection) === identityOf(aiConnection));
@@ -275,7 +289,7 @@ export function App() {
     setOwner(shop.owner);
     setSync({pending:false});
     saves.current = shopSaves(loaded, {
-      project: (id, parts, details) => replaceParts(shop.businessId, id, parts, details),
+      project: (id, parts, details, expectedSite) => replaceParts(shop.businessId, id, parts, details, expectedSite),
       catalog: snapshot => saveCatalog(shop.businessId, snapshot),
     }, setSync);
     setBook(loaded);

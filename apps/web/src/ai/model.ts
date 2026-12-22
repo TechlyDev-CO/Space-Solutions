@@ -3,7 +3,7 @@ import { createAnthropic } from "@ai-sdk/anthropic";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
-import { normalizeOllamaUrl } from "./ollama";
+import { listOllamaModels, localModelName, normalizeOllamaUrl } from "./ollama";
 import type { Connection, ConnectionProvider, ProviderId } from "./types";
 
 /** Used when the person hasn't picked a model, or the provider gave no list. */
@@ -33,9 +33,10 @@ export function pickModel(provider: ProviderId, models: readonly string[]): stri
 
 /** Keep the ids that can chat. Providers also list embedding, speech and image models. */
 export function chatModels(provider: ConnectionProvider, models: readonly string[]): string[] {
-  const not = /embed|whisper|tts|audio|transcribe|moderation|dall-e|image|realtime|rerank/i;
+  const not = /all-minilm|embed|whisper|tts|audio|transcribe|moderation|dall-e|image|realtime|rerank/i;
   const keep = (id: string) => {
     if (not.test(id)) return false;
+    if (provider === "ollama") return localModelName(id);
     if (provider === "openai") return /^(gpt|o\d|chatgpt)/.test(id);
     if (provider === "google") return id.startsWith("gemini");
     return true;
@@ -72,10 +73,15 @@ export function createModel(
   if (connection.provider === "ollama") {
     const base = connection.baseUrl ? normalizeOllamaUrl(connection.baseUrl) : null;
     if (!base) throw new Error("Ollama must run on this computer (localhost:11434).");
-    if (!connection.model) throw new Error("Choose an Ollama model first.");
-    const custom = fetcher ? { fetch: fetcher } : {};
-    // Ollama speaks the OpenAI chat protocol. The placeholder key never leaves this computer.
-    return createOpenAI({ apiKey: "ollama", baseURL: `${base}/v1`, ...custom }).chat(connection.model);
+    const model = connection.model;
+    if (!chatModels("ollama", [model]).length) throw new Error("Choose an installed local chat model.");
+    const localFetch: typeof fetch = async (input, init) => {
+      // A saved name may later be replaced with a cloud alias. Recheck before sending job data.
+      const current = await listOllamaModels(base, fetcher);
+      if (!current.ok || !current.models.includes(model)) throw new Error("Check your local Ollama model in AI providers.");
+      return (fetcher ?? globalThis.fetch)(input, { ...init, redirect: "error" });
+    };
+    return createOpenAI({ apiKey: "ollama", baseURL: `${base}/v1`, fetch: localFetch }).chat(model);
   }
   const model = connection.model || DEFAULT_MODEL[connection.provider];
   if (connection.via) {

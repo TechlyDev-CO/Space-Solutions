@@ -139,6 +139,7 @@ export function PiecesStep({
   const [shorthand, setShorthand] = useState("");
   const [message, setMessage] = useState("");
   const [qty, setQty] = useState(1);
+  const [formKey, resetForm] = useState(0);
   const [editing, setEditing] = useState<string | null>(null);
   const [grid, setGrid] = useState(false);
   const unit = settings.units.display === "mm" ? "mm" : "in";
@@ -171,6 +172,7 @@ export function PiecesStep({
       section,
     );
     form.reset();
+    resetForm((n) => n + 1);
     setQty(1);
     setMessage("");
   }
@@ -181,6 +183,23 @@ export function PiecesStep({
     const merged = { ...next, ...change };
     checkCommand("pieces.update", { partId: id, lengthIn: merged.lengthIn, widthIn: merged.widthIn, qty: merged.qty });
     onParts(parts.map((part) => (part.id === id ? merged : part)));
+    const note = details.pieces[id];
+    if (change.qty !== undefined && note?.sheet?.lcr) {
+      // Retain the side assignments that still fit. Additional partitions go in the center.
+      const [left, , right] = note.sheet.lcr;
+      const l = Math.min(left, merged.qty);
+      const r = Math.min(right, merged.qty - l);
+      onDetails({
+        ...details,
+        pieces: {
+          ...details.pieces,
+          [id]: {
+            ...note,
+            sheet: { ...note.sheet, lcr: [l, merged.qty - l - r, r] },
+          },
+        },
+      });
+    }
   }
 
   function removePart(id: string) {
@@ -310,7 +329,7 @@ export function PiecesStep({
             <SizeField label={`Width (${unit})`} name="width" required units={settings.units} />
             <div className="col-span-2 flex flex-col gap-1 text-sm font-medium sm:col-span-1">
               Quantity
-              <QtyStepper value={qty} label="Quantity" onChange={setQty} />
+              <QtyStepper key={formKey} value={qty} label="Quantity" onChange={setQty} />
             </div>
             <button
               type="submit"

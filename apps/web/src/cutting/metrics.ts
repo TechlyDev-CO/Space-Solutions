@@ -42,7 +42,8 @@ export function sourceId(placementId: string): string {
 }
 
 /** Ids of every piece that belongs to a group, placed or not. */
-export function groupPartIds(group: GroupResult): Set<string> {
+export function groupPartIds(group: GroupResult & { partIds?: string[] }): Set<string> {
+  if (group.partIds) return new Set(group.partIds);
   const ids = new Set<string>();
   for (const sheet of group.result.sheets) for (const p of sheet.placements) ids.add(sourceId(p.id));
   for (const item of group.unplaced) ids.add(item.id);
@@ -54,7 +55,7 @@ export function bandInches(parts: BandedPart[]): number {
 }
 
 /** Real numbers for a group or a set of groups. Yield compares part area with the sheets that would be bought. */
-export function metricsFor(groups: GroupResult[], parts?: BandedPart[]): Metrics {
+export function metricsFor(groups: (GroupResult & { partIds?: string[]; sheetArea?: number })[], parts?: BandedPart[]): Metrics {
   let sheetArea = 0;
   let partArea = 0;
   let placed = 0;
@@ -69,7 +70,17 @@ export function metricsFor(groups: GroupResult[], parts?: BandedPart[]): Metrics
       partArea += sheet.partSqIn;
       placed += sheet.placements.length;
     }
-    for (const id of groupPartIds(group)) ids.add(id);
+    const members = groupPartIds(group);
+    for (const id of members) ids.add(id);
+    if (group.result.estimateOnly && parts && group.sheetArea) {
+      sheetArea += group.sheetCount * group.sheetArea;
+      for (const p of parts) {
+        if (!members.has(p.id)) continue;
+        const qty = Math.max(0, p.qty - group.unplaced.filter(u => sourceId(u.id) === p.id).length);
+        partArea += p.lengthIn * p.widthIn * qty;
+        placed += qty;
+      }
+    }
   }
   const yieldPct = sheetArea > 0 ? round1((100 * partArea) / sheetArea) : 0;
   const used = parts?.filter((part) => ids.has(part.id));
@@ -88,13 +99,11 @@ export function metricsFor(groups: GroupResult[], parts?: BandedPart[]): Metrics
 export type Phase = "big" | "branch" | "cnc";
 
 /** Full-width rips and trims are the big cuts. Every shorter cut branches off them. */
-export function phaseOf(cut: MetricSheet["cuts"][number], sheet: Pick<MetricSheet, "lengthIn" | "widthIn">): Phase {
+export function phaseOf(cut: MetricSheet["cuts"][number], sheet: Pick<MetricSheet, "lengthIn" | "widthIn"> & { trimIn?: number }): Phase {
   if (cut.kind === "part") return "cnc";
-  if (/^(rip|trim)/i.test(cut.label)) return "big";
-  if (/^(crosscut|stack)/i.test(cut.label)) return "branch";
   const length = cutLength(cut);
   const span = cut.x1 === cut.x2 ? sheet.widthIn : sheet.lengthIn;
-  return length >= span * 0.97 ? "big" : "branch";
+  return Math.abs(length - (span - 2 * (sheet.trimIn ?? 0))) < 0.00001 ? "big" : "branch";
 }
 
 export const PHASE_LABEL: Record<Phase, string> = { big: "Big cut", branch: "Branch", cnc: "CNC outline" };

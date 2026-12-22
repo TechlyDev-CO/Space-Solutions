@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { isOllamaUrl, listOllamaModels, normalizeOllamaUrl } from "./ollama";
-import { createModel } from "./model";
+import { chatModels, createModel } from "./model";
 import { isValid } from "./connections";
 import { testConnection } from "./validate";
 import type { Connection } from "./types";
@@ -73,6 +73,7 @@ describe("an Ollama connection", () => {
   it("sends chat to the local address with no real key", async () => {
     const seen: Array<{ url: string; auth: string | null }> = [];
     const fetcher = (async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/api/tags")) return json({models: [{name: local.model}]});
       seen.push({ url, auth: new Headers(init?.headers).get("authorization") });
       return json({ choices: [{ index: 0, message: { role: "assistant", content: "hi" }, finish_reason: "stop" }], usage: {} });
     }) as unknown as typeof fetch;
@@ -117,4 +118,14 @@ describe("testConnection", () => {
     expect(result.ok).toBe(false);
     expect(called).toBe(false);
   });
+});
+
+it("excludes remote aliases and embedding-only models from local chat", async () => {
+  const result = await listOllamaModels("http://localhost:11434", async () => json({ models: [
+    {name: "alias", remote_host: "remote"}, {name: "alias2", remote_model: "remote"},
+    {name: "huge:cloud"}, {name: "small-cloud"}, {name: "vector", capabilities:["embedding"]},
+    {name: "all-minilm:latest"}, {name: "llama3.2:latest"},
+  ] }));
+  expect(result.ok && chatModels("ollama", result.models)).toEqual(["llama3.2:latest"]);
+  expect(isValid({...local, model: "remote:cloud"})).toBe(false);
 });

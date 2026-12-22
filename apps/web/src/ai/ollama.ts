@@ -24,6 +24,10 @@ export function isOllamaUrl(input: unknown): input is string {
   return typeof input === "string" && normalizeOllamaUrl(input) === input;
 }
 
+export function localModelName(name: string): boolean {
+  return !!name.trim() && !/(?:[:-]cloud)(?::[^:]*)?$/i.test(name.trim());
+}
+
 export type OllamaResult = { ok: true; models: string[] } | { ok: false; reason: "offline" | "unknown"; status?: number };
 
 /** The models installed in Ollama. A refusal usually means the browser was not allowed (OLLAMA_ORIGINS). */
@@ -31,11 +35,14 @@ export async function listOllamaModels(baseUrl: string, fetcher: typeof fetch = 
   const base = normalizeOllamaUrl(baseUrl);
   if (!base) return { ok: false, reason: "offline" };
   try {
-    const res = await fetcher(`${base}/api/tags`, { method: "GET" });
+    const res = await fetcher(`${base}/api/tags`, { method: "GET", redirect: "error" });
     if (!res.ok) return { ok: false, reason: "unknown", status: res.status };
-    const body = (await res.json()) as { models?: Array<{ name?: unknown }> };
+    const body = (await res.json()) as { models?: Array<{ name?: unknown; remote_model?: unknown; remote_host?: unknown; capabilities?: unknown }> };
     const models = Array.isArray(body?.models)
-      ? body.models.map((m) => m?.name).filter((n): n is string => typeof n === "string" && n.length > 0)
+      ? body.models
+          .filter(m => !m?.remote_host && !m?.remote_model &&
+            (!Array.isArray(m?.capabilities) || m.capabilities.includes("completion")))
+          .map(m => m?.name).filter((n): n is string => typeof n === "string" && localModelName(n))
       : [];
     return { ok: true, models };
   } catch {

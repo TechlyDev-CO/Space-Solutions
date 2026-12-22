@@ -1,4 +1,4 @@
-import { isOllamaUrl } from "./ollama";
+import { isOllamaUrl, localModelName } from "./ollama";
 import { PROVIDERS, type Connection, type ConnectionStores } from "./types";
 
 export function connectionKey(scope: string): string {
@@ -20,7 +20,7 @@ export function isValid(c: unknown): c is Connection {
     typeof o.provider === "string" &&
     typeof o.key === "string" &&
     (o.provider === "ollama"
-      ? o.key === "" && o.via == null && isOllamaUrl(o.baseUrl)
+      ? o.key === "" && o.via == null && isOllamaUrl(o.baseUrl) && typeof o.model === "string" && localModelName(o.model)
       : Object.hasOwn(PROVIDERS, o.provider) && (o.via == null ? o.key.length > 0 : isVia(o.via) && o.key === "")) &&
     typeof o.model === "string" &&
     o.model.length > 0 &&

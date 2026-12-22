@@ -105,15 +105,15 @@ function cleanRoutes(raw: string | null, providers: SavedProvider[]): ProviderSt
   }
 }
 
-function build(local: string | null, session: string | null, routes: string | null): ProviderState {
+function build(local: string | null, session: string | null, routes: string | null, sessionRoutes: string | null): ProviderState {
   const seen = new Set<string>();
   const providers = [...cleanList(local), ...cleanList(session)].filter((p) => !seen.has(p.id) && !!seen.add(p.id));
-  return { providers, routes: cleanRoutes(routes, providers) };
+  return { providers, routes: { ...cleanRoutes(routes, providers), ...cleanRoutes(sessionRoutes, providers) } };
 }
 
 export function loadProviders(scope: string, stores?: ConnectionStores): ProviderState {
   const s = resolve(stores);
-  return build(s.local.getItem(providersKey(scope)), s.session.getItem(providersKey(scope)), s.local.getItem(routesKey(scope)));
+  return build(s.local.getItem(providersKey(scope)), s.session.getItem(providersKey(scope)), s.local.getItem(routesKey(scope)), s.session.getItem(routesKey(scope)));
 }
 
 /** Providers kept on this device go to localStorage, the rest to this tab's sessionStorage, like a single connection does. */
@@ -127,7 +127,17 @@ function write(scope: string, state: ProviderState, stores?: ConnectionStores): 
   const tab = state.providers.filter((p) => !p.connection.remember);
   put(s.local, providersKey(scope), kept, kept.length === 0);
   put(s.session, providersKey(scope), tab, tab.length === 0);
-  put(s.local, routesKey(scope), state.routes, Object.keys(state.routes).length === 0);
+  // A tab-only override must neither replace the shared choice nor disappear on a different tab's write.
+  const shared = cleanRoutes(s.local.getItem(routesKey(scope)), kept);
+  const overrides: ProviderState["routes"] = {};
+  for (const { id } of TASKS) {
+    const target = state.routes[id];
+    if (!target) delete shared[id];
+    else if (tab.some(p => p.id === target)) overrides[id] = target;
+    else shared[id] = target;
+  }
+  put(s.local, routesKey(scope), shared, Object.keys(shared).length === 0);
+  put(s.session, routesKey(scope), overrides, Object.keys(overrides).length === 0);
   notify();
 }
 
@@ -190,7 +200,14 @@ export function updateProvider(
 
 export function removeProvider(scope: string, id: string, stores?: ConnectionStores): void {
   const state = loadProviders(scope, stores);
-  const routes = Object.fromEntries(Object.entries(state.routes).filter(([, to]) => to !== id));
+  // Removing a tab override reveals any device-wide choice underneath it.
+  const shared = cleanRoutes(resolve(stores).local.getItem(routesKey(scope)), state.providers.filter(p => p.connection.remember));
+  const routes = { ...state.routes };
+  for (const { id: task } of TASKS) {
+    if (routes[task] !== id) continue;
+    if (shared[task] && shared[task] !== id) routes[task] = shared[task];
+    else delete routes[task];
+  }
   write(scope, { providers: state.providers.filter((p) => p.id !== id), routes }, stores);
 }
 
@@ -208,6 +225,7 @@ export function clearProviders(scope: string, stores?: ConnectionStores): void {
   s.local.removeItem(providersKey(scope));
   s.session.removeItem(providersKey(scope));
   s.local.removeItem(routesKey(scope));
+  s.session.removeItem(routesKey(scope));
   notify();
 }
 
@@ -247,10 +265,10 @@ let cache: { scope: string; raw: string; state: ProviderState } | null = null;
 export function providerSnapshot(scope: string): ProviderState {
   if (typeof window === "undefined") return EMPTY;
   const s = resolve();
-  const raw = [s.local.getItem(providersKey(scope)), s.session.getItem(providersKey(scope)), s.local.getItem(routesKey(scope))];
+  const raw = [s.local.getItem(providersKey(scope)), s.session.getItem(providersKey(scope)), s.local.getItem(routesKey(scope)), s.session.getItem(routesKey(scope))];
   const joined = JSON.stringify(raw);
   if (cache && cache.scope === scope && cache.raw === joined) return cache.state;
-  const state = build(raw[0], raw[1], raw[2]);
+  const state = build(raw[0], raw[1], raw[2], raw[3]);
   cache = { scope, raw: joined, state };
   return state;
 }

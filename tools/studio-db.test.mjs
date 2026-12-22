@@ -78,6 +78,18 @@ insert into documents(business_id,project_id,kind,title,image) values(1,1,'rende
 assert.equal((await db.query("select piece_key from parts")).rows[0].piece_key, "abc");
 await assert.rejects(db.exec("select save_cabinet_parts(1,1,'[{}]',null)"));
 assert.equal((await db.query("select count(*) from parts")).rows[0].count, 1);
+// A stale browser cannot roll back installation progress, even on a retry that also replaces pieces.
+const saveSite = (site, expected, pieces = null) => db.query("select save_cabinet_parts(1,1,$1,$2,$3)", [
+  pieces, JSON.stringify({ site }), expected ? JSON.stringify(expected) : null,
+]);
+const finishedSite = { complete: true, checked: ["pack", "base"], notes: [{ id: "n", text: "Adjust door" }] };
+await saveSite(finishedSite);
+await saveSite(finishedSite); // retry after an acknowledgement was lost
+await assert.rejects(saveSite({ checked: ["pack"] }, undefined, "[]"), { code: "P4091" });
+await assert.rejects(db.exec("select save_cabinet_parts(1,1,null,'{}')"), { code: "P4091" });
+assert.deepEqual((await db.query("select job_details->'site' as site from projects")).rows[0].site, finishedSite);
+assert.equal((await db.query("select count(*) from parts")).rows[0].count, 1);
+await saveSite(undefined, finishedSite);
 // Exercise the command and web save paths together, using the same SQL as the hosted shop.
 let session = callCommand(emptySession(), "jobs.create", { id: "1" }, "you").session;
 const command = (name, args) => {

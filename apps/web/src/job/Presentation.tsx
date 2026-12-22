@@ -123,10 +123,10 @@ export function Presentation({
   const scale = planScale(run);
   const follow = useCallback(
     (cam: Cam) => {
-      marker.current?.setAttribute("transform", markerTransform(cam, scale));
+      marker.current?.setAttribute("transform", markerTransform(cam, scale, run));
       marker.current?.setAttribute("visibility", "visible");
     },
-    [scale],
+    [scale, run],
   );
   const plan = (
     <div ref={host} className="vw-plan">

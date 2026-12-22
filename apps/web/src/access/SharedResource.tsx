@@ -56,6 +56,7 @@ export function ResourcePreview({
             Includes {[plan.pdf && "PDF", plan.excel && "Excel"].filter(Boolean).join(" and ")} downloads.
           </p>
         )}
+        {children}
       </section>
     );
   }

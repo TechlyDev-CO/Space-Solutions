@@ -122,7 +122,7 @@ export default function Room({
           camera.updateProjectionMatrix();
           camera.lookAt(...cam.look);
           renderer.render(world, camera);
-          marker.current?.setAttribute("transform", markerTransform(cam, 1));
+          marker.current?.setAttribute("transform", markerTransform(cam, 1, scene.run));
           marker.current?.setAttribute("visibility", "visible");
           report.current?.(cam);
         };

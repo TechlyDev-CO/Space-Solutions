@@ -19,6 +19,6 @@
 }
 @media print {
   .cut-player .sp-now { display: none; }
-  .cut-player .sp-queue { max-height: none; overflow: visible; }
+  .cut-player .sp-queue { max-height: none; overflow: visible; background: white !important; }
   .cut-player .sp-queue button { min-height: 0; color: black !important; background: transparent !important; break-inside: avoid; }
 }

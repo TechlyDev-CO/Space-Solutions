@@ -152,7 +152,11 @@ export function CutStep({
         <>
           <dl className="m-0 grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Material summary">
             <Kpi label="Sheets" value={`${mine.sheets}`} note={sizeNote(size, settings.units)} />
-            <Kpi label="Parts" value={`${mine.parts}`} note={`${mine.cuts} cuts`} />
+            <Kpi
+              label="Parts"
+              value={`${mine.parts}`}
+              note={active.result.estimateOnly ? "Outsourced" : `${mine.cuts} cuts`}
+            />
             {mine.bandIn != null ? (
               <Kpi
                 label="Edge banding"
@@ -163,7 +167,7 @@ export function CutStep({
             <Kpi
               label="Offcut"
               value={`${mine.offcutPct}%`}
-              note={`largest ${areaText(mine.largestOffcutSqIn, metric)}`}
+              note={active.result.estimateOnly ? "Estimated" : `largest ${areaText(mine.largestOffcutSqIn, metric)}`}
             />
           </dl>
           <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center print:hidden">
@@ -432,7 +436,9 @@ export function CutStep({
             type="button"
             className="min-h-11 rounded-full border border-edge px-4"
             aria-label="Cut steps CSV"
-            onClick={() => downloadText("cut-steps.csv", cutQueueCsv(ordered as ExportSheet[]), "text/csv")}
+            onClick={() =>
+              downloadText("cut-steps.csv", cutQueueCsv(ordered as ExportSheet[], size?.trimIn), "text/csv")
+            }
           >
             Cut steps
           </button>

@@ -123,3 +123,31 @@ describe("routedConnection", () => {
     expect(routedConnection(loadProviders("a", s), "ask", live)).toBe(live);
   });
 });
+
+it("keeps a tab-only route when another tab edits shared providers", () => {
+  const first = stores();
+  const second = { ...stores(), local: first.local };
+  const shared = upsertProvider("shop", claude, {}, first);
+  const privateId = upsertProvider("shop", gpt, {}, first);
+  setRoute("shop", "quote", privateId, first);
+  setRoute("shop", "ask", shared, second);
+  updateProvider("shop", shared, {model:"different"}, second);
+  expect(loadProviders("shop", first).routes).toEqual({quote:privateId, ask:shared});
+  expect(loadProviders("shop", second).routes).toEqual({ask:shared});
+  removeProvider("shop", privateId, first);
+  expect(first.session.getItem(routesKey("shop"))).toBeNull();
+});
+
+it("reveals the device route when removing an override and forgets keys made tab-only", () => {
+  const s = stores();
+  const saved = upsertProvider("shop", claude, {}, s);
+  const tab = upsertProvider("shop", gpt, {}, s);
+  setRoute("shop", "ask", saved, s);
+  setRoute("shop", "ask", tab, s);
+  removeProvider("shop", tab, s);
+  expect(loadProviders("shop", s).routes.ask).toBe(saved);
+  upsertProvider("shop", {...claude, remember:false}, {}, s);
+  expect(s.local.getItem(providersKey("shop"))).toBeNull();
+  expect(s.local.getItem(routesKey("shop"))).toBeNull();
+  expect(loadProviders("shop", s).routes.ask).toBe(saved);
+});

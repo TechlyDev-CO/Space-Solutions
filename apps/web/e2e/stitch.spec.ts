@@ -148,3 +148,48 @@ test("split view follows the tour and exports both CAD scripts from the same lay
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+
+test("removing a remembered default stays removed in another open provider screen", async ({ page, context }) => {
+  await page.goto("/");
+  await page.evaluate(() =>
+    localStorage.setItem(
+      "cabinet-studio-ai:local",
+      JSON.stringify({
+        provider: "openai",
+        key: "test-only-remembered",
+        model: "gpt-5",
+        label: "Test default",
+        remember: true,
+      }),
+    ),
+  );
+  const other = await context.newPage();
+  for (const tab of [page, other]) {
+    await tab.goto("/");
+    await tab.getByRole("button", { name: "Menu" }).click();
+    await tab.getByRole("button", { name: "AI providers" }).click();
+    await expect(tab.getByRole("heading", { name: "Test default" })).toBeVisible();
+  }
+  await page.getByRole("button", { name: "Remove", exact: true }).click();
+  await page.getByRole("button", { name: "Confirm remove" }).click();
+  await expect(other.getByRole("heading", { name: "Test default" })).toHaveCount(0);
+  await other.reload();
+  expect(
+    await other.evaluate(() =>
+      ["cabinet-studio-ai:local", "cabinet-studio-ai-providers:local"].map((k) => localStorage.getItem(k)),
+    ),
+  ).toEqual([null, null]);
+  await other.close();
+});
+
+test("pressing Enter in the piece quantity resets the visible value", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open project", exact: true }).click();
+  const form = page.locator("form").filter({ has: page.getByRole("button", { name: "Add piece", exact: true }) });
+  await form.getByRole("textbox", { name: /^Length/ }).fill("22");
+  await form.getByRole("textbox", { name: /^Width/ }).fill("14");
+  const qty = form.getByRole("textbox", { name: "Quantity", exact: true });
+  await qty.fill("7");
+  await qty.press("Enter");
+  await expect(qty).toHaveValue("1");
+});

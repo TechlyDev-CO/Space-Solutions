@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore, type JSX } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type JSX } from "react";
 import { cn } from "cn";
 import { btnPrimary, btnQuiet, chip, focusRing } from "../ui/cls";
 import { useAi } from "./context";
@@ -59,12 +59,6 @@ export function AiProviders(): JSX.Element {
   const [confirming, setConfirming] = useState("");
   const [announce, setAnnounce] = useState("");
 
-  // A connection made elsewhere (Connect your AI, OpenRouter sign-in) joins the saved list.
-  useEffect(() => {
-    if (active && !state.providers.some((p) => identityOf(p.connection) === identityOf(active)))
-      upsertProvider(scope, active);
-  }, [active, scope, state.providers]);
-
   const activeId = active ? identityOf(active) : "";
   const effective = (p: SavedProvider): Connection =>
     identityOf(p.connection) === activeId && active ? active : p.connection;
@@ -95,8 +89,6 @@ export function AiProviders(): JSX.Element {
   }
 
   function makeDefault(p: SavedProvider): void {
-    // Keep the outgoing default's saved copy current before another one takes its place.
-    if (active) upsertProvider(scope, active);
     setConnection(effective(p));
   }
 
@@ -139,6 +131,7 @@ export function AiProviders(): JSX.Element {
       </header>
 
       <AddProvider
+        key={scope}
         existing={state.providers}
         onAdded={(connection, models, test) => {
           const first = !active || identityOf(active) === identityOf(connection);
@@ -242,7 +235,7 @@ function ProviderCard(props: {
         model={connection.model}
         models={models}
         disabled={!!connection.via}
-        free={saved.models.length === 0}
+        free={connection.provider !== "ollama" && saved.models.length === 0}
         onChange={props.onModel}
       />
       <div className="flex flex-wrap gap-2">
@@ -365,6 +358,13 @@ function AddProvider(props: {
   const [address, setAddress] = useState<string>(OLLAMA_ORIGINS[0]);
   const [remember, setRemember] = useState(false);
   const [checking, setChecking] = useState(false);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
 
@@ -382,6 +382,7 @@ function AddProvider(props: {
         const base = normalizeOllamaUrl(address);
         if (!base) return setError("Ollama must run on this computer (localhost:11434).");
         const found = await listOllamaModels(base);
+        if (!mounted.current) return;
         if (!found.ok) {
           return setError(
             found.reason === "offline"
@@ -391,7 +392,7 @@ function AddProvider(props: {
         }
         const models = chatModels("ollama", found.models);
         if (models.length === 0)
-          return setError("Ollama has no models yet. Run “ollama pull” for one, then try again.");
+          return setError("No local chat models found. Run “ollama pull” for one, then try again.");
         const connection: Connection = {
           provider: "ollama",
           key: "",
@@ -407,6 +408,7 @@ function AddProvider(props: {
       const trimmed = key.trim();
       const started = Date.now();
       const result = await validateKey(choice, trimmed);
+      if (!mounted.current) return;
       if (!result.ok) return setError(reasonMessage(choice, result.reason));
       const models = chatModels(choice, result.models);
       const preferred = pickModel(choice, models);
@@ -444,6 +446,7 @@ function AddProvider(props: {
               <input
                 type="radio"
                 name="provider-choice"
+                disabled={checking}
                 checked={choice === c.id}
                 onChange={() => {
                   setChoice(c.id);
@@ -483,9 +486,9 @@ function AddProvider(props: {
             </select>
           </label>
           <p className="text-sm text-mute">
-            Only Ollama on this computer works, so your shop data never goes to another machine. Start Ollama with
-            OLLAMA_ORIGINS set to this site ({typeof location === "undefined" ? "" : location.origin}). Local models can
-            be weaker at changing the shop, and some can't read photos or PDFs.
+            Choose an installed local model. Cloud-backed Ollama models are excluded. Start Ollama with OLLAMA_ORIGINS
+            set to this site ({typeof location === "undefined" ? "" : location.origin}). Local models can be weaker at
+            changing the shop, and some can't read photos or PDFs.
           </p>
         </>
       ) : (
@@ -504,6 +507,7 @@ function AddProvider(props: {
               type="password"
               className={inputCls}
               autoComplete="off"
+              disabled={checking}
               value={key}
               onChange={(e) => setKey(e.target.value)}
             />
@@ -512,6 +516,7 @@ function AddProvider(props: {
             <input
               type="checkbox"
               className="h-4 w-4"
+              disabled={checking}
               checked={remember}
               onChange={(e) => setRemember(e.target.checked)}
             />

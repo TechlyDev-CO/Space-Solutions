@@ -137,7 +137,7 @@ function cell(value: string | number): string {
 }
 
 /** One row per saw cut, in the order the saw makes them. Coordinates are from the sheet's top left, in inches. */
-export function cutQueueCsv(sheets: ExportSheet[]): string {
+export function cutQueueCsv(sheets: ExportSheet[], trimIn = 0): string {
   const rows = ["sheet,step,phase,cut,from_x_in,from_y_in,to_x_in,to_y_in,length_in"];
   for (const sheet of sheets) {
     sheet.cuts.forEach((c, i) => {
@@ -145,7 +145,7 @@ export function cutQueueCsv(sheets: ExportSheet[]): string {
         [
           sheet.index,
           i + 1,
-          PHASE_LABEL[phaseOf(c, sheet)],
+          PHASE_LABEL[phaseOf(c, { lengthIn: sheet.lengthIn, widthIn: sheet.widthIn, trimIn })],
           cell(c.label),
           num(c.x1),
           num(c.y1),

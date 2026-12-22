@@ -70,7 +70,17 @@ export function resolveFov(pose: Pose, aspect: number): number {
 }
 
 export function resolveCam(pose: Pose, aspect: number): Cam {
-  return { eye: [...pose.eye], look: [...pose.look], up: [...pose.up], fov: resolveFov(pose, aspect) };
+  const eye: Vec = [...pose.eye];
+  const fov = resolveFov(pose, aspect);
+  if (pose.fit && aspect > 0) {
+    const delta = eye.map((v, i) => v - pose.look[i]);
+    const dist = Math.hypot(...delta);
+    const required = Math.max(pose.fit[0] / aspect, pose.fit[1]) / (2 * Math.tan(fov * Math.PI / 360));
+    if (dist > 0 && required > dist) {
+      for (let i = 0; i < 3; i++) eye[i] = pose.look[i] + delta[i] * required / dist;
+    }
+  }
+  return { eye, look: [...pose.look], up: [...pose.up], fov };
 }
 
 export function mixCam(a: Cam, b: Cam, k: number): Cam {
@@ -89,8 +99,11 @@ export function heading(cam: Pick<Cam, "eye" | "look">): number {
 export const planScale = (run: RunDesign) => Math.min(620 / run.width, 360 / run.roomDepth);
 
 /** SVG transform that places the camera marker on a plan drawn at `scale` units per inch. */
-export function markerTransform(cam: Pick<Cam, "eye" | "look">, scale: number) {
-  return `translate(${cam.eye[0] * scale} ${cam.eye[2] * scale}) rotate(${heading(cam)})`;
+export function markerTransform(cam: Pick<Cam, "eye" | "look">, scale: number, run: RunDesign) {
+  // Put off-plan viewpoints on the nearest room edge, retaining their true direction.
+  const x = Math.max(0, Math.min(run.width, cam.eye[0]));
+  const z = Math.max(0, Math.min(run.roomDepth, cam.eye[2]));
+  return `translate(${x * scale} ${z * scale}) rotate(${heading(cam)})`;
 }
 
 const plural = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
@@ -166,8 +179,8 @@ export function tourStops(run: RunDesign): Stop[] {
     detail: `Looking straight down on the ${inches(d)}″ case in a ${inches(r)}″ deep room. Verify clearances on site.`,
     cam: "Overhead",
     pose: {
-      eye: [w / 2, Math.max(w * 0.8, r, h * 1.5), r / 2],
-      look: [w / 2, 0, r / 2],
+      eye: [w / 2, h + Math.max(w * 0.8, r), r / 2],
+      look: [w / 2, h, r / 2],
       up: [0, 0, -1],
       fit: [w * 1.1, r * 1.1],
     },

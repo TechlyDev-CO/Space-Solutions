@@ -117,10 +117,7 @@ export function SheetPlayer({
         : "Horizontal at " + fmt(c.y1) + " from top · " + fmt(c.x1) + " to " + fmt(c.x2) + " from left";
   const stage = (c: Cut) => {
     if (c.kind === "part") return c.label;
-    const horizontal = c.y1 === c.y2;
-    const span = Math.abs(horizontal ? c.x2 - c.x1 : c.y2 - c.y1);
-    const full = Math.abs(span - ((horizontal ? L : W) - 2 * t)) < TOL;
-    return (full ? "Full span" : "Branch") + " · " + fmt(span) + " long";
+    return (phaseOf(c, sheet) === "big" ? "Full span" : "Branch") + " · " + fmt(cutLength(c)) + " long";
   };
   const status =
     total === 0 ? "No cuts for this sheet" : cur ? `Cut ${step} of ${total}: ${stage(cur)}` : `${total} cuts ready`;
@@ -216,107 +213,109 @@ export function SheetPlayer({
         </label>
       </div>
       <div className="sp-layout flex flex-col gap-3">
-        <svg
-          viewBox={`-1 -1 ${L + 2} ${W + 2}`}
-          role="img"
-          aria-label={`${name}, ${fmt(L)} by ${fmt(W)}, trim ${fmt(t)}, ${sheet.placements.length} parts`}
-          className="block h-auto w-full"
-        >
-          {grain ? (
-            <defs>
-              <pattern id={hatch} width={L} height={Math.max(2, W / 24)} patternUnits="userSpaceOnUse">
-                <line x1={0} y1={0} x2={L} y2={0} stroke="var(--ink)" strokeOpacity={0.12} strokeWidth={0.12} />
-              </pattern>
-            </defs>
-          ) : null}
-          <rect
-            x={0}
-            y={0}
-            width={L}
-            height={W}
-            fill="light-dark(#efd9b4,#6b5638)"
-            stroke="light-dark(#c9ad80,#8a7150)"
-            strokeWidth={0.4}
-          />
-          {grain ? <rect data-grain="" x={0} y={0} width={L} height={W} fill={`url(#${hatch})`} /> : null}
-          <rect
-            x={t}
-            y={t}
-            width={Math.max(0, L - 2 * t)}
-            height={Math.max(0, W - 2 * t)}
-            fill="none"
-            stroke="var(--mute)"
-            strokeWidth={0.3}
-            strokeDasharray="1.2 1.2"
-          />
-          {sheet.placements.map((p) => {
-            const cut = step >= total && total > 0 ? true : isCut(p, sheet, done, kerf);
-            return (
-              <g key={p.id}>
-                <rect
-                  x={p.xIn}
-                  y={p.yIn}
-                  width={p.lengthIn}
-                  height={p.widthIn}
-                  fill={cut && step > 0 ? "var(--saw-soft)" : "light-dark(#fff8ec,#3b3120)"}
-                  stroke="light-dark(#b8925a,#c49a5c)"
-                  strokeWidth={0.3}
-                  style={{ transition: reduced ? "none" : "fill .4s" }}
-                />
-                {p.lengthIn > fs * 4 && p.widthIn > fs * 1.6 && (
-                  <text
-                    x={p.xIn + p.lengthIn / 2}
-                    y={p.yIn + p.widthIn / 2}
-                    fontSize={Math.min(fs, p.lengthIn / (0.65 * p.label.length + 1))}
-                    textAnchor="middle"
-                    dominantBaseline="middle"
-                    fill="var(--ink)"
-                  >
-                    {p.label}
-                  </text>
-                )}
-              </g>
-            );
-          })}
-          {done.map((c, i) => {
-            const latest = i === step - 1;
-            const color = latest ? "var(--copper, var(--saw))" : "var(--saw)";
-            if (c.kind === "part")
+        <div className="min-w-0">
+          <svg
+            viewBox={`-1 -1 ${L + 2} ${W + 2}`}
+            role="img"
+            aria-label={`${name}, ${fmt(L)} by ${fmt(W)}, trim ${fmt(t)}, ${sheet.placements.length} parts`}
+            className="block h-auto w-full"
+          >
+            {grain ? (
+              <defs>
+                <pattern id={hatch} width={L} height={Math.max(2, W / 24)} patternUnits="userSpaceOnUse">
+                  <line x1={0} y1={0} x2={L} y2={0} stroke="var(--ink)" strokeOpacity={0.12} strokeWidth={0.12} />
+                </pattern>
+              </defs>
+            ) : null}
+            <rect
+              x={0}
+              y={0}
+              width={L}
+              height={W}
+              fill="light-dark(#efd9b4,#6b5638)"
+              stroke="light-dark(#c9ad80,#8a7150)"
+              strokeWidth={0.4}
+            />
+            {grain ? <rect data-grain="" x={0} y={0} width={L} height={W} fill={`url(#${hatch})`} /> : null}
+            <rect
+              x={t}
+              y={t}
+              width={Math.max(0, L - 2 * t)}
+              height={Math.max(0, W - 2 * t)}
+              fill="none"
+              stroke="var(--mute)"
+              strokeWidth={0.3}
+              strokeDasharray="1.2 1.2"
+            />
+            {sheet.placements.map((p) => {
+              const cut = step >= total && total > 0 ? true : isCut(p, sheet, done, kerf);
               return (
-                <rect
+                <g key={p.id}>
+                  <rect
+                    x={p.xIn}
+                    y={p.yIn}
+                    width={p.lengthIn}
+                    height={p.widthIn}
+                    fill={cut && step > 0 ? "var(--saw-soft)" : "light-dark(#fff8ec,#3b3120)"}
+                    stroke="light-dark(#b8925a,#c49a5c)"
+                    strokeWidth={0.3}
+                    style={{ transition: reduced ? "none" : "fill .4s" }}
+                  />
+                  {p.lengthIn > fs * 4 && p.widthIn > fs * 1.6 && (
+                    <text
+                      x={p.xIn + p.lengthIn / 2}
+                      y={p.yIn + p.widthIn / 2}
+                      fontSize={Math.min(fs, p.lengthIn / (0.65 * p.label.length + 1))}
+                      textAnchor="middle"
+                      dominantBaseline="middle"
+                      fill="var(--ink)"
+                    >
+                      {p.label}
+                    </text>
+                  )}
+                </g>
+              );
+            })}
+            {done.map((c, i) => {
+              const latest = i === step - 1;
+              const color = latest ? "var(--copper, var(--saw))" : "var(--saw)";
+              if (c.kind === "part")
+                return (
+                  <rect
+                    key={i}
+                    x={c.x1}
+                    y={c.y1}
+                    width={c.x2 - c.x1}
+                    height={c.y2 - c.y1}
+                    stroke={color}
+                    strokeWidth={latest ? 0.65 : 0.25}
+                    fill="none"
+                  />
+                );
+              const len = Math.hypot(c.x2 - c.x1, c.y2 - c.y1);
+              const live = latest && !reduced;
+              return (
+                <line
                   key={i}
-                  x={c.x1}
-                  y={c.y1}
-                  width={c.x2 - c.x1}
-                  height={c.y2 - c.y1}
+                  x1={c.x1}
+                  y1={c.y1}
+                  x2={c.x2}
+                  y2={c.y2}
                   stroke={color}
-                  strokeWidth={latest ? 0.65 : 0.25}
-                  fill="none"
+                  strokeWidth={live ? 0.7 : 0.35}
+                  {...(live
+                    ? {
+                        strokeDasharray: len,
+                        style: { ["--ss-len" as string]: len, animation: `ss-draw ${0.9 / speed}s linear both` },
+                      }
+                    : {})}
                 />
               );
-            const len = Math.hypot(c.x2 - c.x1, c.y2 - c.y1);
-            const live = latest && !reduced;
-            return (
-              <line
-                key={i}
-                x1={c.x1}
-                y1={c.y1}
-                x2={c.x2}
-                y2={c.y2}
-                stroke={color}
-                strokeWidth={live ? 0.7 : 0.35}
-                {...(live
-                  ? {
-                      strokeDasharray: len,
-                      style: { ["--ss-len" as string]: len, animation: `ss-draw ${0.9 / speed}s linear both` },
-                    }
-                  : {})}
-              />
-            );
-          })}
-          {big.outline}
-        </svg>
-        {big.list}
+            })}
+            {big.outline}
+          </svg>
+          {big.list}
+        </div>
         <div className="flex flex-col gap-2">
           <div className="flex items-baseline justify-between gap-2">
             <h4 className="m-0 text-base font-semibold">Cut queue</h4>

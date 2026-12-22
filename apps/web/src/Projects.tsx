@@ -79,7 +79,8 @@ export function ProjectsScreen({
           const details = book.details[id];
           const pieces = (book.parts[id] ?? []).reduce((n, p) => n + p.qty, 0);
           const quote = book.quotes.filter((q) => q.projectId === id).at(-1);
-          const result = pieces && !details?.savedGuide?.materialKey ? run() : null;
+          const needsVerification = !!pieces && !!details?.savedGuide?.materialKey;
+          const result = pieces && !needsVerification ? run() : null;
           const sheets = result?.groups.reduce((sum, g) => sum + g.sheetCount, 0) ?? 0;
           const stock = result?.groups.map((group) => group.label).join(" · ");
           const cover =
@@ -91,6 +92,7 @@ export function ProjectsScreen({
             project,
             line,
             pieces,
+            needsVerification,
             sheets,
             stock,
             cover,
@@ -132,7 +134,7 @@ export function ProjectsScreen({
         : "",
       FolderIcon,
     ],
-    ["In 3D & cutlist", design.length, design.reduce((n, p) => n + p.sheets, 0) + " sheets", Ruler],
+    ["In 3D & cutlist", design.length, design.some(p => p.needsVerification) ? "Open jobs to verify sheets" : design.reduce((n, p) => n + p.sheets, 0) + " sheets", Ruler],
     ["Client review", active.filter((p) => p.stage === "review").length, "Pending", Review],
     ["Install ready", installs.length, next ? "Next · " + dateLabel(next) : "", Calendar],
   ] as const;
@@ -250,7 +252,7 @@ export function ProjectsScreen({
                     {reference && " · Joist #" + reference}
                   </p>
                 </div>
-                <strong>{price == null ? "Draft" : usd.format(price)}</strong>
+                <strong>{job.needsVerification ? "Open to verify" : price == null ? "Draft" : usd.format(price)}</strong>
               </div>
               <p className="card-stock">
                 {job.stock || line.split(" · ").slice(0, 2).join(" · ")}
