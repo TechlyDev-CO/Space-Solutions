@@ -10,6 +10,8 @@ export interface AiContextValue {
   setConnection: (connection: Connection | null) => void;
   /** Open the Connect your AI sheet. */
   openConnect: () => void;
+  openOpenRouter: () => void;
+  openRouting: () => void;
 }
 
 export const AiContext = createContext<AiContextValue>({
@@ -17,6 +19,8 @@ export const AiContext = createContext<AiContextValue>({
   connection: null,
   setConnection: () => {},
   openConnect: () => {},
+  openOpenRouter: () => {},
+  openRouting: () => {},
 });
 
 export function useAi(): AiContextValue {

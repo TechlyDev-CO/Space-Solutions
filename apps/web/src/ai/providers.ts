@@ -90,14 +90,14 @@ function cleanList(raw: string | null): SavedProvider[] {
   }
 }
 
-function cleanRoutes(raw: string | null, providers: SavedProvider[]): ProviderState["routes"] {
+function cleanRoutes(raw: string | null): ProviderState["routes"] {
   if (raw === null) return {};
   try {
     const parsed = JSON.parse(raw) as Record<string, unknown>;
     const routes: ProviderState["routes"] = {};
     for (const task of TASKS) {
       const id = parsed?.[task.id];
-      if (typeof id === "string" && providers.some((p) => p.id === id)) routes[task.id] = id;
+      if (typeof id === "string" && id) routes[task.id] = id;
     }
     return routes;
   } catch {
@@ -108,7 +108,7 @@ function cleanRoutes(raw: string | null, providers: SavedProvider[]): ProviderSt
 function build(local: string | null, session: string | null, routes: string | null, sessionRoutes: string | null): ProviderState {
   const seen = new Set<string>();
   const providers = [...cleanList(local), ...cleanList(session)].filter((p) => !seen.has(p.id) && !!seen.add(p.id));
-  return { providers, routes: { ...cleanRoutes(routes, providers), ...cleanRoutes(sessionRoutes, providers) } };
+  return { providers, routes: { ...cleanRoutes(routes), ...cleanRoutes(sessionRoutes) } };
 }
 
 export function loadProviders(scope: string, stores?: ConnectionStores): ProviderState {
@@ -128,13 +128,15 @@ function write(scope: string, state: ProviderState, stores?: ConnectionStores): 
   put(s.local, providersKey(scope), kept, kept.length === 0);
   put(s.session, providersKey(scope), tab, tab.length === 0);
   // A tab-only override must neither replace the shared choice nor disappear on a different tab's write.
-  const shared = cleanRoutes(s.local.getItem(routesKey(scope)), kept);
+  const shared = cleanRoutes(s.local.getItem(routesKey(scope)));
+  const previousTab = cleanRoutes(s.session.getItem(routesKey(scope)));
   const overrides: ProviderState["routes"] = {};
   for (const { id } of TASKS) {
     const target = state.routes[id];
     if (!target) delete shared[id];
-    else if (tab.some(p => p.id === target)) overrides[id] = target;
-    else shared[id] = target;
+    else if (tab.some(p => p.id === target) || (previousTab[id] === target && !kept.some(p => p.id === target))) {
+      overrides[id] = target;
+    } else shared[id] = target;
   }
   put(s.local, routesKey(scope), shared, Object.keys(shared).length === 0);
   put(s.session, routesKey(scope), overrides, Object.keys(overrides).length === 0);
@@ -168,7 +170,7 @@ export function upsertProvider(
     id,
     connection,
     models: extra.models ?? existing?.models ?? [],
-    test: extra.test ?? existing?.test,
+    test: extra.test ?? (existing?.connection.model === connection.model ? existing.test : undefined),
   };
   write(
     scope,
@@ -197,7 +199,7 @@ export function updateProvider(
               ...p,
               connection: change.model ? { ...p.connection, model: change.model } : p.connection,
               models: change.models ?? p.models,
-              test: change.test ?? p.test,
+              test: change.test ?? (change.model && change.model !== p.connection.model ? undefined : p.test),
             },
       ),
     },
@@ -216,21 +218,16 @@ export function removeProvider(scope: string, id: string, stores?: ConnectionSto
     const saved = readConnection(storage.getItem(key));
     if (saved && identityOf(saved) === identityOf(removed.connection)) storage.removeItem(key);
   }
-  // Removing a tab override reveals any device-wide choice underneath it.
-  const shared = cleanRoutes(resolve(stores).local.getItem(routesKey(scope)), state.providers.filter(p => p.connection.remember));
-  const routes = { ...state.routes };
-  for (const { id: task } of TASKS) {
-    if (routes[task] !== id) continue;
-    if (shared[task] && shared[task] !== id) routes[task] = shared[task];
-    else delete routes[task];
-  }
-  write(scope, { providers: state.providers.filter((p) => p.id !== id), routes }, stores);
+  // Keep the opaque assignment in its original store. Dropping it could silently
+  // send the next request to a different provider in this tab or another tab.
+  write(scope, { ...state, providers: state.providers.filter((p) => p.id !== id) }, stores);
 }
 
 export function setRoute(scope: string, task: TaskId, id: string | null, stores?: ConnectionStores): void {
   const state = loadProviders(scope, stores);
   const routes = { ...state.routes };
-  if (id && state.providers.some((p) => p.id === id)) routes[task] = id;
+  if (id && !state.providers.some((p) => p.id === id)) return;
+  if (id) routes[task] = id;
   else delete routes[task];
   write(scope, { ...state, routes }, stores);
 }
@@ -246,13 +243,13 @@ export function clearProviders(scope: string, stores?: ConnectionStores): void {
 }
 
 /**
- * The connection a task should use: its routed provider, or the default connection when the task has no route
- * or the route points at something that was removed. The default wins over its own saved copy, which can be older.
+ * The connection a task should use: its routed provider, or the default connection when the task has no route.
+ * Missing assignments stay blocked until the user chooses a new recipient or explicitly selects Default.
  */
 export function routedConnection(state: ProviderState, task: TaskId, active: Connection | null): Connection | null {
   const id = state.routes[task];
   const saved = id ? state.providers.find((p) => p.id === id) : undefined;
-  if (!saved) return active;
+  if (!saved) return id ? null : active;
   if (active && identityOf(active) === identityOf(saved.connection)) return active;
   return saved.connection;
 }

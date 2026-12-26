@@ -44,6 +44,7 @@ export function ProjectsScreen({
   clients,
   groups,
   sample,
+  savedSites,
   onOpen,
   onCreate,
   onReset,
@@ -59,6 +60,7 @@ export function ProjectsScreen({
   clients: ClientRecord[];
   book: JobBook;
   sample: boolean;
+  savedSites?: import("./shop-saves").SaveStatus["savedSites"];
   busy: boolean;
   onOpen: (clientId: string, projectId: string, view?: ProjectSurface) => void;
   onCreate: (clientId: string, name: string, start: Start, customer: string) => Promise<void>;
@@ -98,13 +100,13 @@ export function ProjectsScreen({
             cover,
             layout: result?.layoutChanged ? undefined : details?.run,
             reference: details?.joistReference,
-            stage: stageFor(details, quote?.status),
+            stage: stageFor(details, quote?.status, sample || savedSites?.[id] === details?.site),
             date: details?.site?.date,
             price: result?.estimate.total,
           };
         }),
       ),
-    [groups, book, sample],
+    [groups, book, sample, savedSites],
   );
   const filtered = projects.filter(
     (job) =>

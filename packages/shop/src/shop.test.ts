@@ -200,3 +200,10 @@ it("writes byte-accurate PDF offsets for international names and lead times", ()
     expect(pdf.slice(Number(match[1]))).toMatch(new RegExp("^" + (i + 1) + " 0 obj"));
   }
 });
+
+it("wraps wide lead times and paginates long cut lists", () => {
+  const pdf = textPdf("Quote", ["Lead time: " + "W".repeat(70), ...Array(43).fill("Shelf"), "Last label"]);
+  expect(pdf).toContain("/Count 2");
+  expect(pdf).toContain("W".repeat(41) + ") Tj T* (" + "W".repeat(29));
+  expect(pdf.split("endstream")[1]).toContain("Last label");
+});

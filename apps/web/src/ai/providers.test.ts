@@ -59,13 +59,17 @@ describe("saved providers", () => {
     expect(loadProviders("x", s)).toEqual({ providers: [], routes: {} });
   });
 
-  it("removing a provider also removes its routes", () => {
+  it("removing a provider blocks its tasks across tabs until a fresh choice", () => {
     const s = stores();
     const id = upsertProvider("a", claude, {}, s);
     setRoute("a", "ask", id, s);
     expect(loadProviders("a", s).routes.ask).toBe(id);
+    const other = { ...stores(), local: s.local };
     removeProvider("a", id, s);
-    expect(loadProviders("a", s)).toEqual({ providers: [], routes: {} });
+    expect(loadProviders("a", other)).toEqual({ providers: [], routes: { ask: id } });
+    expect(routedConnection(loadProviders("a", other), "ask", gpt)).toBeNull();
+    setRoute("a", "ask", null, other);
+    expect(routedConnection(loadProviders("a", s), "ask", gpt)).toBe(gpt);
   });
 
   it("ignores a route to something that is not saved", () => {
@@ -106,14 +110,14 @@ describe("routedConnection", () => {
     expect(routedConnection({ providers: [], routes: {} }, "ask", null)).toBeNull();
   });
 
-  it("uses the routed provider, and the default when the route was removed", () => {
+  it("uses the routed provider and blocks missing assignments", () => {
     const s = stores();
     const id = upsertProvider("a", ollama, {}, s);
     setRoute("a", "layout", id, s);
     const state = loadProviders("a", s);
     expect(routedConnection(state, "layout", claude)).toEqual(ollama);
     expect(routedConnection(state, "ask", claude)).toBe(claude);
-    expect(routedConnection({ ...state, routes: { layout: "gone" } }, "layout", claude)).toBe(claude);
+    expect(routedConnection({ ...state, routes: { layout: "gone" } }, "layout", claude)).toBeNull();
   });
 
   it("prefers the live default over its older saved copy", () => {
@@ -136,23 +140,25 @@ it("keeps a tab-only route when another tab edits shared providers", () => {
   expect(loadProviders("shop", first).routes).toEqual({quote:privateId, ask:shared});
   expect(loadProviders("shop", second).routes).toEqual({ask:shared});
   removeProvider("shop", privateId, first);
-  expect(first.session.getItem(routesKey("shop"))).toBeNull();
+  expect(routedConnection(loadProviders("shop", first), "quote", claude)).toBeNull();
+  expect(loadProviders("shop", second).routes.quote).toBeUndefined();
 });
 
-it("reveals the device route when removing an override and forgets keys made tab-only", () => {
+it("blocks removed overrides and forgets keys made tab-only", () => {
   const s = stores();
   const saved = upsertProvider("shop", claude, {}, s);
   const tab = upsertProvider("shop", gpt, {}, s);
   setRoute("shop", "ask", saved, s);
   setRoute("shop", "ask", tab, s);
   removeProvider("shop", tab, s);
-  expect(loadProviders("shop", s).routes.ask).toBe(saved);
+  expect(routedConnection(loadProviders("shop", s), "ask", claude)).toBeNull();
+  setRoute("shop", "ask", saved, s);
   const other = { ...stores(), local: s.local };
   saveConnection("shop", claude, other);
   upsertProvider("shop", {...claude, remember:false}, {}, s);
   expect(loadConnection("shop", other)).toBeNull();
   expect(s.local.getItem(providersKey("shop"))).toBeNull();
-  expect(s.local.getItem(routesKey("shop"))).toBeNull();
+  expect(routedConnection(loadProviders("shop", other), "ask", gpt)).toBeNull();
   expect(loadProviders("shop", s).routes.ask).toBe(saved);
 });
 
@@ -168,4 +174,14 @@ it("removes a hidden device default without clearing this tab's different defaul
   expect(loadConnection("shop", first)).toEqual(gpt);
   expect(loadConnection("shop", second)).toBeNull();
   expect(loadProviders("shop", second).providers).toEqual([]);
+});
+
+it("clears a stale model check only when the selected model changes", () => {
+  const s = stores();
+  const test = { at: "2026-01-01", ok: false, message: "Missing model" };
+  const id = upsertProvider("shop", ollama, { test }, s);
+  updateProvider("shop", id, { model: ollama.model }, s);
+  expect(loadProviders("shop", s).providers[0].test).toEqual(test);
+  updateProvider("shop", id, { model: "another" }, s);
+  expect(loadProviders("shop", s).providers[0].test).toBeUndefined();
 });

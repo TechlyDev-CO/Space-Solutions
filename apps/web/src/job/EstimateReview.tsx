@@ -2,15 +2,13 @@ import { useState } from "react";
 import { generateText } from "ai";
 import Sparkles from "lucide-react/icons/sparkles";
 import { useRoutedConnection } from "../ai/useConnection";
-import { useAi } from "../ai/context";
 import { createModel } from "../ai/model";
 import { sessionToken } from "../ai/shopApi";
 import { btnQuiet } from "../ui/cls";
 import type { JobRun } from "./run-job";
 
 export function EstimateReview({ run }: { run: JobRun }) {
-  const connection = useRoutedConnection("quote");
-  const { openConnect } = useAi();
+  const { connection, openConnect, missing } = useRoutedConnection("quote");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ input: string; text: string }>();
   const { estimate, groups } = run;
@@ -55,7 +53,7 @@ export function EstimateReview({ run }: { run: JobRun }) {
           <p className="text-sm">
             {connection
               ? "AI review shares line items, quantities and costs with " + connection.label + "."
-              : "Prices follow the current cut list."}
+              : missing ? "Choose a provider for estimate review." : "Prices follow the current cut list."}
           </p>
         </div>
         <button type="button" className={btnQuiet} disabled={busy || !pieces} onClick={review}>

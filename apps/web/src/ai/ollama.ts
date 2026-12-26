@@ -35,7 +35,7 @@ export async function listOllamaModels(baseUrl: string, fetcher: typeof fetch = 
   const base = normalizeOllamaUrl(baseUrl);
   if (!base) return { ok: false, reason: "offline" };
   try {
-    const res = await fetcher(`${base}/api/tags`, { method: "GET", redirect: "error", signal });
+    const res = await fetcher(`${base}/api/tags`, { method: "GET", redirect: "error", signal: signal ?? AbortSignal.timeout(10_000) });
     if (!res.ok) return { ok: false, reason: "unknown", status: res.status };
     const body = (await res.json()) as { models?: Array<{ name?: unknown; remote_model?: unknown; remote_host?: unknown; capabilities?: unknown }> };
     const models = Array.isArray(body?.models)

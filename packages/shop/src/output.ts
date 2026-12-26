@@ -39,17 +39,51 @@ function csvCell(value: string): string {
   return value;
 }
 
-/** One-page text PDF. Enough for the cut summary and the customer quote. */
+// Helvetica widths in thousandths of an em, ASCII 32–126. Reserve extra space for other WinAnsi glyphs.
+const widths = [
+  278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,
+  556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,
+  1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,
+  667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,
+  333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,
+  556,556,333,500,278,556,500,722,500,500,500,334,260,334,584,
+];
+
+function wrapPdfLine(value: string): string[] {
+  const chars = Array.from(value.normalize("NFC"));
+  const lines: string[] = [];
+  for (let start = 0; start < chars.length;) {
+    let end = start, space = -1, width = 0;
+    while (end < chars.length) {
+      width += widths[chars[end].codePointAt(0)! - 32] ?? 1100;
+      if (width > 39000) break; // 468 points between the margins at 12 pt.
+      if (chars[end] === " ") space = end;
+      end++;
+    }
+    if (end < chars.length && space > start) end = space;
+    lines.push(chars.slice(start, end).join(""));
+    start = end + Number(chars[end] === " ");
+  }
+  return lines.length ? lines : [""];
+}
+
 export function textPdf(title: string, lines: string[]): string {
-  const escaped = [title, ...lines].map(pdfText).join(") Tj T* (");
-  const stream = `BT /F1 12 Tf 72 740 Td 16 TL (${escaped}) Tj ET`;
+  const rows = [title, ...lines].flatMap(wrapPdfLine);
+  const pages = Math.ceil(rows.length / 43);
+  const kids = Array.from({ length: pages }, (_, i) => (4 + 2 * i) + " 0 R").join(" ");
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",
-    "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
-    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
-    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+    `<< /Type /Pages /Count ${pages} /Kids [${kids}] >>`,
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
   ];
+  for (let i = 0; i < pages; i++) {
+    const escaped = rows.slice(i * 43, (i + 1) * 43).map(pdfText).join(") Tj T* (");
+    const stream = `BT /F1 12 Tf 72 740 Td 16 TL (${escaped}) Tj ET`;
+    objects.push(
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents ${5 + 2 * i} 0 R /Resources << /Font << /F1 3 0 R >> >> >>`,
+      `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+    );
+  }
   let body = "%PDF-1.4\n";
   const offsets: number[] = [0];
   objects.forEach((object, index) => {

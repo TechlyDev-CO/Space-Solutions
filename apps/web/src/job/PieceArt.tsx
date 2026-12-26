@@ -74,7 +74,7 @@ export function PiecePreview({ lengthIn, widthIn, grain }: { lengthIn: number; w
     <svg viewBox={`0 0 ${BOX + 4} ${BOX + 4}`} className="size-10 shrink-0 text-saw-ink" aria-hidden="true" focusable="false">
       <rect x={x} y={y} width={w} height={h} rx="1.5" fill="var(--saw-soft)" stroke="currentColor" strokeWidth="1.5" />
       {grain ? (
-        <path d={`M${x + 3} ${y + h / 2}H${x + w - 3}`} stroke="currentColor" strokeWidth="1" strokeDasharray="2 2" strokeOpacity=".7" />
+        <path d={lengthIn < widthIn ? `M20 ${y + 1}V${y + h - 1}` : `M${x + 3} 20H${x + w - 3}`} stroke="currentColor" strokeWidth="1" strokeDasharray="2 2" strokeOpacity=".7" />
       ) : null}
     </svg>
   );

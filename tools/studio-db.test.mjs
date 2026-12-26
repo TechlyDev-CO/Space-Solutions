@@ -104,18 +104,21 @@ assert.equal((await db.query("select count(*) from parts")).rows[0].count, 1);
 // Lose a committed response, queue the next edit, and distinguish our own write from a concurrent edit.
 const installationBook = {...emptyBook(), siteRevisions:{1:3}, details:{1:{site:finishedSite}}};
 let loseResponse = true;
+let installationStatus;
 const installSaves = shopSaves(installationBook, {
   async project(id, pieces, details, write) {
     const revision = await writeProject(details, write);
     if (loseResponse) { loseResponse = false; throw Error("lost response"); }
     return revision;
   },
-}, () => {});
+}, next => { installationStatus = next; });
 const changeSite = site => installSaves.update({...installationBook, details:{1:{site}}});
 changeSite(reopened);
+assert.equal(installationStatus.savedSites[1], finishedSite);
 await Promise.resolve();
 changeSite({...reopened, lead:"Ada"});
 assert.equal(await installSaves.flush(), true);
+assert.equal(installationStatus.savedSites[1].lead, "Ada");
 assert.equal((await db.query("select job_details#>>'{site,lead}' as lead from projects")).rows[0].lead, "Ada");
 loseResponse = true;
 changeSite({...reopened, lead:"Ben"});
@@ -125,6 +128,9 @@ changeSite({...reopened, lead:"Clara"});
 assert.equal(await installSaves.flush(), false);
 installSaves.retry();
 assert.equal(await installSaves.flush(), false);
+changeSite({...finishedSite, lead:"Clara"});
+assert.equal(await installSaves.flush(), false);
+assert.equal(installationStatus.savedSites[1].complete, false);
 assert.equal(await writeProject({}, attempt(7)), 8);
 console.log("Installation validation, lost responses, stale retries and completion cycles passed");
 // Exercise the command and web save paths together, using the same SQL as the hosted shop.
@@ -169,7 +175,7 @@ const queue = shopSaves(
 let book = { ...initial, parts: { 1: parts } };
 queue.update(book);
 assert.equal(await queue.flush(), false);
-assert.deepEqual(status, { pending: true, error: "offline" });
+assert.deepEqual(status, { pending: true, error: "offline", savedSites: {} });
 assert.equal((await db.query("select piece_key from parts")).rows[0].piece_key, "abc");
 offline = false;
 book = { ...book, details: { 1: { ...emptyDetails(), phone: "555" } } };

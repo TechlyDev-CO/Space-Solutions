@@ -212,3 +212,39 @@ test("an empty Ollama recheck removes unavailable chat models", async ({ page })
   await expect(card.getByRole("combobox")).toBeDisabled();
   await expect(card.locator('option[value="workshop"]')).toHaveCount(0);
 });
+
+test("losing a chat route in another tab pauses chat until a recipient is selected", async ({ page, context }) => {
+  await page.goto("/");
+  await page.evaluate(() => {
+    const cloud = { provider: "openai", key: "test-key", model: "test", label: "Cloud default", remember: true };
+    const local = { provider: "ollama", baseUrl: "http://localhost:11434", key: "", model: "local", label: "Local model", remember: true };
+    localStorage.setItem("cabinet-studio-ai:local", JSON.stringify(cloud));
+    localStorage.setItem("cabinet-studio-ai-providers:local", JSON.stringify([
+      { id: "cloud", connection: cloud, models: [] }, { id: "local", connection: local, models: ["local"] },
+    ]));
+    localStorage.setItem("cabinet-studio-ai-routes:local", JSON.stringify({ ask: "local" }));
+  });
+  await page.reload();
+  const ask = page.getByRole("button", { name: "Ask AI", exact: true });
+  await ask.click();
+  const panel = page.getByRole("complementary", { name: "Ask AI" });
+  await panel.getByRole("button", { name: "Local model" }).click();
+  const route = page.getByRole("combobox", { name: /Ask AI chat/ });
+  await expect(route).toHaveValue("local");
+  await ask.click();
+  await panel.getByLabel("Message").fill("Private local draft");
+  const other = await context.newPage();
+  await other.goto("/");
+  await other.getByRole("button", { name: "Menu" }).click();
+  await other.getByRole("button", { name: "AI providers" }).click();
+  const card = other.getByRole("listitem", { name: "Local model" });
+  await card.getByRole("button", { name: "Remove", exact: true }).click();
+  await card.getByRole("button", { name: "Confirm remove" }).click();
+  await panel.getByRole("button", { name: "Choose a chat provider" }).click();
+  await expect(page.getByText(/This task is paused/)).toBeVisible();
+  await route.selectOption("");
+  await ask.click();
+  await expect(panel.getByRole("button", { name: "Cloud default" })).toBeVisible();
+  await expect(panel.getByLabel("Message")).toHaveValue("");
+  await other.close();
+});

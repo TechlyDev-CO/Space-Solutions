@@ -149,7 +149,7 @@ export function App() {
   const aiScope = remote ? `shop:${shopId}` : "local";
   const aiReady = auth === "in" && (!remote || Boolean(shopId));
   const [aiConnection, setAiConnection] = useState<Connection | null>(null);
-  const [connectOpen, setConnectOpen] = useState(false);
+  const [connectOpen, setConnectOpen] = useState<"default" | "router" | null>(null);
   const [connectNotice, setConnectNotice] = useState("");
   const [arrived, setArrived] = useState<Connection | null>(null);
   useEffect(() => {
@@ -174,7 +174,7 @@ export function App() {
     for (const name of ["connect", "code", "state", "error"]) clean.searchParams.delete(name);
     window.history.replaceState(null, "", clean.pathname + clean.search + clean.hash);
     void finishOpenRouterConnect(url).then((result) => {
-      setConnectOpen(true);
+      setConnectOpen("router");
       if (result.ok) {
         setConnectNotice("Connected. You can change the limit on OpenRouter.");
         setArrived({ provider: "openrouter", key: result.key, model: DEFAULT_MODEL.openrouter, label: "OpenRouter (one click)", remember: false });
@@ -211,7 +211,16 @@ export function App() {
     },
     openConnect: () => {
       setConnectNotice("");
-      setConnectOpen(true);
+      setConnectOpen("default");
+    },
+    openOpenRouter: () => {
+      setConnectNotice("");
+      setConnectOpen("router");
+    },
+    openRouting: () => {
+      setAskOpen(false);
+      setPlace({ id: "providers" });
+      window.scrollTo(0, 0);
     },
   };
 
@@ -535,7 +544,10 @@ export function App() {
     localStorage.removeItem("cabinet-studio-claude-key");
     clearConnection(aiScope);
     clearProviders(aiScope);
-    localStorage.removeItem(chatKey(aiScope));
+    const history = chatKey(aiScope);
+    for (const key of Object.keys(localStorage)) {
+      if (key === history || key.startsWith(history + ":")) localStorage.removeItem(key);
+    }
     setAiConnection(null);
     setBook(emptyBook());
     setAskOpen(false);
@@ -1159,6 +1171,7 @@ export function App() {
           guide={<Planner global={state.global} clients={state.clients} catalog={book.materials} savedMap={book.materialMap} busy={busy}
             onSave={(id,name,customer,job)=>createProject(id,name,"manual",customer,job)} />}
           sample={!remote}
+          savedSites={sync.savedSites}
           clients={state.clients}
           groups={state.clients.map((item) => ({
             client: item,
@@ -1195,6 +1208,7 @@ export function App() {
             if(target) openJob(target.clientId,id,surface==="designer"?"design":surface);
           }}
           workbook={workbook}
+          siteSaved={!remote || sync.savedSites?.[project.id] === book.details[project.id]?.site}
           key={project.id}
           projectId={project.id}
           start={start}
@@ -1502,9 +1516,10 @@ export function App() {
         )
       ) : null}
       <ConnectSheet
-        open={connectOpen}
+        open={!!connectOpen}
+        openRouter={connectOpen === "router"}
         notice={connectNotice}
-        onClose={() => setConnectOpen(false)}
+        onClose={() => setConnectOpen(null)}
         shopId={remote && shopId ? shopId : undefined}
         shopName={businessName}
       />

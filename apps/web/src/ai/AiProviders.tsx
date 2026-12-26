@@ -49,7 +49,7 @@ function stamp(result: Awaited<ReturnType<typeof testConnection>>, note?: string
  * Keys stay in this browser and go only to their own provider. Render inside AiContext.Provider.
  */
 export function AiProviders(): JSX.Element {
-  const { scope, connection: active, setConnection, openConnect } = useAi();
+  const { scope, connection: active, setConnection, openConnect, openOpenRouter } = useAi();
   const state = useSyncExternalStore(
     subscribeProviders,
     () => providerSnapshot(scope),
@@ -127,7 +127,7 @@ export function AiProviders(): JSX.Element {
               Test all connections
             </button>
           )}
-          <button type="button" className={btnPrimary} onClick={openConnect}>
+          <button type="button" className={btnPrimary} onClick={openOpenRouter}>
             Connect with OpenRouter
           </button>
         </div>
@@ -241,7 +241,7 @@ function ProviderCard(props: {
         id={saved.id}
         model={local && !models.includes(connection.model) ? "" : connection.model}
         models={models}
-        disabled={!!connection.via || (local && !models.length)}
+        disabled={busy || !!connection.via || (local && !models.length)}
         free={connection.provider !== "ollama" && saved.models.length === 0}
         onChange={props.onModel}
       />
@@ -329,6 +329,7 @@ function Routing(props: {
       <ul className="flex flex-col gap-3">
         {TASKS.map((task) => {
           const routed = props.providers.find((p) => p.id === props.routes[task.id]);
+          const unavailable = !!props.routes[task.id] && !routed;
           return (
             <li key={task.id} className="rounded-xl border border-line bg-panel p-4">
               <label className="flex flex-col gap-1">
@@ -336,9 +337,10 @@ function Routing(props: {
                 <span className="text-sm text-mute">{task.note}</span>
                 <select
                   className={inputCls}
-                  value={routed?.id ?? ""}
+                  value={props.routes[task.id] ?? ""}
                   onChange={(e) => props.onRoute(task.id, e.target.value || null)}
                 >
+                  {unavailable && <option value={props.routes[task.id]} disabled>Provider removed · Choose a provider</option>}
                   <option value="">Default ({props.defaultLabel})</option>
                   {props.providers.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -347,6 +349,7 @@ function Routing(props: {
                   ))}
                 </select>
               </label>
+              {unavailable && <p role="alert">This task is paused. Choose a provider or select Default to resume.</p>}
               {routed && props.failed(routed) && (
                 <p role="alert" className="text-sm text-warn">
                   The last check of this provider failed. Test it before relying on it.

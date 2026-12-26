@@ -49,8 +49,17 @@ const iconBtn = `inline-flex min-h-11 min-w-11 items-center justify-center round
 
 /** Conversation with the person's own AI. The tools are the same list the MCP server exposes. */
 export function AskPanel(props: AskPanelProps) {
-  const { scope, openConnect } = useAi();
-  const connection = useRoutedConnection("ask");
+  const { scope } = useAi();
+  const route = useRoutedConnection("ask");
+  // A change of recipient gets a fresh runtime, including attachments and pending approvals.
+  const historyKey = route.connection && route.providerId ? chatKey(scope) + ":" + route.providerId : null;
+  return <Conversation key={historyKey ?? "disconnected"} {...props} route={route} historyKey={historyKey} />;
+}
+
+function Conversation(props: AskPanelProps & { route: ReturnType<typeof useRoutedConnection>; historyKey: string | null }) {
+  const { historyKey, route: { connection, openConnect, missing } } = props;
+  const { scope } = useAi();
+  const [previous, setPrevious] = useState(() => !!historyKey && !!localStorage.getItem(chatKey(scope)));
   const latest = useRef(props);
   latest.current = props;
   const connectionRef = useRef(connection);
@@ -102,24 +111,40 @@ export function AskPanel(props: AskPanelProps) {
 
   const runtime = useLocalRuntime(adapter, { adapters });
 
-  // Keep the conversation for this scope. A save that doesn't fit (large images) is skipped.
+  // Never send a previous provider's messages through a new connection.
   useEffect(() => {
+    if (!historyKey) return;
     try {
-      const saved = localStorage.getItem(chatKey(scope));
+      const saved = localStorage.getItem(historyKey);
       if (saved) runtime.thread.import(JSON.parse(saved));
       else if (runtime.thread.getState().messages.length) runtime.thread.reset();
     } catch {
-      localStorage.removeItem(chatKey(scope));
+      localStorage.removeItem(historyKey);
     }
     return runtime.thread.subscribe(() => {
       if (runtime.thread.getState().isRunning) return;
       try {
-        localStorage.setItem(chatKey(scope), JSON.stringify(runtime.thread.export()));
+        localStorage.setItem(historyKey, JSON.stringify(runtime.thread.export()));
       } catch {
         // Too large to keep. The chat still works in this tab.
       }
     });
-  }, [runtime, scope]);
+  }, [runtime, historyKey]);
+
+  // Older chats do not identify their recipient. Let the user opt in before reusing one.
+  function loadPrevious() {
+    if (!historyKey || !connection) return;
+    const saved = localStorage.getItem(chatKey(scope));
+    if (!saved) return setPrevious(false);
+    try {
+      runtime.thread.import(JSON.parse(saved));
+      localStorage.setItem(historyKey, saved);
+      localStorage.removeItem(chatKey(scope));
+      setPrevious(false);
+    } catch {
+      setProposalError("Couldn’t load the previous chat. The saved copy is still in this browser.");
+    }
+  }
 
   function decide(approved: boolean) {
     const decision = adapter.decide(approved);
@@ -129,7 +154,7 @@ export function AskPanel(props: AskPanelProps) {
   function newChat() {
     adapter.reset();
     runtime.thread.reset();
-    localStorage.removeItem(chatKey(scope));
+    if (historyKey) localStorage.removeItem(historyKey);
   }
 
   return (
@@ -151,6 +176,12 @@ export function AskPanel(props: AskPanelProps) {
           <ThreadPrimitive.Viewport className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto px-3 py-3">
             <AuiIf condition={(state) => state.thread.messages.length === 0}>
               <p className="text-sm text-mute">Ask about this job, or attach a cut list, a photo or a PDF. A change waits for your approval.</p>
+              {previous && connection && (
+                <div className="text-sm text-mute">
+                  <p>Loading your previous chat will include its history in your next message to {connection.label}.</p>
+                  <button type="button" className={btnQuiet} onClick={loadPrevious}>Load previous chat</button>
+                </div>
+              )}
             </AuiIf>
             {props.shopId ? <Proposals shopId={props.shopId} onApprove={approveProposal} /> : null}
             {proposalError ? <p role="alert" className="text-[15px] text-warn">{proposalError}</p> : null}
@@ -165,7 +196,9 @@ export function AskPanel(props: AskPanelProps) {
               />
             ) : null}
           </ThreadPrimitive.Viewport>
-          {connection ? <Composer /> : <ConnectPrompt onConnect={openConnect} />}
+          {connection ? <Composer /> : missing ? (
+            <button type="button" className={btnPrimary} onClick={openConnect}>Choose a chat provider</button>
+          ) : <ConnectPrompt onConnect={openConnect} />}
         </ThreadPrimitive.Root>
       </aside>
     </AssistantRuntimeProvider>

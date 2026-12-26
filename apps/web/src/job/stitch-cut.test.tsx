@@ -8,7 +8,7 @@ import { SheetPlayer } from "../ui/SheetPlayer";
 import { TypeTiles } from "../ui/TypeTiles";
 import { CutStep } from "./CutStep";
 import { PiecesStep } from "./PiecesStep";
-import { SECTION_ART } from "./PieceArt";
+import { PiecePreview, SECTION_ART } from "./PieceArt";
 import { emptyDetails } from "../book";
 
 const settings = APP_DEFAULTS;
@@ -47,6 +47,8 @@ describe("stitch cut and pieces screens render", () => {
     expect(html).toContain("Open cut guide");
     expect(html).toContain('aria-haspopup="dialog"');
     expect(html).toContain("Edge banding");
+    expect(html).toContain("Unused area");
+    expect(html).toContain("per sheet");
     expect(html).toContain("Lock all pieces to grain");
     expect(html).toContain(">DXF<");
     expect(html).toContain(">CSV<");
@@ -93,6 +95,14 @@ describe("stitch cut and pieces screens render", () => {
     const tiles = Object.entries(SECTION_ART).map(([id, art]) => ({ id, label: id, icon: null, art }));
     const html = renderToStaticMarkup(createElement(TypeTiles, { name: "t", legend: "Kind", tiles, value: "doors", onChange: noop }));
     expect(html.match(/m5 12 5 5 9-10/g)).toHaveLength(1);
+  });
+
+  it("draws the grain along the length even when the preview turns the panel", () => {
+    const preview = (lengthIn: number, widthIn: number) =>
+      renderToStaticMarkup(createElement(PiecePreview, { lengthIn, widthIn, grain: true }));
+    expect(preview(10, 30)).toContain("M20 15V25");
+    expect(preview(30, 10)).toContain("M5 20H35");
+    expect(preview(1, 30)).toContain("M20 18V22");
   });
 
   it("plays a sheet", () => {

@@ -21,6 +21,7 @@ it("routes projects by the latest quote and installation", () => {
   expect(stageFor({ ...emptyDetails(), site: { complete: true } }, "accepted")).toBe("install");
   const checked = ["pack", "studs", "base", "upper", "scribe", "reveal"];
   expect(stageFor({ ...emptyDetails(), site: { complete: true, checked } }, "accepted")).toBe("done");
+  expect(stageFor({ ...emptyDetails(), site: { complete: true, checked } }, "accepted", false)).toBe("install");
 });
 it("exports cabinet center coordinates and dimensions in mm or meters, Z up", () => {
   const run = { width: 48, height: 60, depth: 16, thickness: 0.75, count: 2, shelves: 1, roomDepth: 96, doors: false };

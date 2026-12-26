@@ -2,7 +2,7 @@ import type { JobBook, JobDetails } from "./book";
 import type { JobPart } from "@cabinet-studio/shop";
 
 type Write = () => Promise<void>;
-export type SaveStatus = { pending: boolean; error?: string };
+export type SaveStatus = { pending: boolean; error?: string; savedSites?: Record<string, JobDetails["site"]> };
 
 export interface SiteWrite {
   revision: number;
@@ -19,6 +19,8 @@ interface Writers {
 export function shopSaves(initial: JobBook, writers: Writers, report: (status: SaveStatus) => void) {
   let observed = initial;
   const savedParts = { ...initial.parts };
+  // Site edits create a new object. Keep the last acknowledged reference until a write succeeds.
+  let savedSites = Object.fromEntries(Object.entries(initial.details).map(([id, details]) => [id, details.site]));
   const revisions = { ...initial.siteRevisions };
   const unconfirmed = new Map<string, string[]>();
   const pending = new Map<string, Write>();
@@ -26,7 +28,7 @@ export function shopSaves(initial: JobBook, writers: Writers, report: (status: S
   let tail = Promise.resolve();
 
   function notify() {
-    report({ pending: pending.size > 0, error: failed.values().next().value });
+    report({ savedSites, pending: pending.size > 0, error: failed.values().next().value });
   }
 
   function schedule(key: string, write: Write) {
@@ -64,6 +66,7 @@ export function shopSaves(initial: JobBook, writers: Writers, report: (status: S
         try {
           const revision = await writers.project(id, savedParts[id] === parts ? null : parts, details, write);
           if (details) {
+            if (savedSites[id] !== details.site) savedSites = { ...savedSites, [id]: details.site };
             revisions[id] = revision;
             unconfirmed.delete(id);
           }
@@ -80,6 +83,7 @@ export function shopSaves(initial: JobBook, writers: Writers, report: (status: S
     retry();
   }
 
+  notify();
   return {
     update,
     retry,

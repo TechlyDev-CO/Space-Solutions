@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PerspectiveCamera, Vector3 } from "three";
 import type { RunDesign } from "./design";
-import { freePose, heading, markerTransform, mixCam, resolveCam, resolveFov, tourStops } from "./tour";
+import { freePose, heading, markerTransform, mixCam, orbitPose, resolveCam, resolveFov, tourStops } from "./tour";
 
 const run: RunDesign = { width: 90, height: 84, depth: 14, roomDepth: 96, count: 3, shelves: 4, doors: false, thickness: 0.75 };
 
@@ -64,9 +64,30 @@ it("frames the full width in portrait and the tops of cabinets from above", () =
 it("keeps off-plan markers on the room edge in both plan views", () => {
   const angle = resolveCam(tourStops(run).find(s => s.id === "angle")!.pose, 16 / 9);
   expect(angle.eye[0]).toBeGreaterThan(run.width);
+  expect(angle.eye[2]).toBeGreaterThan(run.roomDepth);
   for (const scale of [1, 3.75]) {
     expect(markerTransform(angle, scale, run)).toBe(
-      `translate(${run.width * scale} ${angle.eye[2] * scale}) rotate(${heading(angle)})`
+      `translate(${run.width * scale} ${run.roomDepth * scale}) rotate(${heading(angle)})`
     );
+  }
+});
+
+it("keeps all eight corners in frame at each bay, the angle and steep orbits", () => {
+  const design = { ...run, doors: true };
+  const views = tourStops(design).filter(s => s.id !== "overhead").map(s => s.pose);
+  views.push(orbitPose(design, -75), orbitPose(design, 75));
+  for (const pose of views) for (const aspect of [360 / 640, 16 / 9]) {
+    const { eye, look, fov } = resolveCam(pose, aspect);
+    const camera = new PerspectiveCamera(fov, aspect, 0.05, 6000);
+    camera.position.set(...eye);
+    camera.lookAt(...look);
+    camera.updateMatrixWorld();
+    const [width, height, depth] = pose.bounds!;
+    const left = pose.left ?? 0;
+    for (const x of [left, left + width]) for (const y of [0, height]) for (const z of [0, depth]) {
+      const corner = new Vector3(x, y, z).project(camera);
+      expect(Math.abs(corner.x)).toBeLessThan(1);
+      expect(Math.abs(corner.y)).toBeLessThan(1);
+    }
   }
 });

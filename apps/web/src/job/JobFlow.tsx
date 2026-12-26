@@ -53,6 +53,7 @@ interface JobFlowProps {
   workbook?: ReturnType<typeof useWorkbook>;
   start: Start | null;
   remote: boolean;
+  siteSaved: boolean;
   locked: (path: SettingPath) => boolean;
   change: (path: SettingPath, value: unknown) => void;
   projectId: string;
@@ -360,6 +361,7 @@ export function JobFlow(props: JobFlowProps) {
         ) : null}
         {step === "install" && (
           <Install
+            siteSaved={props.siteSaved}
             scene={scene}
             details={details}
             onDetails={props.onDetails}

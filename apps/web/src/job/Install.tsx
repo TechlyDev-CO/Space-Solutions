@@ -7,12 +7,14 @@ import { btnPrimary, btnQuiet } from "../ui/cls";
 import { steps, readyForHandoff, type Installation } from "./installation";
 
 export function Install({
+  siteSaved,
   details,
   onDetails,
   image,
   onDesign,
   scene,
 }: {
+  siteSaved: boolean;
   scene?: Scene;
   details: JobDetails;
   onDetails: (d: JobDetails) => void;
@@ -40,7 +42,7 @@ export function Install({
             onClick={() => update({ complete: !complete })}
           >
             <CheckIcon className="size-4" />
-            {complete ? "Reopen install" : "Mark install complete"}
+            {complete ? (siteSaved ? "Reopen install" : "Cancel completion") : "Mark install complete"}
           </button>
         </div>
         <div className="studio-form my-5 grid gap-3 sm:grid-cols-2">
@@ -85,7 +87,7 @@ export function Install({
         ))}
         <p role="status" className="mt-4 text-sm text-mute">
           {complete
-            ? "Installation complete"
+            ? siteSaved ? "Installation complete" : "Completion has not been saved. Check the save status before handoff."
             : ready
               ? "Ready for handoff"
               : "Finish all steps and resolve open notes before handoff."}

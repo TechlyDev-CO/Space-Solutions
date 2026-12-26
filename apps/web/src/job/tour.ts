@@ -10,8 +10,9 @@ export interface Pose {
   look: Vec;
   up: Vec;
   fit?: [number, number];
-  /** Front-facing overview. Include every corner of the cabinet volume in perspective. */
+  /** Cabinet volume to frame, starting at the back wall and floor. */
   bounds?: Vec;
+  left?: number;
 }
 /** A resolved camera, with a concrete vertical field of view in degrees. */
 export interface Cam {
@@ -57,6 +58,7 @@ export function orbitPose(run: RunDesign, degrees: number): Pose {
     eye: [look[0] + radius * Math.sin(theta), look[1], look[2] + radius * Math.cos(theta)],
     look,
     up: UP,
+    bounds: [width, height, depth + (run.doors ? run.thickness : 0)],
     fit: [(width * Math.cos(theta) + depth * Math.abs(Math.sin(theta))) * 1.4, height * 1.5],
   };
 }
@@ -81,13 +83,18 @@ export function resolveCam(pose: Pose, aspect: number): Cam {
     let required = Math.max(pose.fit[0] / aspect, pose.fit[1]) / (2 * tangent);
     if (pose.bounds && dist > 0) {
       const [width, height, depth] = pose.bounds;
-      // The overview is centered on X and pitched about it, so both X extremes fit equally.
-      const sin = delta[1] / dist, cos = delta[2] / dist;
-      for (const y of [0, height]) for (const z of [0, depth]) {
-        const dy = y - pose.look[1], dz = z - pose.look[2];
-        const towardEye = sin * dy + cos * dz;
-        const vertical = Math.abs(cos * dy - sin * dz);
-        required = Math.max(required, towardEye + 1.05 * Math.max(width / (2 * aspect), vertical) / tangent);
+      const left = pose.left ?? 0;
+      // All volume views use world Y as up. Project each corner onto the camera axes,
+      // including its distance toward the eye, before moving back along the view ray.
+      const [nx, ny, nz] = delta.map((v) => v / dist);
+      const horizontal = Math.hypot(nx, nz);
+      const rx = nz / horizontal, rz = -nx / horizontal;
+      for (const x of [left, left + width]) for (const y of [0, height]) for (const z of [0, depth]) {
+        const dx = x - pose.look[0], dy = y - pose.look[1], dz = z - pose.look[2];
+        const towardEye = nx * dx + ny * dy + nz * dz;
+        const across = rx * dx + rz * dz;
+        const vertical = horizontal * dy - ny * (nx * dx + nz * dz) / horizontal;
+        required = Math.max(required, towardEye + 1.05 * Math.max(Math.abs(across) / aspect, Math.abs(vertical)) / tangent);
       }
     }
     if (dist > 0 && required > dist) {
@@ -171,6 +178,8 @@ export function tourStops(run: RunDesign): Stop[] {
         eye: [cx, eyeY, front + span * 0.55],
         look: [cx, h * 0.5, d * 0.5],
         up: UP,
+        left: starts[i],
+        bounds: [sizes[i], h, d + (doors ? t : 0)],
         fit: [Math.max(sizes[i] * 1.4, 30), h * 1.2],
       },
     });
@@ -184,6 +193,7 @@ export function tourStops(run: RunDesign): Stop[] {
       eye: [w + r * 0.45, eyeY, front + span * 0.85],
       look: [w * 0.4, h * 0.45, d * 0.35],
       up: UP,
+      bounds: [w, h, d + (doors ? t : 0)],
       fit: [w * 0.9, h * 1.2],
     },
   });

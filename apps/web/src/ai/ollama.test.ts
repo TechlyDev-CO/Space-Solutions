@@ -37,7 +37,8 @@ describe("normalizeOllamaUrl", () => {
 describe("listOllamaModels", () => {
   it("lists installed models from the local address only", async () => {
     const urls: string[] = [];
-    const fetcher = (async (url: string) => {
+    const fetcher = (async (url: string, init?: RequestInit) => {
+      expect(init?.signal).toBeInstanceOf(AbortSignal);
       urls.push(url);
       return json({ models: [{ name: "qwen2.5-coder:32b" }, { name: "llama3.2" }, {}] });
     }) as unknown as typeof fetch;

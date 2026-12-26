@@ -235,3 +235,41 @@ test("Team lets managers inspect, replace and remove an existing shared key", as
   await expect(page.getByText("Shared AI access removed for everyone in this shop.")).toBeVisible();
   expect(deleted).toBe(true);
 });
+
+test("the hosted OpenRouter shortcut opens the provider controls", async ({ page }) => {
+  await signedIn(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Menu" }).click();
+  await page.getByRole("button", { name: "AI providers" }).click();
+  await page.getByRole("button", { name: "Connect with OpenRouter" }).click();
+  const dialog = page.getByRole("dialog", { name: "Connect your AI" });
+  await expect(dialog.getByRole("tab", { name: "Use my key" })).toHaveAttribute("aria-selected", "true");
+  await expect(dialog.getByRole("button", { name: "Connect with OpenRouter" })).toBeVisible();
+});
+
+test("a rejected installation completion stays in Install until acknowledged", async ({ page }) => {
+  await signedIn(page);
+  let reject = true;
+  await page.route("**/rest/**", async route => {
+    const table = new URL(route.request().url()).pathname.split("/").at(-1);
+    if (table === "save_cabinet_parts") {
+      return reject ? route.fulfill({ status: 409, json: { code: "P4091" } }) : route.fulfill({ json: 1 });
+    }
+    if (table !== "projects") return route.fallback();
+    const site = { checked: ["pack", "studs", "base", "upper", "scribe", "reveal"] };
+    return route.fulfill({ json: [{ id: 1, client_id: 1, business_id: 1, name: "Library", settings: {}, locks: [], job_details: {
+      site, pieces: {}, hardware: [], sheetPick: {}, customSheets: {},
+    } }] });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Site checklist" }).click();
+  await page.getByRole("button", { name: "Mark install complete" }).click();
+  await expect(page.getByText(/Installation changed in another session/)).toBeVisible();
+  await expect(page.getByText(/Completion has not been saved/)).toBeVisible();
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: /Projects/ }).click();
+  await expect(page.locator(".gallery-card [data-stage]")).toHaveAttribute("data-stage", "install");
+  await expect(page.getByRole("button", { name: "Complete", exact: true })).toHaveCount(0);
+  reject = false;
+  await page.getByRole("button", { name: "Retry save" }).click();
+  await expect(page.locator(".gallery-card [data-stage]")).toHaveAttribute("data-stage", "done");
+});

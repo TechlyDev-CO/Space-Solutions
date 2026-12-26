@@ -165,9 +165,9 @@ export function CutStep({
               />
             ) : null}
             <Kpi
-              label="Offcut"
+              label="Unused area"
               value={`${mine.offcutPct}%`}
-              note={active.result.estimateOnly ? "Estimated" : `largest ${areaText(mine.largestOffcutSqIn, metric)}`}
+              note={active.result.estimateOnly ? "Estimated" : `up to ${areaText(mine.largestOffcutSqIn, metric)} per sheet`}
             />
           </dl>
           <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center print:hidden">

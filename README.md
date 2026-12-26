@@ -18,11 +18,13 @@ Project details, files, tasks and the client quote link are under **More**.
 - In **Design**, choose **Split view** to follow the walkthrough on the floor plan. You can save the floor plan or export the generated cabinet geometry as a FreeCAD macro or Blender script. Check dimensions in your CAD software before fabrication.
 - In **Materials & rates → Prices**, choose Company, Client or Project before editing. A reset previews the inherited settings. Choose **Save changes** to apply them. Job-specific material prices remain on the job.
 - In **Cost & Joist**, choose **Review quote** to check the client version before creating a link. A booking deposit and lead time appear on the quote and PDF when set. The deposit is part of the total. The client can review the checklist and accept or decline. Checklist ticks stay on the open page.
-- In **Site Install**, schedule the visit, assign the lead technician and log punch list items. Check each installation step and resolve all open items to enable **Mark install complete**. If another session changes the installation, a stale save is blocked. Copy unsaved edits before reloading and reconcile them with the latest checklist.
+- In **Site Install**, schedule the visit, assign the lead technician and log punch list items. Check each installation step and resolve all open items to enable **Mark install complete**. In a hosted shop, the project stays under **Install** until the server confirms the save. If another session changes the installation, a stale save is blocked. Copy unsaved edits before reloading and reconcile them with the latest checklist.
 
 ## AI providers
 
 Open **Menu → AI providers** to test a connection, choose a model and assign providers to chat, layout suggestions and estimate review. **Review with AI** sends the estimate line items, quantities, costs and missing rates to the chosen provider when you click it. Review suggestions leave your rates and totals unchanged.
+
+If an assigned provider disappears, that task pauses until you choose another provider or **Default**. Chat history stays separate for each saved connection. Use **Load previous chat** to include a conversation from an older version in your next message to the selected provider.
 
 Use a provider API key, OpenRouter sign-in or a local Ollama model. Personal subscriptions and CLI sessions cannot be used as API keys. Remembered keys are stored unencrypted in this browser. Sign out to clear the current shop’s saved connections. For Ollama, allow the app origin in `OLLAMA_ORIGINS` and use localhost or 127.0.0.1 on port 11434.
 
