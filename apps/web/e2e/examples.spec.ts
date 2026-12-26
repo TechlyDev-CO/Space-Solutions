@@ -21,6 +21,7 @@ test("open a mapped CUT job and compare cabinet cost with the client PDF", async
   await expect(page.getByRole("tab", { name: /White · 2 sheets/ })).toBeVisible();
   await page.getByRole("tab", { name: /Maple · 1 sheet/ }).click();
   await page.getByRole("button", { name: /Review costs/ }).click();
+  await expect(page.getByRole("button", { name: "Review with AI" })).toHaveCount(0);
   const summary = page.getByRole("region", { name: "Pricing summary" });
   await expect(summary).toContainText(/Cabinet cost\s*\$276\.59/);
   await page.getByRole("button", { name: "Quote", exact: true }).click();

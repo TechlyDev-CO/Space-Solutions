@@ -4,6 +4,8 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/geist";
+@import "@fontsource-variable/outfit";
+@import "@fontsource-variable/geist-mono";
 @import "./ui/tokens.css";
 
 @custom-variant dark (&:is(.dark *));
@@ -17,7 +19,7 @@
   --card-foreground: var(--ink);
   --popover: var(--panel);
   --popover-foreground: var(--ink);
-  --primary: light-dark(#2f6f5e, #5fb39a);
+  --primary: light-dark(#004349, #92d1d9);
   --primary-foreground: light-dark(#ffffff, #0e1512);
   --secondary: var(--ply);
   --secondary-foreground: var(--ink);
@@ -29,7 +31,7 @@
   --border: var(--edge);
   --input: var(--edge);
   --ring: var(--saw);
-  --chart-1: #2f6f5e;
+  --chart-1: #004349;
   --chart-2: #b7834b;
   --chart-3: #4a78b5;
   --chart-4: #8b5fb0;
@@ -55,7 +57,7 @@
   --card-foreground: #f4efe6;
   --popover: #1d1a15;
   --popover-foreground: #f4efe6;
-  --primary: #5fb39a;
+  --primary: #92d1d9;
   --primary-foreground: #0e1512;
   --secondary: #2a241b;
   --secondary-foreground: #f4efe6;
@@ -67,7 +69,7 @@
   --border: #8a8072;
   --input: #8a8072;
   --ring: #ff5a1f;
-  --chart-1: #5fb39a;
+  --chart-1: #92d1d9;
   --chart-2: #c99a62;
   --chart-3: #7aa2d6;
   --chart-4: #b794d4;
@@ -75,7 +77,7 @@
   --wood: #c99a62;
   --sidebar: #2a241b;
   --sidebar-foreground: #f4efe6;
-  --sidebar-primary: #5fb39a;
+  --sidebar-primary: #92d1d9;
   --sidebar-primary-foreground: #0e1512;
   --sidebar-accent: #4a4034;
   --sidebar-accent-foreground: #f4efe6;

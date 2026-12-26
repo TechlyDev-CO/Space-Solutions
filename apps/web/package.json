@@ -16,6 +16,8 @@
     "@assistant-ui/react": "^0.15.44",
     "@aws-amplifygen3/backend-client-js": "^1.0.0",
     "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource-variable/geist-mono": "^5.3.1",
+    "@fontsource-variable/outfit": "^5.3.1",
     "@openrouter/ai-sdk-provider": "^3.1.0",
     "ai": "^7.1.15",
     "class-variance-authority": "^0.7.1",

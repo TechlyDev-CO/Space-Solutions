@@ -17,6 +17,7 @@ import type { JobPart } from "@cabinet-studio/shop";
 import { createShopAdapter, type PendingChange } from "../ai/adapter";
 import { attachmentAdapter } from "../ai/attachments";
 import { useAi } from "../ai/context";
+import { useRoutedConnection } from "../ai/useConnection";
 import { ApprovalCard } from "../ui/ApprovalCard";
 import { btnPrimary, btnQuiet, focusRing } from "../ui/cls";
 import type { Proposal } from "../ai/shopApi";
@@ -48,7 +49,8 @@ const iconBtn = `inline-flex min-h-11 min-w-11 items-center justify-center round
 
 /** Conversation with the person's own AI. The tools are the same list the MCP server exposes. */
 export function AskPanel(props: AskPanelProps) {
-  const { connection, scope, openConnect } = useAi();
+  const { scope, openConnect } = useAi();
+  const connection = useRoutedConnection("ask");
   const latest = useRef(props);
   latest.current = props;
   const connectionRef = useRef(connection);

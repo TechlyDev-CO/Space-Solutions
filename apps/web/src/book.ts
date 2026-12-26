@@ -38,6 +38,7 @@ export interface AskRecord extends Proposal {
 }
 
 export interface PieceNote {
+  sourceFile?: string;
   section: string;
   materialId?: string;
   colorId?: string;
@@ -76,6 +77,7 @@ export interface SavedGuide {
 }
 
 export interface JobDetails {
+  site?: import("./job/installation").Installation;
   joistReference?: string;
   /** A workbook layout can be reused only after verification against every current piece. */
   savedGuide?: SavedGuide;
@@ -86,6 +88,7 @@ export interface JobDetails {
   installationQty?: number;
   prices?: Record<string, number>;
   quoteName: string;
+  leadTime?: string;
   phone: string;
   address: string;
   boxMaterialId: string;
@@ -103,6 +106,8 @@ export interface JobDetails {
 }
 
 export interface JobBook {
+  /** Hosted revisions read alongside job details when opening this shop. */
+  siteRevisions?: Record<string, number>;
   parts: Record<string, JobPart[]>;
   documents: DocNote[];
   pictures: PictureJob[];

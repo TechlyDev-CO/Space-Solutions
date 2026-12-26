@@ -1,5 +1,8 @@
+import { proposalTerms } from "./job/proposal";
+import { clearProviders, identityOf, loadProviders, removeProvider, upsertProvider } from "./ai/providers";
 import { useWorkbook } from "./cutting/useWorkbook";
 import { PublishDialog } from "./access/ManageAccess";
+import { AiProviders } from "./ai/AiProviders";
 import { Planner } from "./guided/Planner";
 import type { GuidedJob } from "./guided/draft";
 import { Work } from "./Work";
@@ -51,7 +54,7 @@ import { ShopAiPanel } from "./ai/ShopAiPanel";
 import { ConnectSheet } from "./ai/ConnectSheet";
 import { ConnectorConsent } from "./ai/ConnectorConsent";
 import { AiContext, type AiContextValue } from "./ai/context";
-import { clearConnection, loadConnection, migrateLegacyKey, saveConnection } from "./ai/connections";
+import { connectionKey, clearConnection, loadConnection, migrateLegacyKey, saveConnection } from "./ai/connections";
 import { DEFAULT_MODEL } from "./ai/model";
 import { finishOpenRouterConnect, isOpenRouterCallback } from "./ai/openrouter";
 import type { Connection } from "./ai/types";
@@ -62,11 +65,12 @@ import { JobFlow, type ProjectSurface } from "./job/JobFlow";
 import { MaterialsScreen } from "./job/MaterialsScreen";
 import { sceneFor } from "./job/Presentation";
 import { runJob } from "./job/run-job";
-import { AgentsPanel, ClientScreen, ClientsScreen, ShopPrices, ShopScreen, type ShopTab } from "./screens";
+import { ScopeSettings } from "./ScopeSettings";
+import { AgentsPanel, ClientScreen, ClientsScreen, ShopScreen, type ShopTab } from "./screens";
 
 type Notice = { tone: "info" | "error"; text: string };
 type Place =
-  | { id: "projects" | "work" | "clients" | "project" | "client" | "cutlist" | "import" | "estimate" | "quote" | "design" | "ask" | "members" | "materials" }
+  | { id: "providers" | "projects" | "work" | "clients" | "project" | "client" | "cutlist" | "import" | "estimate" | "quote" | "design" | "ask" | "members" | "materials" }
   | { id: "shop"; tab?: ShopTab; step?: number }
   | { id: "guide"; scope: Scope; step: number }
   | { id: "expert"; scope: Scope };
@@ -76,6 +80,7 @@ function emptyState(): WorkspaceState {
 }
 
 function navOf(place: Place): NavId {
+  if(place.id==="providers")return "providers";
   if(place.id==="work")return "work";
   if (place.id === "clients" || place.id === "client") return "clients";
   if (place.id === "shop" || place.id === "members" || place.id === "materials") return "shop";
@@ -114,6 +119,7 @@ export function App() {
     return ensureSample(loaded.materials.length ? loaded : { ...loaded, materials: sampleMaterials() });
   });
   const [shopId, setShopId] = useState("");
+  const [creating, setCreating] = useState(false);
   const [guiding, setGuiding] = useState(false);
   const [members, setMembers] = useState<Array<{ userId: string; role: string }>>([]);
   const [pendingShare,setPendingShare] = useState<SentQuote>();
@@ -148,7 +154,17 @@ export function App() {
   const [arrived, setArrived] = useState<Connection | null>(null);
   useEffect(() => {
     if (!aiReady) return setAiConnection(null);
-    setAiConnection(loadConnection(aiScope) ?? migrateLegacyKey(aiScope));
+    const saved = loadConnection(aiScope) ?? migrateLegacyKey(aiScope);
+    // Migrate only from the actual default store, never from a stale React render.
+    if (saved && !loadProviders(aiScope).providers.some(p => identityOf(p.connection) === identityOf(saved))) {
+      upsertProvider(aiScope, saved);
+    }
+    setAiConnection(saved);
+    const refresh = (event: StorageEvent) => {
+      if (!event.key || event.key === connectionKey(aiScope)) setAiConnection(loadConnection(aiScope));
+    };
+    window.addEventListener("storage", refresh);
+    return () => window.removeEventListener("storage", refresh);
   }, [aiReady, aiScope]);
   useEffect(() => {
     const url = new URL(window.location.href);
@@ -174,6 +190,7 @@ export function App() {
   useEffect(() => {
     if (!arrived || !aiReady) return;
     saveConnection(aiScope, arrived);
+    upsertProvider(aiScope, arrived);
     setAiConnection(arrived);
     setArrived(null);
   }, [arrived, aiReady, aiScope]);
@@ -181,8 +198,15 @@ export function App() {
     scope: aiScope,
     connection: aiConnection,
     setConnection: (next) => {
-      if (next) saveConnection(aiScope, next);
-      else clearConnection(aiScope);
+      if (next) {
+        saveConnection(aiScope, next);
+        upsertProvider(aiScope, next);
+      }
+      else {
+        clearConnection(aiScope);
+        const saved = aiConnection && loadProviders(aiScope).providers.find(p => identityOf(p.connection) === identityOf(aiConnection));
+        if (saved) removeProvider(aiScope, saved.id);
+      }
       setAiConnection(next);
     },
     openConnect: () => {
@@ -265,7 +289,7 @@ export function App() {
     setOwner(shop.owner);
     setSync({pending:false});
     saves.current = shopSaves(loaded, {
-      project: (id, parts, details) => replaceParts(shop.businessId, id, parts, details),
+      project: (id, parts, details, write) => replaceParts(shop.businessId, id, parts, details, write),
       catalog: snapshot => saveCatalog(shop.businessId, snapshot),
     }, setSync);
     setBook(loaded);
@@ -510,6 +534,7 @@ export function App() {
     localStorage.removeItem("cabinet-studio-claude-chat");
     localStorage.removeItem("cabinet-studio-claude-key");
     clearConnection(aiScope);
+    clearProviders(aiScope);
     localStorage.removeItem(chatKey(aiScope));
     setAiConnection(null);
     setBook(emptyBook());
@@ -632,6 +657,7 @@ export function App() {
       setState(current => ({ ...current, projects: [...current.projects, created], clientId, projectId: created.id }));
       setRenderRequest(false);
       setFocusDiscussion("");
+      setCreating(false);
       setSurface(mode === "tasks" ? "tasks" : mode === "present" ? "design" : mode === "design" ? "designer" : "pieces");
       setStart(guided || mode==="tasks"||mode==="present"?null:mode);
       setPlace({ id: "project" });
@@ -660,7 +686,7 @@ export function App() {
 
   function jobDetails(projectId: string): JobDetails {
     const stored = book.details[projectId] ?? emptyDetails();
-    const first = jobMaterials()[0];
+    const first = jobMaterials(projectId)[0];
     if (!first || stored.boxMaterialId) return stored;
     const color = first.colors[0]?.id ?? "";
     return { ...stored, boxMaterialId: first.id, boxColorId: color, frontMaterialId: first.id, frontColorId: color };
@@ -692,7 +718,8 @@ export function App() {
       setNotice({tone:"error",text:"Resolve the missing items in Price before creating a quote."});
       return;
     }
-    const quote=quoteFromJob(details.quoteName.trim() || project.name,estimate);
+    const quote = quoteFromJob(details.quoteName.trim() || project.name, estimate);
+    quote.notes.push(...proposalTerms(estimate.total, settings.quote.depositPct, details.leadTime));
     const sent: SentQuote = {
       token: crypto.randomUUID(), projectId: project.id, projectName: quote.projectName, status: "sent", quote,
       scene: sceneFor(details,jobMaterials(project.id)),
@@ -1043,11 +1070,35 @@ export function App() {
         ? resolveSettings({ defaults: APP_DEFAULTS, global: state.global }).settings.cutting.goalOrder
         : resolveSettings({ defaults: APP_DEFAULTS, global: state.global, client: client.layer }).settings.cutting.goalOrder;
 
+  function openJob(clientId:string, projectId:string, view:ProjectSurface = "pieces") {
+    setStart(null);
+    setGuiding(false);
+    setRenderRequest(false);
+    setState(current => ({...current, clientId, projectId}));
+    setFocusDiscussion("");
+    setSurface(view);
+    setPlace({id:"project"});
+    window.scrollTo(0,0);
+  }
+  function newProject() {
+    setPlace({id:"projects"});
+    setGuiding(false);
+    setCreating(true);
+  }
+
   return (
     <AiContext.Provider value={ai}>
     <Shell
       section={navOf(place)}
+      active={place.id !== "project" ? undefined : surface === "install" ? "install" : surface === "design" || surface === "designer" ? "design" : "cut"}
+      onJob={view => {
+        const target = project ?? state.projects[0];
+        if (target) openJob(target.clientId,target.id,view);
+        else newProject();
+      }}
+      onNew={newProject}
       onNavigate={(id) => {
+        window.scrollTo(0,0);
         setGuiding(false);
         if (id === "shop") setPlace({ id: "shop", tab: "materials" });
         else setPlace({ id });
@@ -1088,6 +1139,7 @@ export function App() {
         </div>
       ) : sync.pending && <span className="saving" role="status">Saving…</span>}
       {notice ? <Notice notice={notice} /> : null}
+      {place.id === "providers" && <AiProviders />}
       {place.id === "work" && <Work projects={state.projects} onPreview={appendPreview} onOpen={(id,discussion)=>{
         const target=state.projects.find(p=>p.id===id);
         if(!target)return;
@@ -1099,6 +1151,8 @@ export function App() {
       }}/>}
       {place.id === "projects" ? (
         <ProjectsScreen
+          creating={creating}
+          setCreating={setCreating}
           currentId={state.projectId}
           guiding={guiding}
           onGuide={setGuiding}
@@ -1110,27 +1164,18 @@ export function App() {
             client: item,
             projects: state.projects
               .filter((job) => job.clientId === item.id)
-              .map((job) => ({
-                project: job,
-                line: jobLine(
-                  resolveSettings({
-                    defaults: APP_DEFAULTS,
-                    global: state.global,
-                    client: item.layer,
-                    project: job.layer,
-                  }).settings,
-                ),
-              })),
+              .map((job) => {
+                const settings = resolveSettings({defaults: APP_DEFAULTS, global:state.global, client:item.layer, project:job.layer}).settings;
+                return {
+                  project:job,
+                  line:jobLine(settings),
+                  run:()=>runJob(book.parts[job.id] ?? [], jobDetails(job.id), jobMaterials(job.id), settings),
+                };
+              }),
           }))}
           book={book}
           busy={busy}
-          onOpen={(clientId, projectId) => {
-            setStart(null);
-            setState((current) => ({ ...current, clientId, projectId }));
-            setFocusDiscussion("");
-            setSurface("pieces");
-            setPlace({ id: "project" });
-          }}
+          onOpen={openJob}
           onCreate={createProject}
           onReset={() => {
             setState(seedState());
@@ -1142,6 +1187,13 @@ export function App() {
       ) : null}
       {place.id === "project" && client && project && effectiveOf("project") ? (
         <JobFlow
+          projects={state.projects.map(job => ({
+            id: job.id, name: job.name, client: state.clients.find(item => item.id === job.clientId)?.name,
+          }))}
+          onSwitch={id=>{
+            const target = state.projects.find(p=>p.id===id);
+            if(target) openJob(target.clientId,id,surface==="designer"?"design":surface);
+          }}
           workbook={workbook}
           key={project.id}
           projectId={project.id}
@@ -1248,7 +1300,9 @@ export function App() {
               onDone={() => setPlace({ id: "projects" })}
             />
           ) : null}
-          {place.tab === "prices" ? <ShopPrices settings={effectiveOf("shop")!} expert={expert} /> : null}
+          {place.tab === "prices" ? <ScopeSettings owner={owner} clients={state.clients} projects={state.projects}
+            client={client} project={project} effective={effectiveOf} baseline={baselineOf} locked={lockedOf} apply={apply}
+            select={(clientId, projectId) => setState(current => ({ ...current, clientId, projectId }))} /> : null}
           {place.tab === "materials" ? <MaterialsScreen readOnly={!owner} mode="materials" units={effectiveOf("shop")!.units} onUnits={(units) => setUnits("shop", units)} materials={jobMaterials()} onChange={(materials) => setBook((current) => ({ ...current, materials }))} /> : null}
           {place.tab === "book" ? <MaterialsScreen readOnly={!owner} mode="book" units={effectiveOf("shop")!.units} onUnits={(units) => setUnits("shop", units)} materials={jobMaterials()} onChange={(materials) => setBook((current) => ({ ...current, materials }))} /> : null}
           {place.tab === "settings" ? (
