@@ -1,5 +1,6 @@
 import { bytes,loadGuide } from "./saved";
 import { makePlan, type Snapshot } from "./plan";
+import type { InheritedProgress } from "./progress";
 import { mountGuide } from "./player";
 import shell from "./shell.html?raw";
 import "./player.css";
@@ -35,11 +36,16 @@ function offerProgress(plan: ReturnType<typeof makePlan>, id: string, value: str
   }
 }
 
-async function openGuide(): Promise<{ id: string; snapshot: Snapshot }> {
+async function openGuide(): Promise<{ id: string; snapshot: Snapshot; inherited?: InheritedProgress }> {
   if (location.hash === "#local" && window.parent !== window) {
     // Only the same-origin workspace can supply an unsaved plan. No upload or
     // persistent copy of project data is needed to use the player.
-    const { snapshot, projectId, progressId } = await new Promise<{ snapshot: Snapshot; projectId: string; progressId?:string }>((resolve, reject) => {
+    const { snapshot, projectId, progressId, inherited } = await new Promise<{
+      snapshot: Snapshot;
+      projectId: string;
+      progressId?: string;
+      inherited?: InheritedProgress;
+    }>((resolve, reject) => {
       const timeout = setTimeout(() => reject(new Error("Workspace unavailable")), 10000);
       function receive(event: MessageEvent) {
         if (event.origin !== location.origin || event.source !== window.parent || event.data?.type !== "cut-plan")
@@ -51,7 +57,7 @@ async function openGuide(): Promise<{ id: string; snapshot: Snapshot }> {
       window.addEventListener("message", receive);
       window.parent.postMessage("cut-guide-ready", location.origin);
     });
-    if (progressId && /^[a-f0-9-]{36}$/.test(progressId)) return {id:progressId, snapshot};
+    if (progressId && /^[a-f0-9-]{36}$/.test(progressId)) return { id: progressId, snapshot, inherited };
     const data = new TextEncoder().encode(JSON.stringify([projectId, snapshot.sheets, snapshot.kerf, snapshot.trim]));
     const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
     return { id: btoa(String.fromCharCode(...digest)), snapshot };
@@ -76,7 +82,7 @@ function download(id: string, name: string, type: string, content?: string) {
 async function start() {
   root.innerHTML = "<main><h1>Opening cut guide…</h1></main>";
   try {
-    const { id, snapshot } = await openGuide();
+    const { id, snapshot, inherited } = await openGuide();
     const plan = makePlan(snapshot);
     const [fragment, progress] = location.hash.split("~");
     if (progress && progress.length < 32000 && fragment !== "#local") {
@@ -92,7 +98,7 @@ async function start() {
       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       snapshot.excel,
     );
-    mountGuide(plan, id);
+    mountGuide(plan, id, new URLSearchParams(location.search).has("layouts"), inherited);
   } catch {
     root.innerHTML =
       "<main><h1>Couldn’t open this cut guide</h1><p>This private link may have changed. Sign in and open the saved plan from your project.</p><a href='/'>Go to sign in</a> <button>Try again</button></main>";
