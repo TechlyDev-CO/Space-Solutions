@@ -9,6 +9,19 @@ export type GoalKey = (typeof GOAL_KEYS)[number];
 
 export type CuttingMode = "panel_saw" | "cnc" | "subcontract";
 
+/** What kind of piece it is. Projects, the piece list and the cam rule all use these ids. */
+export const PIECE_TYPES = [
+  { id: "horizontals", label: "Horizontals" },
+  { id: "fixed", label: "Fixed shelves" },
+  { id: "verticals", label: "Verticals" },
+  { id: "doors", label: "Doors and fronts" },
+  { id: "drawers", label: "Drawer boxes" },
+  { id: "corners", label: "Corner shelves" },
+  { id: "other", label: "Other" },
+] as const;
+
+export type PieceType = (typeof PIECE_TYPES)[number]["id"];
+
 export type InstallationMethod = "per_box" | "per_linear_ft" | "per_hour" | "flat";
 
 export interface Settings {
@@ -44,6 +57,12 @@ export interface Settings {
   band: {
     pricePerFt: number | null;
     defaultEdges: "front" | "all" | "none";
+  };
+  cams: {
+    /** Piece types joined with cams. Empty means this shop, client or project uses none. */
+    types: PieceType[];
+    perPiece: number;
+    price: number | null;
   };
   buy: {
     perSheet: number | null;
@@ -97,6 +116,9 @@ export type SettingPath =
   | "pricing.areaWastePct"
   | "band.pricePerFt"
   | "band.defaultEdges"
+  | "cams.types"
+  | "cams.perPiece"
+  | "cams.price"
   | "buy.perSheet"
   | "quote.validDays"
   | "quote.depositPct"
@@ -159,6 +181,9 @@ export const SETTING_PATHS: SettingPath[] = [
   "pricing.areaWastePct",
   "band.pricePerFt",
   "band.defaultEdges",
+  "cams.types",
+  "cams.perPiece",
+  "cams.price",
   "buy.perSheet",
   "quote.validDays",
   "quote.depositPct",

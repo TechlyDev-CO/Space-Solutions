@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { settingEntry, type Settings, type SettingPath } from "@cabinet-studio/settings";
 import type { Change, Scope } from "./guide";
+import { MAX_CAMS } from "./job/cams";
 import { btnPrimary, btnQuiet } from "./ui/cls";
+import { SetField } from "./ui/SetField";
 import Rotate from "lucide-react/icons/rotate-ccw";
 import Save from "lucide-react/icons/save";
 import Factory from "lucide-react/icons/factory";
@@ -12,6 +14,7 @@ const groups: [string, SettingPath[]][] = [
   ["Markup, deposit & tax", ["pricing.markup", "quote.discountPct", "quote.depositPct", "quote.taxPct"]],
   ["Shop labor", ["labor.ratePerHour", "labor.minutesPerCut", "labor.minutesPerPart", "buy.perSheet"]],
   ["Installation", ["installation.enabled", "installation.method", "installation.rate"]],
+  ["Cams", ["cams.types", "cams.perPiece", "cams.price"]],
   ["Material & waste", ["pricing.chargeMaterialBy", "pricing.areaWastePct"]],
   [
     "Sheets & cutting",
@@ -45,9 +48,12 @@ type Props = {
   apply: (scope: Scope, changes: Change[]) => void;
 };
 
+const isSet = (path: SettingPath) => settingEntry(path)!.type === "set";
+
 function field(settings: Settings, path: SettingPath) {
   const [group, key] = path.split(".");
   const value = (settings[group as keyof Settings] as Record<string, unknown>)[key];
+  if (isSet(path)) return (value as string[]).join();
   return String((Array.isArray(value) ? value[0] : value) ?? "");
 }
 
@@ -72,7 +78,9 @@ export function ScopeSettings(props: Props) {
       const raw = draft[path]!;
       const type = settingEntry(path)!.type;
       let value: unknown = raw;
-      if (raw === "" || raw === field(baseline, path)) value = undefined;
+      // A set with nothing in it is a choice of its own. Any other blank inherits.
+      if (raw === field(baseline, path) || (raw === "" && type !== "set")) value = undefined;
+      else if (type === "set") value = raw ? raw.split(",") : [];
       else if (type === "number") value = Number(raw);
       else if (type === "bool") value = raw === "true";
       else if (type === "list") value = [raw, ...settings.cutting.goalOrder.filter((item) => item !== raw)];
@@ -209,8 +217,24 @@ export function ScopeSettings(props: Props) {
                 </div>
               </>
             )}
+            {paths.filter(isSet).map((path) => {
+              const entry = settingEntry(path)!;
+              const value = draft[path] ?? field(settings, path);
+              return (
+                <div key={path} className="mb-4">
+                  <SetField
+                    label={entry.label + (props.locked(scope, path) ? " · Locked" : "")}
+                    help={entry.help}
+                    options={entry.options!}
+                    value={value ? value.split(",") : []}
+                    disabled={disabled(path)}
+                    onChange={(next) => edit({ [path]: next.join() })}
+                  />
+                </div>
+              );
+            })}
             <div className="studio-form grid grid-cols-2 items-end gap-3 md:grid-cols-4">
-              {paths.map((path) => {
+              {paths.filter((path) => !isSet(path)).map((path) => {
                 const entry = settingEntry(path)!;
                 const value = draft[path] ?? field(settings, path);
                 const options =
@@ -243,9 +267,9 @@ export function ScopeSettings(props: Props) {
                       <input
                         {...common}
                         type="number"
-                        step="any"
+                        step={path === "cams.perPiece" ? 1 : "any"}
                         min={path === "stock.sheetLengthIn" || path === "stock.sheetWidthIn" ? 0.001 : 0}
-                        max={path.startsWith("quote.") ? 100 : undefined}
+                        max={path === "cams.perPiece" ? MAX_CAMS : path.startsWith("quote.") ? 100 : undefined}
                         placeholder={field(baseline, path) || "Enter rate"}
                       />
                     )}

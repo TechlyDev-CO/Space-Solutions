@@ -1,4 +1,4 @@
-import { priceKey, type Material } from "@cabinet-studio/settings";
+import { PIECE_TYPES, priceKey, type Material } from "@cabinet-studio/settings";
 import { SAMPLE_RATES } from "@cabinet-studio/shop";
 
 function sheet(id: string, lengthIn: number, widthIn: number, trimIn = 0) {
@@ -81,14 +81,7 @@ export function sampleMaterials(): Material[] {
   ];
 }
 
-export const PIECE_SECTIONS = [
-  { id: "horizontals", label: "Horizontals" },
-  { id: "verticals", label: "Verticals" },
-  { id: "doors", label: "Doors and fronts" },
-  { id: "drawers", label: "Drawer boxes" },
-  { id: "corners", label: "Corner shelves" },
-  { id: "other", label: "Other" },
-] as const;
+export const PIECE_SECTIONS = PIECE_TYPES;
 
 export function sectionLabel(id: string): string {
   return PIECE_SECTIONS.find((section) => section.id === id)?.label ?? id;

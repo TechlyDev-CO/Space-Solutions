@@ -42,6 +42,8 @@ export interface PieceNote {
   section: string;
   materialId?: string;
   colorId?: string;
+  /** Cams on one of this piece. Absent means the cam rule in settings decides; 0 means none. */
+  cams?: number;
   /** Its place in the calculator sheets, once it was typed or edited there. */
   sheet?: SheetNote;
 }

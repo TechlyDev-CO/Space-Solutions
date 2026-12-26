@@ -149,7 +149,7 @@ const TOOL_FIELDS: Record<string, { properties: Record<string, { type?: "string"
   "materials.add_sheet": { properties: { materialId: str("Material id"), lengthIn: numArg("Length in inches"), widthIn: numArg("Width in inches"), sheetId: str("Optional sheet id") }, required: ["materialId", "lengthIn", "widthIn"] },
   "materials.set_price": { properties: { materialId: str("Material id"), colorId: str("Color id"), sheetId: str("Sheet id"), price: numArg("Dollars per sheet. Omit to clear the price.") }, required: ["materialId", "colorId", "sheetId"] },
   "settings.get": { properties: { key: str("Setting key, such as stock.kerfIn") }, required: ["key"] },
-  "settings.set": { properties: { key: str("Setting key, such as stock.kerfIn"), value: { description: "New value. Use a number for sizes and prices, true or false for a switch, and text for a choice." } }, required: ["key", "value"] },
+  "settings.set": { properties: { key: str("Setting key, such as stock.kerfIn"), value: { description: "New value. Use a number for sizes and prices, true or false for a switch, text for a choice, and a list for cams.types, such as fixed for fixed shelves." } }, required: ["key", "value"] },
   "settings.reset": { properties: { key: str("Setting key") }, required: ["key"] },
   "settings.lock": { properties: { key: str("Setting key"), locked: { type: "boolean", description: "False unlocks it" } }, required: ["key"] },
   "cutlist.run": { properties: { jobId: str("Job id") }, required: ["jobId"] },

@@ -1,7 +1,9 @@
 import type { Material, Settings } from "@cabinet-studio/settings";
 import { commitMeasure, formatMeasure, parseClipTable, parseMeasure, type JobPart } from "@cabinet-studio/shop";
 import type { PieceNote } from "../book";
+import { MAX_CAMS, camsOn, type CamRule } from "./cams";
 import { PIECE_SECTIONS } from "./catalog";
+import { shownType, withType } from "./piece-type";
 
 /**
  * The pieces of a job, exactly as they are saved. The list and the Excel view both draw this and both change it
@@ -15,6 +17,7 @@ export interface PieceTable {
 export interface PieceContext {
   units: Settings["units"];
   materials: Material[];
+  cams: CamRule;
 }
 
 export type PieceKey =
@@ -26,7 +29,8 @@ export type PieceKey =
   | "material"
   | "grain"
   | "bandLong"
-  | "bandShort";
+  | "bandShort"
+  | "cams";
 
 export interface PieceColumn {
   key: PieceKey;
@@ -46,6 +50,7 @@ export const PIECE_COLUMNS: PieceColumn[] = [
   { key: "grain", label: "Follows grain", kind: "check", aliases: ["grain"] },
   { key: "bandLong", label: "Long edges banded", kind: "count", aliases: ["band long", "long edges", "long band"] },
   { key: "bandShort", label: "Short edges banded", kind: "count", aliases: ["band short", "short edges", "short band"] },
+  { key: "cams", label: "Cams", kind: "count", aliases: ["cams each", "cams per piece"] },
 ];
 
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -58,6 +63,7 @@ export const SAME_SIZE = 5e-5;
 /** What a piece is called when the name is left blank. */
 export const DEFAULT_NAME: Record<string, string> = {
   horizontals: "Shelf",
+  fixed: "Fixed shelf",
   verticals: "Side",
   doors: "Door",
   drawers: "Drawer front",
@@ -91,14 +97,15 @@ function findChoice(choices: Choice[], raw: string): string | undefined {
 }
 
 /** The value a cell holds. Choices return their id, checks return "yes" or "". */
-export function cellValue(part: JobPart, note: PieceNote | undefined, key: PieceKey, { units }: PieceContext): string {
+export function cellValue(part: JobPart, note: PieceNote | undefined, key: PieceKey, { units, cams }: PieceContext): string {
   if (key === "label") return part.label;
-  if (key === "section") return note?.section || "other";
+  if (key === "section") return shownType(note);
   // The heading already names the unit.
   if (key === "lengthIn" || key === "widthIn")
     return formatMeasure(part[key], units.display, units.fraction).replace(/ mm$/, "");
   if (key === "material") return note?.materialId ? `${note.materialId}:${note.colorId ?? ""}` : "";
   if (key === "grain") return part.grain ? "yes" : "";
+  if (key === "cams") return String(camsOn(note, cams));
   return String(part[key]);
 }
 
@@ -145,6 +152,17 @@ export function writeCell(
     if (![0, 1, 2].includes(edges)) return { error: "Type 0, 1 or 2 edges." };
     return { part: { ...part, [key]: edges }, note: kept };
   }
+  if (key === "cams") {
+    // Clearing the cell goes back to the cam rule.
+    if (!text) {
+      if (kept.cams === undefined) return { part, note: kept };
+      const { cams: _typed, ...rest } = kept;
+      return { part, note: rest };
+    }
+    const cams = Number(text);
+    if (!Number.isInteger(cams) || cams < 0 || cams > MAX_CAMS) return { error: `Type a whole number from 0 to ${MAX_CAMS}.` };
+    return { part, note: { ...kept, cams } };
+  }
   if (key === "grain") {
     if (/^(yes|y|x|1|true|locked|✓|✔)$/i.test(text)) return { part: { ...part, grain: true }, note: kept };
     if (/^(no|n|0|false|)$/i.test(text)) return { part: { ...part, grain: false }, note: kept };
@@ -153,8 +171,7 @@ export function writeCell(
   if (key === "section") {
     // Imported cabinet names are kept as they are.
     const section = findChoice(SECTION_CHOICES, text) ?? (text || "other");
-    if (section === (note?.section || "other")) return { part, note: kept };
-    return { part, note: { ...kept, section } };
+    return { part, note: section === shownType(note) ? kept : withType(kept, section) };
   }
   const value = findChoice(materialChoices(materials), text);
   if (value === undefined) return { error: `“${text}” is not in your materials.` };
@@ -291,6 +308,12 @@ export function removeRows({ parts, pieces }: PieceTable, ids: Set<string>): Pie
     parts: parts.filter((part) => !ids.has(part.id)),
     pieces: Object.fromEntries(Object.entries(pieces).filter(([id]) => !ids.has(id))),
   };
+}
+
+export function setSection({ parts, pieces }: PieceTable, ids: Set<string>, section: string): PieceTable {
+  const notes = { ...pieces };
+  for (const id of ids) notes[id] = withType(notes[id], section);
+  return { parts, pieces: notes };
 }
 
 /** Copies land right under the last chosen row. */

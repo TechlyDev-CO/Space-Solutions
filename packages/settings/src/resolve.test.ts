@@ -49,6 +49,19 @@ describe("resolveSettings", () => {
     expect(resolved.fields["installation.method"].source).toBe("default");
   });
 
+  it("lets a client or project turn cams off for every piece type", () => {
+    const global: SettingsLayer = { values: { cams: { types: ["horizontals", "fixed"], price: 0.4 } } };
+    expect(resolveSettings().settings.cams).toEqual({ types: [], perPiece: 4, price: null });
+    expect(resolveSettings({ global }).settings.cams).toEqual({ types: ["horizontals", "fixed"], perPiece: 4, price: 0.4 });
+    const none = resolveSettings({ global, client: { values: { cams: { types: [] } } } });
+    expect(none.fields["cams.types"]).toMatchObject({ value: [], source: "client" });
+    expect(none.settings.cams.price).toBe(0.4);
+    // A type that does not exist is not a rule.
+    const wrong = { cams: { types: ["shelves"] } } as unknown as SettingsLayer["values"];
+    expect(resolveSettings({ global, project: { values: wrong } }).fields["cams.types"].source).toBe("global");
+    expect(APP_DEFAULTS.cams.types).toEqual([]);
+  });
+
   it("keeps a global lock ahead of client and project values", () => {
     const resolved = resolveSettings({
       global: { values: { stock: { kerfIn: 0.125 } }, locks: ["stock.kerfIn"] },

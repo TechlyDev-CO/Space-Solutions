@@ -27,6 +27,7 @@ import { CustomerStep } from "./CustomerStep";
 import { CutStep } from "./CutStep";
 import { usd } from "./money";
 import { PiecesStep } from "./PiecesStep";
+import { CAMS_LABEL } from "./cams";
 import { PriceStep } from "./PriceStep";
 import { runJob } from "./run-job";
 import { SendStep } from "./SendStep";
@@ -240,7 +241,7 @@ export function JobFlow(props: JobFlowProps) {
         {step === "design" ? (
           <>
             {scene && <Presentation scene={scene} desktop />}
-            {!pending && (run.groups.length > 0 || details.hardware.length > 0) && (
+            {!pending && (run.groups.length > 0 || details.hardware.length > 0 || run.cams > 0) && (
               <details className="studio-panel">
                 <summary>
                   Materials &amp; hardware · {sheetCount} sheets{total != null && " · " + usd.format(total)}
@@ -257,6 +258,12 @@ export function JobFlow(props: JobFlowProps) {
                     <strong>× {h.qty}</strong>
                   </p>
                 ))}
+                {run.cams > 0 && (
+                  <p className="flex justify-between border-t border-line py-2">
+                    {CAMS_LABEL}
+                    <strong>× {run.cams}</strong>
+                  </p>
+                )}
                 <button className="studio-action mt-2" onClick={() => setStep("price")}>
                   Review cost
                 </button>
@@ -405,6 +412,8 @@ export function JobFlow(props: JobFlowProps) {
             onMap={props.onMap}
             onAsk={props.onAsk}
             onUnits={props.onUnits}
+            change={props.change}
+            locked={props.locked}
           />
         ) : null}
         {pending && (step === "cut" || step === "price" || step === "send") ? (

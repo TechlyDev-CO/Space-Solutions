@@ -21,6 +21,14 @@ export const SECTION_ART: Record<string, ReactNode> = {
       <path d="M12 29v12M42 29v12" />
     </Art>
   ),
+  fixed: (
+    <Art>
+      <path d="M12 5v38M52 5v38" strokeWidth="2.6" />
+      <path d="M12 20h40v8H12z" fill={edge} fillOpacity=".25" />
+      <circle cx="18" cy="24" r="1.8" fill="currentColor" />
+      <circle cx="46" cy="24" r="1.8" fill="currentColor" />
+    </Art>
+  ),
   verticals: (
     <Art>
       <path d="M24 6h18v36H24z" fill={face} />

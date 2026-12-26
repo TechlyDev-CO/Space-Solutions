@@ -28,7 +28,7 @@ export function TypeTiles({ name, legend, tiles, value, onChange, showLegend }: 
   return (
     <fieldset className="m-0 min-w-0 border-0 p-0">
       <legend className={cn("mb-2 text-sm font-medium text-mute", pictured && !showLegend && "sr-only")}>{legend}</legend>
-      <div className={cn("grid gap-3", pictured ? "grid-cols-3 gap-2 sm:grid-cols-6" : "grid-cols-2 sm:grid-cols-3")}>
+      <div className={cn("grid gap-3", pictured ? "grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-7" : "grid-cols-2 sm:grid-cols-3")}>
         {tiles.map((t) => {
           const on = value === t.id;
           return (

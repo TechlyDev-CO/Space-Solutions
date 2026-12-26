@@ -10,7 +10,7 @@ import { requestWork } from "./work";
 import { shopSaves, type SaveStatus } from "./shop-saves";
 import { Team } from "./Team";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { APP_DEFAULTS, SETTING_PATHS, legacyMelamine, resolveSettings, settingEntry, type GoalKey, type SettingPath, type Settings, type SettingsLayer } from "@cabinet-studio/settings";
+import { APP_DEFAULTS, SETTING_PATHS, legacyMelamine, resolveSettings, settingEntry, type SettingPath, type Settings, type SettingsLayer } from "@cabinet-studio/settings";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -783,6 +783,7 @@ export function App() {
     }
     if (entry?.type === "bool" && raw === "true") return true;
     if (entry?.type === "bool" && raw === "false") return false;
+    if (entry?.type === "set" && typeof raw === "string") return raw.split(",").map((item) => item.trim()).filter(Boolean);
     return raw;
   }
 
@@ -1073,15 +1074,6 @@ export function App() {
     );
   }
 
-  const scope = place.id === "guide" || place.id === "expert" ? place.scope : undefined;
-  const goalFallback: GoalKey[] = !scope
-    ? APP_DEFAULTS.cutting.goalOrder
-    : scope === "shop"
-      ? APP_DEFAULTS.cutting.goalOrder
-      : scope === "client" || !client
-        ? resolveSettings({ defaults: APP_DEFAULTS, global: state.global }).settings.cutting.goalOrder
-        : resolveSettings({ defaults: APP_DEFAULTS, global: state.global, client: client.layer }).settings.cutting.goalOrder;
-
   function openJob(clientId:string, projectId:string, view:ProjectSurface = "pieces") {
     setStart(null);
     setGuiding(false);
@@ -1325,7 +1317,7 @@ export function App() {
               units={effectiveOf("shop")!.units}
               canLock
               blocked={(path) => lockedOf("shop", path)}
-              goalFallback={APP_DEFAULTS.cutting.goalOrder}
+              inherited={baselineOf("shop")}
               onLayer={(layer) => patch("global", businessId.current, layer)}
             />
           ) : null}
@@ -1398,7 +1390,7 @@ export function App() {
             units={effectiveOf(place.scope)!.units}
             canLock={place.scope !== "project"}
             blocked={(path) => lockedOf(place.scope, path)}
-            goalFallback={goalFallback}
+            inherited={baselineOf(place.scope)}
             onLayer={(layer) => {
               const which = place.scope === "shop" ? "global" : place.scope;
               const id = place.scope === "shop" ? businessId.current : place.scope === "client" ? client!.id : project!.id;

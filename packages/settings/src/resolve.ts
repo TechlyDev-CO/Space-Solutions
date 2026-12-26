@@ -71,6 +71,12 @@ function matchesEntry(entry: SettingEntry, value: SettingLeaf): boolean {
       return typeof value === "boolean";
     case "choice":
       return (entry.options ?? []).some((option) => option.value === value);
+    case "set":
+      return (
+        Array.isArray(value) &&
+        new Set<unknown>(value).size === value.length &&
+        value.every((item) => (entry.options ?? []).some((option) => option.value === item))
+      );
     default:
       return false;
   }
@@ -89,6 +95,7 @@ function cloneDefaults(defaults: Settings): Settings {
     labor: { ...defaults.labor },
     pricing: { ...defaults.pricing },
     band: { ...defaults.band },
+    cams: { ...defaults.cams, types: [...defaults.cams.types] },
     buy: { ...defaults.buy },
     quote: { ...defaults.quote },
     units: { ...defaults.units },
@@ -127,7 +134,7 @@ export function resolveSettings(input: ResolveInput = {}): ResolvedSettings {
       value = next;
       source = name;
     }
-    if (path === "cutting.goalOrder" && Array.isArray(value)) value = [...value];
+    if (Array.isArray(value)) value = [...value] as SettingLeaf;
     writePath(settings, path, value);
     const lockedAt = globalLocks.has(path) ? "global" : clientLocks.has(path) ? "client" : undefined;
     fields[path] = {

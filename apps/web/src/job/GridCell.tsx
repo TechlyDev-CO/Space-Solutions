@@ -10,12 +10,14 @@ export interface CellProps {
   name: string;
   value: string;
   placeholder?: string;
+  /** The value comes from the cam rule, not from this piece. */
+  byRule?: boolean;
   choices?: Choice[];
   /** Returns what is wrong with the value, or nothing once it is saved. */
   commit: (id: string, key: string, raw: string) => string | undefined;
 }
 
-export const Cell = memo(function Cell({ id, row, column, name, value, placeholder, choices, commit }: CellProps) {
+export const Cell = memo(function Cell({ id, row, column, name, value, placeholder, byRule, choices, commit }: CellProps) {
   const [typed, setTyped] = useState<string | null>(null);
   const [error, setError] = useState("");
   const reset = useCallback((node: HTMLElement | null) => {
@@ -63,6 +65,7 @@ export const Cell = memo(function Cell({ id, row, column, name, value, placehold
         inputMode={column.kind === "text" ? "text" : column.kind === "count" ? "numeric" : "text"}
         autoComplete="off"
         placeholder={placeholder}
+        data-rule={byRule || undefined}
         value={typed ?? value}
         title={error || (column.kind === "text" ? value : undefined)}
         aria-invalid={error ? true : undefined}

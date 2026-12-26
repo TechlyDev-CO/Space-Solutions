@@ -3,10 +3,12 @@ export { resolveSettings } from "./resolve.js";
 export type { ResolveInput, ResolvedSettings } from "./resolve.js";
 export {
   GOAL_KEYS,
+  PIECE_TYPES,
   SETTING_PATHS,
   type CuttingMode,
   type GoalKey,
   type InstallationMethod,
+  type PieceType,
   type DeepPartial,
   type ResolvedField,
   type SettingPath,

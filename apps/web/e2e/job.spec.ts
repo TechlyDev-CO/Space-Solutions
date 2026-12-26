@@ -271,3 +271,71 @@ test("the shop opens the price book, a backup, and every setting", async ({ page
   await expect(page.getByText("Animations")).toBeVisible();
   await expect(page.getByText("Discount", { exact: true })).toBeVisible();
 });
+
+test("a client can use cams on fixed shelves only, and a project or a piece can differ", async ({ page }) => {
+  const phone = (page.viewportSize()?.width ?? 0) < 780;
+  async function prices() {
+    if (phone) await page.getByRole("button", { name: "Menu" }).click();
+    await page.getByRole("button", { name: "Materials & rates" }).last().click();
+    await page.getByRole("tab", { name: "Prices", exact: true }).click();
+  }
+  await page.goto("/");
+  await page.getByRole("heading", { name: "Projects", exact: true }).waitFor();
+  await prices();
+  const save = page.getByRole("button", { name: "Save changes" }).first();
+  const types = page.getByRole("group", { name: "Pieces joined with cams" });
+  await expect(types.getByRole("checkbox", { checked: true })).toHaveCount(0);
+  await types.getByLabel("Horizontals").check();
+  await types.getByLabel("Fixed shelves").check();
+  await page.getByLabel(/^Cam price/).fill("0.5");
+  await save.click();
+  await page.getByRole("button", { name: "Client", exact: true }).click();
+  await expect(types.getByRole("checkbox", { checked: true })).toHaveCount(2);
+  await types.getByLabel("Horizontals").uncheck();
+  await save.click();
+  await page.getByRole("button", { name: "Project", exact: true }).click();
+  await expect(types.getByLabel("Horizontals")).not.toBeChecked();
+  await expect(types.getByLabel("Fixed shelves")).toBeChecked();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open project" }).click();
+  await page.getByRole("tab", { name: "Pieces" }).click();
+  await page.locator("label").filter({ has: page.locator("input[name=piece-type][value=fixed]") }).click();
+  await page.getByLabel("Length (in)").first().fill("30");
+  await page.getByLabel("Width (in)").first().fill("12");
+  await page.getByRole("button", { name: "Add piece" }).click();
+  const shelf = page.getByRole("listitem").filter({ hasText: "Fixed shelf" }).last();
+  await shelf.getByRole("button", { name: /^Increase quantity/ }).click();
+
+  await page.getByRole("button", { name: "Hardware", exact: true }).click();
+  const cams = page.getByRole("dialog").getByRole("region", { name: "Cams" });
+  await expect(cams.getByRole("status")).toHaveText("8 cams in this project");
+  await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+
+  // One piece with a number of its own, seen the same way in the list and in the Excel view.
+  await shelf.getByRole("button", { name: "Edit", exact: true }).click();
+  await shelf.getByLabel("Cams on each").fill("6");
+  await shelf.getByLabel("Cams on each").blur();
+  await page.getByRole("button", { name: "Excel view" }).click();
+  const cell = page.getByRole("textbox", { name: "Cams, Fixed shelf", exact: true });
+  await expect(cell).toHaveValue("6");
+  await page.getByRole("tab", { name: "Cost & Joist" }).click();
+  await page.getByText("Project rates", { exact: true }).click();
+  const rate = page.getByLabel("Cams · $ each × 12");
+  await expect(rate).toHaveValue("0.5");
+  await page.getByRole("tab", { name: "Pieces" }).click();
+  await page.getByRole("button", { name: "Excel view" }).click();
+  await cell.fill("");
+  await cell.press("Enter");
+  await expect(cell).toHaveValue("4");
+
+  // This project uses none at all.
+  await page.getByRole("button", { name: "Hardware", exact: true }).click();
+  await cams.getByLabel("Fixed shelves").uncheck();
+  await expect(cams.getByRole("status")).toHaveText("None in this project");
+  await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+  await expect(cell).toHaveValue("0");
+  await page.getByRole("tab", { name: "Cost & Joist" }).click();
+  await expect(page.getByLabel(/^Cams ·/)).toHaveCount(0);
+});

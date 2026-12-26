@@ -9,6 +9,7 @@ import {
 import { parseShorthand, type JobPart } from "@cabinet-studio/shop";
 import { emptyDetails, type HardwareLine, type JobDetails } from "../book";
 import { writeLayer } from "../model";
+import { camTotal } from "../job/cams";
 import { checkRun, cutParts, panels, type RunDesign } from "../job/design";
 
 export type Answers = Record<string, string>;
@@ -726,6 +727,8 @@ export function draft(
           h.unitPrice,
           h.qty + " needed. Enter the cost of one in USD.",
         );
+      if (camTotal(parts, details.pieces, base.settings.cams))
+        setting("cams.price", "How much is one cam?", "Your settings use cams on some of these pieces. Enter the cost of one in USD.");
       if (mode !== "subcontract" && base.settings.pricing.chargeMaterialBy === "area")
         setting(
           "pricing.areaWastePct",

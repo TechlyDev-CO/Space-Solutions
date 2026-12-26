@@ -10,6 +10,7 @@ import type { Settings } from "@cabinet-studio/settings";
 import { METHOD_LABEL, MODE_LABEL } from "./copy";
 import { checkCommand } from "@cabinet-studio/shop";
 import { clearValue, resetLayer, toggleLock, writeLayer } from "./model";
+import { SetField } from "./ui/SetField";
 import { SizeField } from "./ui/SizeField";
 
 const GOAL_LABEL: Record<GoalKey, string> = {
@@ -19,11 +20,12 @@ const GOAL_LABEL: Record<GoalKey, string> = {
   fewest_cuts: "Fewest cuts",
 };
 
-type Kind = "inches" | "money" | "number" | "quantity" | "mode" | "method" | "bool" | "goal" | "choice" | "text";
+type Kind = "inches" | "money" | "number" | "quantity" | "mode" | "method" | "bool" | "goal" | "set" | "choice" | "text";
 
 function kindOf(entry: SettingEntry): Kind {
   if (entry.key === "stock.quantity") return "quantity";
   if (entry.key === "cutting.goalOrder") return "goal";
+  if (entry.type === "set") return "set";
   if (entry.key === "cutting.mode") return "mode";
   if (entry.key === "installation.method") return "method";
   if (entry.type === "bool") return "bool";
@@ -48,14 +50,14 @@ export function ExpertSettings({
   units,
   canLock,
   blocked,
-  goalFallback,
+  inherited,
   onLayer,
 }: {
   layer: SettingsLayer;
   units: Settings["units"];
   canLock: boolean;
   blocked: (path: SettingPath) => boolean;
-  goalFallback: GoalKey[];
+  inherited: Settings;
   onLayer: (layer: SettingsLayer) => void;
 }) {
   const groups = [...new Set(FIELDS.map((field) => field.group))];
@@ -82,7 +84,7 @@ export function ExpertSettings({
                   options={field.options}
                   layer={layer}
                   disabled={held}
-                  goalFallback={goalFallback}
+                  inherited={inherited}
                   onChange={(value) => {
                     checkCommand("settings.set", { key: field.path, value });
                     onLayer(value === undefined ? clearValue(layer, field.path) : writeLayer(layer, field.path, value));
@@ -119,7 +121,7 @@ function Editor({
   options,
   layer,
   disabled,
-  goalFallback,
+  inherited,
   onChange,
 }: {
   kind: Kind;
@@ -129,7 +131,7 @@ function Editor({
   options: Array<{ value: string | number; label: string }>;
   layer: SettingsLayer;
   disabled: boolean;
-  goalFallback: GoalKey[];
+  inherited: Settings;
   onChange: (value: unknown) => void;
 }) {
   const [group, leaf] = path.split(".") as [keyof typeof layer.values, string];
@@ -138,7 +140,7 @@ function Editor({
   const current = owns ? block[leaf] : undefined;
 
   if (kind === "goal") {
-    const order = (owns ? current : [...goalFallback]) as GoalKey[];
+    const order = (owns ? current : [...inherited.cutting.goalOrder]) as GoalKey[];
     return (
       <ol className="flex flex-col gap-1">
         {order.map((key, index) => (
@@ -177,6 +179,18 @@ function Editor({
           </li>
         ))}
       </ol>
+    );
+  }
+
+  if (kind === "set") {
+    return (
+      <SetField
+        label={owns ? "Set here" : "Inherited"}
+        options={options}
+        value={(owns ? current : (inherited[group as keyof Settings] as Record<string, unknown>)[leaf]) as string[]}
+        disabled={disabled}
+        onChange={onChange}
+      />
     );
   }
 
