@@ -17,7 +17,7 @@ test("a fresh job has no cut guide and quantity changes immediately repack the s
   const empty = page.getByText("Add pieces to see a cut list.");
   await cut.click();
   await expect(empty).toBeVisible();
-  await expect(page.getByRole("button", { name: /Open cut guide|Play CNC preview|Download DXF/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Open cut guide|See all sheet layouts|Play CNC preview|Download DXF/ })).toHaveCount(0);
   await pieces.click();
   await page.getByRole("button", { name: "Type them" }).click();
   await page.getByPlaceholder("6 shelves 14 x 36").fill("1 shelf 30 x 80");
@@ -34,10 +34,27 @@ test("a fresh job has no cut guide and quantity changes immediately repack the s
   await page.getByRole("button", { name: "Download DXF" }).click();
   expect(await readFile(await (await download).path(), "utf8")).toContain("ENTITIES");
   await pieces.click();
+  const increase = page.getByRole("button", { name: /Increase quantity of shelf/i });
+  for (let i = 0; i < 4; i++) await increase.click();
+  await cut.click();
+  await page.getByRole("button", { name: "+2 more" }).click();
+  await page.getByRole("button", { name: "S6", exact: true }).click();
+  await expect(page.getByLabel("Sheet number")).toHaveValue("5");
+  await page.getByRole("button", { name: "Show fewer" }).click();
+  await expect(page.getByLabel("Sheet number")).toHaveValue("5");
+
+  await page.getByRole("button", { name: "See all sheet layouts" }).click();
+  const guide = page.frameLocator('iframe[title="Sheet cutting instructions"]');
+  await expect(guide.locator(".sheetgrid article")).toHaveCount(6);
+  await guide.getByRole("button", { name: "Open sheet 6" }).click();
+  await expect(guide.getByLabel("Choose sheet")).toHaveValue("5");
+  await expect(guide.locator("#status")).toContainText("0 of");
+  await page.getByText("Back to cut list", { exact: false }).click();
+  await pieces.click();
   await page.getByRole("button", { name: "Remove", exact: true }).click();
   await cut.click();
   await expect(empty).toBeVisible();
-  await expect(page.getByRole("button", { name: /Open cut guide|Play CNC preview|Download DXF/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Open cut guide|See all sheet layouts|Play CNC preview|Download DXF/ })).toHaveCount(0);
   await page.reload();
   await page.getByRole("button", { name: /Open Media wall/ }).click();
   await cut.click();

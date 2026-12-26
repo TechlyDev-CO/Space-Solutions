@@ -315,6 +315,14 @@ for (const [version, title] of [
       await page.evaluate((previous) => {
         localStorage.setItem("cabinet-guide:" + previous, JSON.stringify({ done: ["0-0", "1-0"], sheet: 1, step: 1 }));
       }, progressId);
+      const layouts = page.getByRole("button", { name: "See all sheet layouts" });
+      await layouts.click();
+      await expect(frame.getByRole("heading", { name: "Sheet layouts" })).toBeVisible();
+      await expect(frame.locator(".sheetgrid article")).toHaveCount(2);
+      await expect(frame.locator("#card0 svg").first()).toBeInViewport({ ratio: 0.9 });
+      await expect(frame.locator("#card0 .sheetCount")).toHaveText("1 / 3 done");
+      await expect(frame.locator("#card1 .sheetCount")).toHaveText("0 / 3 done");
+      await page.getByText("Back to cut list", { exact: false }).click();
       await openGuide.click();
       await expect(frame.locator("#wideCount")).toHaveText("Cut 4 of 6");
       await frame.locator("#sheets").click();

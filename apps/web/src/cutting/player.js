@@ -1,5 +1,5 @@
 // A guide occupies its own document so fullscreen, keyboard and scroll listeners live as long as the view.
-export function mountGuide(plan, id) {
+export function mountGuide(plan, id, showLayouts = false) {
   const data = plan.sheets,
     colors = ["#BCDCD2", "#F3D9AF", "#C7D9E9", "#E0E9BC", "#EFD1C3", "#D9D4EB", "#BFDFE5"],
     $ = (id) => document.getElementById(id),
@@ -49,7 +49,8 @@ export function mountGuide(plan, id) {
       );
       sheet = old.sheet;
       step = data[sheet].sourceOrder.indexOf(old.step);
-      mode = "guide";
+      // Opening the overview still restores ticks and the position for the Cut guide tab.
+      if (!showLayouts) mode = "guide";
     }
   } catch {
     storage = false;
@@ -1528,4 +1529,6 @@ export function mountGuide(plan, id) {
         $("player").scrollIntoView({ block: "start", behavior: reduced.matches ? "instant" : "smooth" });
     };
   render();
+  // Keep the stock warning and layout controls in sight above the first drawing.
+  if (showLayouts) $("notice").scrollIntoView({ block: "start" });
 }

@@ -56,6 +56,7 @@ export function CutStep({
   const active = groups.find((group) => group.key === key) ?? groups[0];
   const size = active ? chosen[active.key] : null;
   const [page, setPage] = useState(0);
+  const [allShortcuts, setAllShortcuts] = useState(false);
   const sheets = active?.result.sheets ?? [];
   const sheet = sheets[page] ?? sheets[0];
   const ordered = useMemo(() => {
@@ -140,6 +141,7 @@ export function CutStep({
             aria-selected={group.key === active?.key}
             className={`min-h-11 rounded-full border px-3 ${group.key === active?.key ? "border-saw bg-saw-soft" : "border-edge"}`}
             onClick={() => {
+              setAllShortcuts(false);
               setKey(group.key);
               setPage(0);
             }}
@@ -172,7 +174,7 @@ export function CutStep({
           </dl>
           <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center print:hidden">
             {startable ? (
-              <div className="flex flex-col gap-2 sm:flex-row [&>button]:w-full sm:[&>button]:w-auto">
+              <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap [&>button]:w-full sm:[&>button]:w-auto">
                 {guideSnapshot ? (
                   <GuideButton
                     projectId={projectId}
@@ -359,7 +361,7 @@ export function CutStep({
             </label>
             {sheets.length > 1 && (
               <div className="flex flex-wrap gap-1 print:hidden" role="group" aria-label="Sheet shortcuts">
-                {sheets.slice(0, 4).map((s, i) => (
+                {sheets.slice(0, allShortcuts ? sheets.length : 4).map((s, i) => (
                   <button
                     key={s.index}
                     type="button"
@@ -370,7 +372,16 @@ export function CutStep({
                     S{s.index}
                   </button>
                 ))}
-                {sheets.length > 4 && <span className="self-center text-sm text-mute">+{sheets.length - 4} more</span>}
+                {sheets.length > 4 && (
+                  <button
+                    type="button"
+                    className="min-h-11 rounded-full border border-line px-3 text-sm font-medium hover:bg-saw-soft"
+                    aria-expanded={allShortcuts}
+                    onClick={() => setAllShortcuts((all) => !all)}
+                  >
+                    {allShortcuts ? "Show fewer" : `+${sheets.length - 4} more`}
+                  </button>
+                )}
               </div>
             )}
             <span className="hidden print:block">

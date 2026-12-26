@@ -92,7 +92,7 @@ async function start() {
       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       snapshot.excel,
     );
-    mountGuide(plan, id);
+    mountGuide(plan, id, new URLSearchParams(location.search).has("layouts"));
   } catch {
     root.innerHTML =
       "<main><h1>Couldn’t open this cut guide</h1><p>This private link may have changed. Sign in and open the saved plan from your project.</p><a href='/'>Go to sign in</a> <button>Try again</button></main>";
