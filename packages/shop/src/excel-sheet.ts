@@ -436,7 +436,7 @@ export function partsFromRows(block: SheetBlockId, rows: SheetRow[]): SheetPiece
         part: makePart(id(kind), LABELS[kind] ?? kind, row.length, row.width, row.qty, kind),
         note: noteBase(block, row, kind, { kind, hinge: kind === "door" ? !!row.hinge : false }),
       });
-    } else if (block === "D" && row.qty && row.width && row.depth && row.height) {
+    } else if (block === "D" && row.qty && row.width && row.depth && (row.height || row[sources])) {
       out.push({
         part: makePart(id("drawer_box"), LABELS.drawer_box, row.width, row.depth, row.qty, "drawer_box"),
         note: noteBase(block, row, "drawer_box", { heightIn: row.height, eng: false, color: "" }),
@@ -461,6 +461,16 @@ export function partsFromRows(block: SheetBlockId, rows: SheetRow[]): SheetPiece
     }
   });
   return out;
+}
+
+/** The saved pieces a row was read from, by column. */
+export function rowPieces(row: SheetRow): Record<string, JobPart> {
+  return row[sources] ?? {};
+}
+
+/** The same row with no saved piece behind it. */
+export function looseRow(row: SheetRow): SheetRow {
+  return { ...row, [sources]: undefined };
 }
 
 function findRow(rows: SheetRow[], match: (row: SheetRow) => boolean): SheetRow {

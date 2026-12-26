@@ -36,11 +36,13 @@ test("open a mapped CUT job and compare cabinet cost with the client PDF", async
 test("play the saw sequence and compare the CNC layout", async ({ page }) => {
   await page.goto("/?examples=cut");
   await expect(page.getByText("18 pieces", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "One sheet" }).click();
   await page.getByRole("button", { name: "Next cut" }).click();
   await expect(page.getByRole("status")).toContainText("Cut 1 of 4");
   await page.getByLabel("Sheet number").selectOption("3");
   await expect(page.getByRole("status")).toContainText("14 cuts ready");
   await page.getByLabel("Cutting method").selectOption("cnc");
+  await page.getByRole("button", { name: "One sheet" }).click();
   await expect(page.getByText(/CNC part order/)).toBeVisible();
 });
 

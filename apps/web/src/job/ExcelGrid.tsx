@@ -1,340 +1,455 @@
-import { useState, type ClipboardEvent, type KeyboardEvent } from "react";
+import { memo, useCallback, useMemo, useRef, useState, type ClipboardEvent } from "react";
 import type { Material, Settings } from "@cabinet-studio/settings";
+import { SHEET_BLOCKS, checkCommand, parseClipTable, type JobPart, type SheetBlockId } from "@cabinet-studio/shop";
+import type { JobDetails } from "../book";
+import { btnQuiet } from "../ui/cls";
+import { CalculatorGrid } from "./CalculatorGrid";
+import { calculatorRows, countOf } from "./calculator";
+import { Cell } from "./GridCell";
 import {
-  SHEET_BLOCKS,
-  blankRows,
-  commitMeasure,
-  copyForExcel,
-  emptySheetRow,
-  formatMeasure,
-  parseMeasure,
-  partsFromRows,
-  pasteSheet,
-  rowsFromParts,
-  type SheetBlockId,
-  type SheetCellKind,
-  type SheetRow,
-} from "@cabinet-studio/shop";
-import type { JobPart } from "@cabinet-studio/shop";
-import type { JobDetails, PieceNote } from "../book";
-import { usd } from "./money";
-
-const SECTION: Record<SheetBlockId, string> = {
-  H: "horizontals",
-  V: "verticals",
-  F: "doors",
-  D: "drawers",
-  C: "corners",
-  N: "corners",
-};
-
-function pad(block: SheetBlockId, rows: SheetRow[]): SheetRow[] {
-  const filled = rows.filter(rowUsed);
-  return [...filled, ...Array.from({ length: blankRows(block, filled.length) }, emptySheetRow)];
-}
-
-function rowUsed(row: SheetRow): boolean {
-  return Object.entries(row).some(([key, value]) => value && key !== "kind" && key !== "hinge");
-}
-
-function load(parts: JobPart[], details: JobDetails): Record<SheetBlockId, SheetRow[]> {
-  const grouped = rowsFromParts(parts.map((part) => ({ part, note: details.pieces[part.id]?.sheet ?? null })));
-  return {
-    H: pad("H", grouped.H),
-    V: pad("V", grouped.V),
-    F: pad("F", grouped.F),
-    D: pad("D", grouped.D),
-    C: pad("C", grouped.C),
-    N: pad("N", grouped.N),
-  };
-}
-
-function shown(row: SheetRow, key: string, kind: SheetCellKind, units: Settings["units"]): string {
-  const value = (row as unknown as Record<string, string | number | boolean | null>)[key];
-  if (kind === "dim") return formatMeasure(typeof value === "number" ? value : null, units.display, units.fraction);
-  if (kind === "int") return value ? String(value) : "";
-  return value ? String(value) : "";
-}
+  DEFAULT_NAME,
+  PIECE_COLUMNS,
+  SECTION_CHOICES,
+  cellValue,
+  copyCells,
+  draftToPiece,
+  duplicateRows,
+  materialChoices,
+  newDraft,
+  pasteCells,
+  plural,
+  removeRows,
+  writeCell,
+  type Choice,
+  type DraftRow,
+  type PieceKey,
+  type PieceTable,
+} from "./piece-table";
+import "./excel-grid.css";
 
 interface ExcelGridProps {
   parts: JobPart[];
   details: JobDetails;
   materials: Material[];
   units: Settings["units"];
-  total: number | null;
-  totalLabel: string;
   onParts: (parts: JobPart[]) => void;
   onDetails: (details: JobDetails) => void;
 }
 
-/** The Cabinet Quote Excel view: one calculator grid per part family, on the open quote. */
-export function ExcelGrid({ parts, details, materials, units, total, totalLabel, onParts, onDetails }: ExcelGridProps) {
-  const [rows, setRows] = useState(() => load(parts, details));
-  const [draft, setDraft] = useState<Record<string, string>>({});
-  const [picked, setPicked] = useState<string[]>([]);
+const SHEETS: { id: "all" | SheetBlockId; label: string }[] = [
+  { id: "all", label: "All pieces" },
+  { id: "H", label: "Horizontals" },
+  { id: "V", label: "Verticals" },
+  { id: "F", label: "Doors, fronts and tops" },
+  { id: "D", label: "Drawer boxes" },
+  { id: "C", label: "Corner shelves" },
+  { id: "N", label: "Corner nailers" },
+];
+
+/**
+ * The job's pieces as a workbook. The first sheet has one row per saved piece and a blank row to add the next one.
+ * The others are the shop calculator's sheets. All of them read and write the same saved pieces.
+ */
+export function ExcelGrid({ parts, details, materials, units, onParts, onDetails }: ExcelGridProps) {
+  const [draft, setDraft] = useState<DraftRow>(() => newDraft());
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [notice, setNotice] = useState("");
+  const [problems, setProblems] = useState<string[]>([]);
+  // One step back, offered only while nothing else has touched the pieces since.
+  const [undo, setUndo] = useState<{ before: PieceTable; after: PieceTable } | null>(null);
+  const lastPicked = useRef(-1);
+  const [sheet, setSheet] = useState<"all" | SheetBlockId>("all");
 
-  const colors = materials.flatMap((material) => material.colors.map((color) => ({
-    value: `${material.id}:${color.id}`,
-    label: `${material.name} — ${color.name}`,
-  })));
+  const table = useMemo<PieceTable>(() => ({ parts, pieces: details.pieces }), [parts, details.pieces]);
+  const context = useMemo(() => ({ units, materials }), [units, materials]);
+  const live = useRef({ table, context, details, draft, onParts, onDetails });
+  live.current = { table, context, details, draft, onParts, onDetails };
 
-  function publish(updates: Partial<Record<SheetBlockId, SheetRow[]>>) {
-    const pieces: Record<string, PieceNote> = {};
-    for (const [id, note] of Object.entries(details.pieces)) {
-      if (!note.sheet || !updates[note.sheet.block]) pieces[id] = note;
-    }
-    const next = parts.filter((part) => {
-      const block = details.pieces[part.id]?.sheet?.block;
-      return !block || !updates[block];
-    });
-    for (const block of Object.keys(updates) as SheetBlockId[]) {
-      for (const item of partsFromRows(block, updates[block] ?? [])) {
-        const [materialId, colorId] = item.note.color.split(":");
-        next.push(item.part);
-        pieces[item.part.id] = {
-          ...details.pieces[item.part.id],
-          section: item.note.notes || SECTION[block],
-          materialId: materialId || undefined,
-          colorId: colorId || undefined,
-          sheet: item.note,
-        };
+  const chosen = useMemo(() => new Set(parts.filter((part) => picked.has(part.id)).map((part) => part.id)), [parts, picked]);
+  const canUndo = undo !== null && undo.after.parts === parts && undo.after.pieces === details.pieces;
+  const choices = useMemo<Partial<Record<PieceKey, Choice[]>>>(
+    () => ({ section: SECTION_CHOICES, material: materialChoices(materials) }),
+    [materials],
+  );
+
+  const save = useCallback((next: PieceTable) => {
+    const { table: now, details: current, onParts: saveParts, onDetails: saveDetails } = live.current;
+    if (next.parts !== now.parts) saveParts(next.parts);
+    if (next.pieces !== now.pieces) saveDetails({ ...current, pieces: next.pieces });
+  }, []);
+
+  const say = (text: string, list: string[] = []) => {
+    setNotice(text);
+    setProblems(list);
+  };
+
+  /** Returns what is wrong with the value, or nothing once it is saved. */
+  const commit = useCallback(
+    (id: string, field: string, raw: string): string | undefined => {
+      const key = field as PieceKey;
+      const { table: now, context: how, draft: blank } = live.current;
+      if (id === blank.id) {
+        const next = { id, cells: { ...blank.cells, [key]: raw } };
+        const probe = writeCell(
+          { id, label: "", lengthIn: 0, widthIn: 0, qty: 1, grain: false, bandLong: 0, bandShort: 0 },
+          undefined,
+          key,
+          raw,
+          how,
+        );
+        if (raw.trim() && "error" in probe) return probe.error;
+        const made = draftToPiece(next, how);
+        if (!made || "error" in made) {
+          setDraft(next);
+          return;
+        }
+        checkCommand("pieces.add", made.part as unknown as Record<string, unknown>);
+        save({ parts: [...now.parts, made.part], pieces: { ...now.pieces, [id]: made.note } });
+        setDraft(newDraft());
+        return;
       }
-    }
-    onParts(next);
-    onDetails({ ...details, pieces });
-  }
+      const part = now.parts.find((item) => item.id === id);
+      if (!part) return;
+      const note = now.pieces[id];
+      const written = writeCell(part, note, key, raw, how);
+      if ("error" in written) return written.error;
+      checkCommand("pieces.update", { partId: id });
+      // A piece with no note stays without one until its type or material is set.
+      const noteChanged = !!note || key === "section" || key === "material";
+      save({
+        parts: written.part === part ? now.parts : now.parts.map((item) => (item.id === id ? written.part : item)),
+        pieces: noteChanged && written.note !== note ? { ...now.pieces, [id]: written.note } : now.pieces,
+      });
+    },
+    [save],
+  );
 
-  function write(block: SheetBlockId, index: number, key: string, kind: SheetCellKind, raw: string) {
-    const next = rows[block].map((row) => ({ ...row }));
-    const row = { ...next[index] } as Record<string, string | number | boolean | null>;
-    if (kind === "chk") row[key] = raw === "1";
-    else if (kind === "dim") {
-      const parsed = raw.trim() ? parseMeasure(raw, units.display) : null;
-      row[key] = parsed == null ? null : commitMeasure(parsed, units.display, units.fraction);
-    }
-    else if (kind === "int") {
-      const qty = Number(raw);
-      row[key] = raw.trim() && !Number.isNaN(qty) ? Math.max(0, Math.round(qty)) : 0;
-    } else row[key] = raw;
-    next[index] = row as unknown as SheetRow;
-    const padded = pad(block, next);
-    setRows({ ...rows, [block]: padded });
-    publish({ [block]: padded });
+  const pick = useCallback((index: number, range: boolean) => {
+    const rows = live.current.table.parts;
+    const from = range && lastPicked.current >= 0 ? lastPicked.current : index;
+    lastPicked.current = index;
+    setPicked((current) => {
+      const next = new Set(current);
+      if (range) for (let i = Math.min(from, index); i <= Math.max(from, index); i += 1) next.add(rows[i].id);
+      else if (!next.delete(rows[index].id)) next.add(rows[index].id);
+      return next;
+    });
+  }, []);
+
+  function change(next: PieceTable, text: string, list: string[] = []) {
+    setUndo({ before: table, after: { parts: next.parts, pieces: next.pieces } });
+    save(next);
+    say(text, list);
   }
 
   function onPaste(event: ClipboardEvent<HTMLDivElement>) {
-    const target = event.target;
-    if (!(target instanceof HTMLElement)) return;
-    const cell = target.closest("[data-k]");
-    const table = target.closest("table[data-block]");
-    if (!(cell instanceof HTMLElement) || !(table instanceof HTMLElement)) return;
+    const cell = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>("[data-key]") : null;
+    if (!cell) return;
     const text = event.clipboardData.getData("text/plain");
-    if (!/[\t\n]/.test(text)) return;
+    const cells = parseClipTable(text);
+    // One value is an ordinary paste into the box.
+    if (cells.length === 1 && cells[0].length === 1) return;
     event.preventDefault();
-    const block = table.dataset.block as SheetBlockId;
-    const index = Number(cell.dataset.i);
-    const key = cell.dataset.k ?? "";
-    const pasted = pasteSheet(block, rows[block], index, key, text);
-    const padded = pad(block, pasted.rows);
-    const doorRows = pasted.doors.length ? pad("F", [...rows.F.filter(rowUsed), ...pasted.doors]) : null;
-    setRows({ ...rows, [block]: padded, ...(doorRows ? { F: doorRows } : {}) });
-    publish(doorRows ? { [block]: padded, F: doorRows } : { [block]: padded });
-    setNotice(pasted.doors.length ? `Pasted ${pasted.doors.length} door row${pasted.doors.length === 1 ? "" : "s"} with the verticals.` : "Pasted into the grid.");
+    const result = pasteCells(table, Number(cell.dataset.row), cell.dataset.key as PieceKey, text, context);
+    const done = [result.changed && `${plural(result.changed, "row")} changed`, result.added && `${plural(result.added, "row")} added`]
+      .filter(Boolean)
+      .join(", ");
+    if (!result.added && !result.changed) return say(result.problems.length ? "Nothing was pasted." : "Those values are already here.", result.problems);
+    // Drop what the box was holding, so leaving it does not type over the pasted value.
+    cell.dispatchEvent(new CustomEvent("piece-reset"));
+    change(result, `Pasted. ${done}.`, result.problems);
   }
 
-  async function copy(block: SheetBlockId) {
-    const text = copyForExcel(block, rows[block]);
-    if (!text) {
-      setNotice("Nothing to copy in these rows.");
-      return;
+  function onCopy(event: ClipboardEvent<HTMLDivElement>) {
+    if (!chosen.size || event.target instanceof HTMLInputElement) return;
+    event.preventDefault();
+    event.clipboardData.setData("text/plain", copyCells(table, chosen, context));
+    say(`Copied ${plural(chosen.size, "row")}.`);
+  }
+
+  async function copy() {
+    const ids = chosen.size ? chosen : new Set(parts.map((part) => part.id));
+    try {
+      await navigator.clipboard.writeText(copyCells(table, ids, context));
+      say(`Copied ${plural(ids.size, "row")} with headings. Paste into Excel.`);
+    } catch {
+      say("This browser blocked copying. Select rows and press Ctrl+C.");
     }
-    await navigator.clipboard.writeText(`${text}\r\n`);
-    setNotice("Copied. In your Excel, click the matching cell and paste.");
   }
 
-  const counts = SHEET_BLOCKS.map((block) => ({
-    title: block.title,
-    qty: rows[block.id].reduce((sum, row) => sum + (block.id === "H"
-      ? row.fixed_shelf + row.top + row.deck + row.hamper_deck + row.adj_shelf + row.shoe_shelf + row.nailer + row.toekick + row.nosing
-      : block.id === "V" ? row.fl + row.fc + row.fr + row.wl + row.wc + row.wr + row.filler : row.qty), 0),
-  }));
+  const rows = useMemo(() => calculatorRows(table), [table]);
+  const block = SHEET_BLOCKS.find((item) => item.id === sheet);
+  const pieces = parts.reduce((sum, part) => sum + part.qty, 0);
+  const all = parts.length > 0 && chosen.size === parts.length;
+  const unit = units.display === "mm" ? "mm" : "in";
+
+  const message = notice ? (
+        <div role="status" className="pg-notice">
+          <span>{notice}</span>
+          {canUndo ? (
+            <button
+              type="button"
+              className="min-h-11 rounded-full px-3 font-semibold text-saw-ink underline underline-offset-4"
+              onClick={() => {
+                save(undo.before);
+                setUndo(null);
+                say("Undone.");
+              }}
+            >
+              Undo
+            </button>
+          ) : null}
+          {problems.length ? (
+            <ul className="m-0 w-full list-none p-0 text-warn">
+              {problems.slice(0, 5).map((problem) => (
+                <li key={problem}>{problem}</li>
+              ))}
+              {problems.length > 5 ? <li>And {problems.length - 5} more.</li> : null}
+            </ul>
+          ) : null}
+        </div>
+      ) : null;
 
   return (
-    <div className="flex flex-col gap-4" onPaste={onPaste}>
-      <div className="flex flex-wrap gap-3">
-        <ColorSelect label="Boxes" materials={materials} materialId={details.boxMaterialId} colorId={details.boxColorId} onChange={(materialId, colorId) => onDetails({ ...details, boxMaterialId: materialId, boxColorId: colorId })} />
-        <ColorSelect label="Fronts" materials={materials} materialId={details.frontsSame ? details.boxMaterialId : details.frontMaterialId} colorId={details.frontsSame ? details.boxColorId : details.frontColorId} onChange={(materialId, colorId) => onDetails({ ...details, frontsSame: false, frontMaterialId: materialId, frontColorId: colorId })} />
+    <section className="piece-grid" aria-label="Pieces spreadsheet">
+      <div className="pg-colors">
+        <JobMaterial
+          label="Boxes"
+          materials={materials}
+          value={`${details.boxMaterialId}:${details.boxColorId}`}
+          onChange={(boxMaterialId, boxColorId) => onDetails({ ...details, boxMaterialId, boxColorId })}
+        />
+        <JobMaterial
+          label="Fronts"
+          materials={materials}
+          value={
+            details.frontsSame
+              ? `${details.boxMaterialId}:${details.boxColorId}`
+              : `${details.frontMaterialId}:${details.frontColorId}`
+          }
+          onChange={(frontMaterialId, frontColorId) =>
+            onDetails({ ...details, frontsSame: false, frontMaterialId, frontColorId })
+          }
+        />
       </div>
-      <details className="text-[13px] text-mute">
-        <summary className="cursor-pointer">How to type a size</summary>
-        <p className="pt-1">2.24 becomes {units.display === "mm" ? "millimeters" : "2 1/4"}. Paste from Excel with Ctrl+V.</p>
-      </details>
-      {notice ? <p className="text-sm">{notice}</p> : null}
-      <div className="flex flex-col gap-4">
-        <div className="flex min-w-0 flex-col gap-4">
-          {SHEET_BLOCKS.map((block) => (
-            <section key={block.id} className="flex flex-col gap-1">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h3 className="font-semibold">{block.title}</h3>
-                <button type="button" className="min-h-11 rounded-full px-3 text-sm" onClick={() => void copy(block.id)}>Copy for Excel</button>
-              </div>
-              {block.note ? <p className="text-[13px] text-mute">{block.note}</p> : null}
-              <div className="sheet-scroll">
-                <table className="sheet" data-block={block.id}>
-                  <thead>
-                    <tr>
-                      <th className="rn" />
-                      {block.columns.map((column) => <th key={column.key}>{column.label}</th>)}
-                      {block.prices.map(([key, label]) => <th key={key}>{label}</th>)}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rows[block.id].map((row, index) => (
-                      <tr key={`${block.id}-${index}`} className={picked.includes(`${block.id}:${index}`) ? "on" : undefined}>
-                        <td className="rn" onClick={() => setPicked((current) => current.includes(`${block.id}:${index}`) ? current.filter((item) => item !== `${block.id}:${index}`) : [...current, `${block.id}:${index}`])}>{index + 1}</td>
-                        {block.columns.map((column) => {
-                          const id = `${block.id}:${index}:${column.key}`;
-                          if (column.kind === "chk") {
-                            return (
-                              <td key={column.key} className="chk">
-                                <input type="checkbox" aria-label={column.label} checked={!!row[column.key as "eng"]} onChange={(event) => write(block.id, index, column.key, column.kind, event.target.checked ? "1" : "")} />
-                              </td>
-                            );
-                          }
-                          if (column.kind === "color") {
-                            return (
-                              <td key={column.key}>
-                                <select aria-label={column.label} value={row.color} data-k={column.key} data-i={index} onChange={(event) => write(block.id, index, column.key, column.kind, event.target.value)}>
-                                  <option value="">Job color</option>
-                                  {colors.map((color) => <option key={color.value} value={color.value}>{color.label}</option>)}
-                                </select>
-                              </td>
-                            );
-                          }
-                          if (column.kind === "kind") {
-                            return (
-                              <td key={column.key}>
-                                <select aria-label={column.label} value={row.kind} data-k={column.key} data-i={index} onChange={(event) => write(block.id, index, column.key, column.kind, event.target.value)}>
-                                  <option value="door">Door</option>
-                                  <option value="drawer_front">Drawer front</option>
-                                  <option value="panel_4s">Panel / top</option>
-                                </select>
-                              </td>
-                            );
-                          }
-                          return (
-                            <td key={column.key} className={column.kind === "text" ? "txt" : "num"}>
-                              <input
-                                aria-label={column.label}
-                                data-k={column.key}
-                                data-i={index}
-                                inputMode={column.kind === "text" ? "text" : "decimal"}
-                                value={draft[id] ?? shown(row, column.key, column.kind, units)}
-                                onChange={(event) => setDraft({ ...draft, [id]: event.target.value })}
-                                onBlur={(event) => {
-                                  write(block.id, index, column.key, column.kind, event.target.value);
-                                  setDraft((current) => {
-                                    const rest = { ...current };
-                                    delete rest[id];
-                                    return rest;
-                                  });
-                                }}
-                                onKeyDown={(event) => move(event)}
-                              />
-                            </td>
-                          );
-                        })}
-                        {block.prices.map(([key]) => <td key={key} className="price" />)}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          ))}
+      <div className="pg-tabs" role="tablist" aria-label="Sheets">
+        {SHEETS.map(({ id, label }) => {
+          const count = id === "all" ? pieces : countOf(id, rows[id]);
+          return (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={sheet === id}
+              onClick={() => {
+                setSheet(id);
+                setPicked(new Set());
+                say("");
+              }}
+            >
+              {label}
+              {count ? <small> {count}</small> : null}
+            </button>
+          );
+        })}
+      </div>
+      {block ? (
+        <CalculatorGrid
+          key={block.id}
+          block={block}
+          table={table}
+          rows={rows[block.id]}
+          context={context}
+          save={save}
+          change={change}
+          say={say}
+          notice={message}
+        />
+      ) : (
+      <div onPaste={onPaste} onCopy={onCopy}>
+      <div className="pg-bar">
+        <p className="m-0 text-sm text-mute" aria-live="polite">
+          {chosen.size ? (
+            <strong className="text-ink">{plural(chosen.size, "row")} selected</strong>
+          ) : (
+            <>
+              <strong className="text-ink">{plural(parts.length, "row")}</strong> · {plural(pieces, "piece")}
+            </>
+          )}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          {chosen.size ? (
+            <>
+              <button
+                type="button"
+                className={btnQuiet}
+                onClick={() => change(duplicateRows(table, chosen), `Duplicated ${plural(chosen.size, "row")}.`)}
+              >
+                Duplicate
+              </button>
+              <button
+                type="button"
+                className={btnQuiet}
+                onClick={() => {
+                  checkCommand("pieces.remove", { count: chosen.size });
+                  change(removeRows(table, chosen), `Deleted ${plural(chosen.size, "row")}.`);
+                  setPicked(new Set());
+                }}
+              >
+                Delete
+              </button>
+              <button type="button" className={btnQuiet} onClick={() => setPicked(new Set())}>
+                Clear selection
+              </button>
+            </>
+          ) : null}
+          <button type="button" className={btnQuiet} disabled={!parts.length} onClick={() => void copy()}>
+            {chosen.size ? "Copy" : "Copy all for Excel"}
+          </button>
         </div>
-        <aside className="rounded-card border border-edge bg-panel p-3">
-          <h3 className="mb-2 font-semibold">Summary</h3>
-          <table className="w-full text-left text-sm">
-            <tbody>
-              {counts.map((row) => (
-                <tr key={row.title} className="border-b border-line">
-                  <td className="py-1 tabular-nums">{row.qty || ""}</td>
-                  <th className="py-1 font-medium" scope="row">{row.title}</th>
-                </tr>
-              ))}
-              <tr>
-                <td />
-                <th className="py-1 font-semibold" scope="row">{totalLabel}</th>
-                <td className="py-1 text-right font-semibold tabular-nums">{total == null ? "Price needed" : usd.format(total)}</td>
-              </tr>
-            </tbody>
-          </table>
-        </aside>
       </div>
-      {picked.length ? (
-        <button
-          type="button"
-          className="min-h-11 self-start rounded-full border border-edge px-4"
-          onClick={() => {
-            const next = { ...rows };
-            const updates: Partial<Record<SheetBlockId, SheetRow[]>> = {};
-            for (const block of SHEET_BLOCKS) {
-              const drop = new Set(picked.filter((item) => item.startsWith(`${block.id}:`)).map((item) => Number(item.split(":")[1])));
-              if (!drop.size) continue;
-              const kept = pad(block.id, next[block.id].filter((_, index) => !drop.has(index)));
-              next[block.id] = kept;
-              updates[block.id] = kept;
-            }
-            setRows(next);
-            setPicked([]);
-            publish(updates);
-          }}
-        >
-          Delete {picked.length} row{picked.length === 1 ? "" : "s"}
-        </button>
-      ) : null}
-    </div>
+      {message}
+      <div className="pg-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th className="pg-num" scope="col">
+                <button
+                  type="button"
+                  aria-label={all ? "Clear selection of all rows" : "Select all rows"}
+                  aria-pressed={all}
+                  disabled={!parts.length}
+                  onClick={() => setPicked(all ? new Set() : new Set(parts.map((part) => part.id)))}
+                >
+                  #
+                </button>
+              </th>
+              {PIECE_COLUMNS.map((column) => (
+                <th key={column.key} scope="col" data-col={column.key}>
+                  {column.label}
+                  {column.kind === "size" ? <small> {unit}</small> : null}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {[...parts, null].map((part, index) => (
+              <Row
+                key={part?.id ?? draft.id}
+                id={part?.id ?? draft.id}
+                index={index}
+                part={part}
+                note={part ? details.pieces[part.id] : undefined}
+                draft={part ? undefined : draft}
+                on={!!part && chosen.has(part.id)}
+                context={context}
+                choices={choices}
+                commit={commit}
+                pick={pick}
+              />
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="pg-hint">
+        Type in the last row to add a piece. It is saved once it has a length and a width. Enter moves down, Tab moves
+        right. Copy cells in Excel and paste them on any cell here. Tap a row number to select it. A size like 2.24 becomes{" "}
+        {unit === "mm" ? "millimeters" : "2 1/4"}.
+      </p>
+      </div>
+      )}
+    </section>
   );
 }
 
-function ColorSelect({ label, materials, materialId, colorId, onChange }: { label: string; materials: Material[]; materialId: string; colorId: string; onChange: (materialId: string, colorId: string) => void }) {
+interface RowProps {
+  id: string;
+  index: number;
+  part: JobPart | null;
+  note: JobDetails["pieces"][string] | undefined;
+  draft: DraftRow | undefined;
+  on: boolean;
+  context: { units: Settings["units"]; materials: Material[] };
+  choices: Partial<Record<PieceKey, Choice[]>>;
+  commit: (id: string, key: string, raw: string) => string | undefined;
+  pick: (index: number, range: boolean) => void;
+}
+
+const Row = memo(function Row({ id, index, part, note, draft, on, context, choices, commit, pick }: RowProps) {
+  const name = part ? part.label : "new piece";
   return (
-    <label className="flex min-w-48 flex-col gap-1 text-sm">
-      <span className="font-semibold">{label}</span>
+    <tr data-on={on || undefined} data-new={part ? undefined : ""}>
+      <th className="pg-num" scope="row">
+        {part ? (
+          <button
+            type="button"
+            aria-label={`Select row ${index + 1}, ${name}`}
+            aria-pressed={on}
+            onClick={(event) => pick(index, event.shiftKey)}
+          >
+            {index + 1}
+          </button>
+        ) : (
+          <span aria-hidden="true">+</span>
+        )}
+      </th>
+      {PIECE_COLUMNS.map((column) => {
+        const value = part ? cellValue(part, note, column.key, context) : (draft?.cells[column.key] ?? "");
+        return (
+          <td key={column.key} data-col={column.key}>
+            <Cell
+              id={id}
+              row={index}
+              column={column}
+              name={name}
+              value={value}
+              placeholder={part ? undefined : placeholder(column.key, draft?.cells.section)}
+              choices={choices[column.key]}
+              commit={commit}
+            />
+          </td>
+        );
+      })}
+    </tr>
+  );
+});
+
+function placeholder(key: PieceKey, section = "other"): string | undefined {
+  if (key === "label") return `Add a ${(DEFAULT_NAME[section] ?? "piece").toLowerCase()}`;
+  if (key === "qty") return "1";
+  if (key === "bandLong" || key === "bandShort") return "0";
+}
+
+function JobMaterial({
+  label,
+  materials,
+  value,
+  onChange,
+}: {
+  label: string;
+  materials: Material[];
+  value: string;
+  onChange: (materialId: string, colorId: string) => void;
+}) {
+  return (
+    <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm font-medium sm:max-w-72">
+      {label}
       <select
-        className="min-h-11 rounded-card border border-edge bg-panel px-2"
-        value={`${materialId}:${colorId}`}
-        aria-label={label}
+        className="studio-input"
+        value={value}
         onChange={(event) => {
-          const [nextMaterial, nextColor] = event.target.value.split(":");
-          onChange(nextMaterial ?? "", nextColor ?? "");
+          const [materialId, colorId] = event.target.value.split(":");
+          onChange(materialId, colorId);
         }}
       >
-        {materials.flatMap((material) => material.colors.map((color) => (
-          <option key={`${material.id}:${color.id}`} value={`${material.id}:${color.id}`}>{material.name} — {color.name}</option>
-        )))}
+        {materialChoices(materials)
+          .filter((choice) => choice.value)
+          .map((choice) => (
+            <option key={choice.value} value={choice.value}>
+              {choice.label}
+            </option>
+          ))}
       </select>
     </label>
   );
-}
-
-function move(event: KeyboardEvent<HTMLInputElement>) {
-  const el = event.currentTarget;
-  const cell = el.closest("td");
-  const line = el.closest("tr");
-  if (!cell || !line) return;
-  const col = [...line.children].indexOf(cell);
-  let target: Element | null = null;
-  if (event.key === "Enter" || event.key === "ArrowDown") target = line.nextElementSibling?.children[col] ?? null;
-  else if (event.key === "ArrowUp") target = line.previousElementSibling?.children[col] ?? null;
-  else if (event.key === "ArrowRight" && el.selectionStart === el.value.length) target = cell.nextElementSibling;
-  else if (event.key === "ArrowLeft" && el.selectionStart === 0) target = cell.previousElementSibling;
-  const next = target instanceof HTMLElement ? target.querySelector("input, select") : null;
-  if (next instanceof HTMLElement) {
-    event.preventDefault();
-    el.blur();
-    next.focus();
-  }
 }

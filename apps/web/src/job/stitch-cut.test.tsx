@@ -52,7 +52,7 @@ describe("stitch cut and pieces screens render", () => {
     expect(html).toContain("Lock all pieces to grain");
     expect(html).toContain(">DXF<");
     expect(html).toContain(">CSV<");
-    expect(html).toContain("Cut queue");
+    expect(html).toContain("All sheets");
   });
 
   it("draws no plan without pieces", () => {

@@ -42,7 +42,7 @@ export interface PieceNote {
   section: string;
   materialId?: string;
   colorId?: string;
-  /** Set when the piece was typed in the Excel grid. */
+  /** Its place in the calculator sheets, once it was typed or edited there. */
   sheet?: SheetNote;
 }
 

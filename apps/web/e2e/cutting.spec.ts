@@ -3,6 +3,7 @@ import { createCipheriv, randomBytes, randomUUID } from "node:crypto";
 
 test("the sheet preview and guide agree on both full rips before either branch", async ({ page }) => {
   await page.goto("/?examples=cut");
+  await page.getByRole("button", { name: "One sheet" }).click();
   const next = page.getByRole("button", { name: "Next cut" });
   const spans = [96, 96, 30, 15];
   for (const [i, span] of spans.entries()) {
@@ -156,6 +157,7 @@ test("Back retraces Next through the cuts of a picked piece", async ({ page }) =
 
 test("big pieces show their size, can be picked, and Cut done finishes one before going back", async ({ page }) => {
   await page.goto("/?examples=cut");
+  await page.getByRole("button", { name: "One sheet" }).click();
   // The preview names both strips and outlines the one picked, at the cut that frees it.
   const strips = page.getByRole("group", { name: "Big pieces" });
   await expect(strips.getByRole("button")).toHaveText(["1A · 96″ × 30″", "2A · 96″ × 15″"]);
@@ -205,6 +207,49 @@ test("big pieces show their size, can be picked, and Cut done finishes one befor
   await expect(guide.locator("#card0 .bigRow small")).toHaveText(["✓ Done", "✓ Done"]);
 });
 
+test("the cut list keeps every tool of the sheet overview", async ({ page }) => {
+  await page.goto("/?examples=cut");
+  const sheets = page.frameLocator('iframe[title="Sheet layouts"]');
+  const first = sheets.locator("#card0");
+  await expect(sheets.locator(".sheetgrid article")).toHaveCount(4);
+  // The frame is as tall as its sheets, so the page is the only thing that scrolls.
+  expect(await sheets.locator("html").evaluate((html) => html.scrollHeight <= html.clientHeight + 1)).toBe(true);
+  await expect(first.locator("[data-ready]")).not.toHaveCount(0);
+  await expect(first.locator("details.sizeDetails summary")).toContainText("Sizes & quantities");
+  await first.locator(".history summary").click();
+  await first.locator(".readLine").first().click();
+  await expect(first.locator(".lineReadout")).toContainText("96 long");
+
+  // Done, Undo and Clear done work in place.
+  await first.locator(".mark").first().click();
+  await expect(first.locator(".sheetCount")).toHaveText("1 / 4 done");
+  await expect(sheets.locator("#toast")).toBeInViewport();
+  await sheets.locator("#toast button").click();
+  await expect(first.locator(".sheetCount")).toHaveText("0 / 4 done");
+
+  // Zoom opens over the page and closes back to it.
+  await first.getByRole("button", { name: "Zoom +" }).click();
+  const guide = page.frameLocator('iframe[title="Sheet cutting instructions"]');
+  await expect(guide.locator("#bigTitle")).toContainText("Sheet 01");
+  await guide.getByRole("button", { name: "Close" }).click();
+  await expect(page.getByRole("dialog", { name: "Cut guide" })).toHaveCount(0);
+
+  await sheets.getByRole("button", { name: "Big cuts" }).click();
+  await first.locator('[data-big="2A"]').click();
+  await expect(first.locator(".bigRow.open")).toContainText("Cut 02 frees it");
+  await first.getByRole("button", { name: /Cut up 2A/ }).click();
+  await expect(guide.locator("#whole")).toContainText("Cutting up 2A");
+  await page.getByText("Back to cut list", { exact: false }).click();
+
+  await page.getByRole("button", { name: "Parts list" }).click();
+  await expect(sheets.getByRole("columnheader", { name: "Length × width" })).toBeVisible();
+
+  await page.getByRole("button", { name: "One sheet" }).click();
+  await page.getByRole("group", { name: "Sheet shortcuts" }).getByRole("button", { name: "S3" }).click();
+  await expect(page.getByRole("heading", { name: "Sheet 3 of 4" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
 test("grain direction stops pieces from turning, on the whole sheet or one piece at a time", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open project" }).click();
@@ -216,6 +261,11 @@ test("grain direction stops pieces from turning, on the whole sheet or one piece
   await grain.getByText("Has grain", { exact: true }).click();
   await expect(grain.getByRole("radio", { name: "Has grain" })).toBeChecked();
   await expect(grain).toContainText("No piece is turned. The length of every piece runs with the grain");
+  // A CNC job has no saw guide. Its sheets are drawn without cuts, and every drawing shows the grain.
+  const cards = page.getByRole("list", { name: "All sheets" }).getByRole("listitem");
+  expect(await cards.count()).toBeGreaterThan(1);
+  await expect(page.locator("[data-grain]")).toHaveCount(await cards.count());
+  await cards.first().getByRole("button").click();
   await expect(page.locator("[data-grain]")).toHaveCount(1);
   await grain.getByText("No grain", { exact: true }).click();
   await expect(grain).toContainText(/\d+ of \d+ pieces are turned/);
@@ -236,6 +286,7 @@ test("grain direction stops pieces from turning, on the whole sheet or one piece
 test("the cut guide shows which way the grain runs", async ({ page }) => {
   await page.goto("/?examples=cut");
   await page.getByRole("radiogroup", { name: "Grain direction" }).getByText("Has grain", { exact: true }).click();
+  await expect(page.frameLocator('iframe[title="Sheet layouts"]').locator("#card0 [data-grain]")).toHaveCount(1);
   await page.getByRole("button", { name: "Open cut guide" }).click();
   const guide = page.frameLocator('iframe[title="Sheet cutting instructions"]');
   await expect(guide.locator("#notice")).toContainText("Grain runs along the 96 side. No piece is turned.");
