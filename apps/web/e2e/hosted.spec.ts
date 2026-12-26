@@ -315,39 +315,39 @@ for (const [version, title] of [
       await page.evaluate((previous) => {
         localStorage.setItem("cabinet-guide:" + previous, JSON.stringify({ done: ["0-0", "1-0"], sheet: 1, step: 1 }));
       }, progressId);
-      const layouts = page.getByRole("button", { name: "See all sheet layouts" });
-      await layouts.click();
-      await expect(frame.getByRole("heading", { name: "Sheet layouts" })).toBeVisible();
-      await expect(frame.locator(".sheetgrid article")).toHaveCount(2);
-      await expect(frame.locator("#card0 svg").first()).toBeInViewport({ ratio: 0.9 });
-      await expect(frame.locator("#card0 .sheetCount")).toHaveText("1 / 3 done");
-      await expect(frame.locator("#card1 .sheetCount")).toHaveText("0 / 3 done");
-      const back = page.getByText("Back to cut list", { exact: false });
-      await frame.locator("#card1 .sheetOpen").click();
-      await frame.locator("#next").click();
-      await back.click();
+      // The layouts are part of the cut list, and looking at them does not start this revision's checklist.
       const checklist = () => page.evaluate((id) => localStorage.getItem("cabinet-guide:" + id), id);
+      const cards = page.getByRole("list", { name: "All sheets" }).getByRole("button");
+      await page.getByRole("tab", { name: "Pieces" }).click();
+      await page.getByRole("tab", { name: "Cut list" }).click();
+      await expect(cards).toHaveCount(2);
+      await expect(cards.nth(0)).toContainText("1/3 cut");
+      await expect(cards.nth(1)).toContainText("0/3 cut");
+      await expect(cards.nth(1)).toContainText("Revised");
+      await expect(cards.nth(0)).not.toContainText("Revised");
+      await cards.nth(1).click();
+      await expect(page.getByLabel("Sheet number")).toHaveValue("1");
+      await page.getByRole("button", { name: "Next cut", exact: true }).click();
+      await page.getByRole("button", { name: "All sheets", exact: true }).click();
       expect(await checklist()).toBeNull();
 
       // The old guide kept running in another tab after the operator looked at the new layout.
       await page.evaluate((previous) => {
         localStorage.setItem("cabinet-guide:" + previous, JSON.stringify({ done: ["0-0", "0-1", "1-0"], sheet: 1, step: 1 }));
       }, progressId);
+      const back = page.getByText("Back to cut list", { exact: false });
       await openGuide.click();
       await expect(frame.locator("#wideCount")).toHaveText("Cut 4 of 6");
       await frame.locator("#sheets").click();
       await expect(frame.locator("#card0 .sheetCount")).toHaveText("2 / 3 done");
       await expect(frame.locator("#card1 .sheetCount")).toHaveText("0 / 3 done");
-      await back.click();
-
-      // Once the operator changes a check from the overview, it belongs to this revision.
-      await layouts.click();
+      // A check made in the guide shows on the cut list as soon as the guide closes.
       await frame.locator("#card1 .mark").first().click();
       await expect(frame.locator("#card1 .sheetCount")).toHaveText("1 / 3 done");
       await back.click();
+      await expect(cards.nth(0)).toContainText("2/3 cut");
+      await expect(cards.nth(1)).toContainText("1/3 cut");
       expect(JSON.parse((await checklist())!).done).toHaveLength(3);
-      await layouts.click();
-      await expect(frame.locator("#card1 .sheetCount")).toHaveText("1 / 3 done");
       return;
     }
     await expect(page.getByText(/Original layout · Matches/)).toBeVisible();
@@ -379,6 +379,23 @@ for (const [version, title] of [
     await expect(page.getByText(/Piece grain locks prevent/)).toBeVisible();
     await expect(page.getByRole("button", { name: /restore saved guide/ })).toHaveCount(0);
     await page.getByRole("button", { name: "Unlock all pieces" }).click();
+    await expect(openGuide).toBeVisible();
+    await page.getByRole("tab",{name:"Pieces"}).click();
+
+    // Pieces that came from the database, with no notes, are all in Excel view and save back to it.
+    await page.getByRole("button",{name:"Excel view"}).click();
+    const grid = page.getByRole("region",{name:"Pieces spreadsheet"});
+    await expect(grid.getByRole("button",{name:/^Select row \d+,/})).toHaveCount(1);
+    await expect(grid.getByRole("textbox",{name:"Length, P01 Shelf"})).toHaveValue("10");
+    const qty = grid.getByRole("textbox",{name:"Qty, P01 Shelf"});
+    await qty.fill("7");
+    await qty.press("Enter");
+    await expect.poll(() => (saves.filter((save) => save.pieces !== null).at(-1)?.pieces as {qty:number}[] | undefined)?.[0]?.qty).toBe(7);
+    await qty.fill(String(savedGuide.panels));
+    await qty.press("Enter");
+    await page.getByRole("button",{name:"List",exact:true}).click();
+    await expect(page.getByRole("textbox",{name:"Quantity of P01 Shelf"})).toHaveValue(String(savedGuide.panels));
+    await page.getByRole("tab",{name:"Cut list"}).click();
     await expect(openGuide).toBeVisible();
     await page.getByRole("tab",{name:"Pieces"}).click();
     await page.getByRole("button",{name:"Type them"}).click();

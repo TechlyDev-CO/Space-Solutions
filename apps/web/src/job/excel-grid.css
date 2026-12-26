@@ -1,0 +1,49 @@
+/* The pieces spreadsheet. The heading row and the name stay put while the rest scrolls. */
+.piece-grid { --num: 44px; --name: 220px; --row: 44px; overflow: clip; border: 1px solid var(--edge); border-radius: var(--r); background: var(--panel); }
+.pg-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; min-height: 60px; padding: 8px 12px 8px 16px; border-bottom: 1px solid var(--line); }
+.pg-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--saw-soft); font-size: 14px; }
+.pg-hint { margin: 0; padding: 10px 16px; border-top: 1px solid var(--line); font-size: 13px; color: var(--mute); }
+.pg-scroll { max-height: min(68dvh, 760px); overflow: auto; overscroll-behavior-x: contain; scroll-padding: 46px 12px 12px calc(var(--num) + var(--name) + 8px); }
+.piece-grid table { width: 100%; min-width: 1120px; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: 14px; }
+.piece-grid :is(th, td) { height: var(--row); padding: 0; border: 0 solid var(--line); border-width: 0 1px 1px 0; background: var(--panel); }
+.piece-grid :is(th, td):last-child { border-right-width: 0; }
+.piece-grid tbody tr:last-child > * { border-bottom-width: 0; }
+.piece-grid thead th { position: sticky; top: 0; z-index: 2; padding: 6px 10px; background: var(--ply); color: var(--mute); font-size: 13px; font-weight: 600; line-height: 1.2; text-align: left; }
+.piece-grid thead small { font-size: 12px; font-weight: 500; }
+.piece-grid .pg-num { position: sticky; left: 0; z-index: 1; width: var(--num); padding: 0; background: var(--ply); color: var(--mute); text-align: center; font-size: 13px; font-weight: 500; }
+.piece-grid [data-col="label"] { position: sticky; left: var(--num); z-index: 1; width: var(--name); box-shadow: 1px 0 0 var(--line); }
+.piece-grid thead :is(.pg-num, [data-col="label"]) { z-index: 3; }
+.piece-grid .pg-num button { width: 100%; min-height: var(--row); font-variant-numeric: tabular-nums; }
+.piece-grid .pg-num button:hover { background: var(--ply2); }
+.piece-grid .pg-num button[aria-pressed="true"] { background: var(--saw); color: #fff; }
+.piece-grid [data-col="section"] { width: 160px; }
+.piece-grid :is([data-col="lengthIn"], [data-col="widthIn"]) { width: 104px; }
+.piece-grid [data-col="qty"] { width: 76px; }
+.piece-grid [data-col="material"] { width: 214px; }
+.piece-grid [data-col="grain"] { width: 84px; }
+.piece-grid :is([data-col="bandLong"], [data-col="bandShort"]) { width: 100px; }
+.piece-grid thead :is([data-col="lengthIn"], [data-col="widthIn"], [data-col="qty"], [data-col="bandLong"], [data-col="bandShort"]) { text-align: right; }
+.piece-grid thead [data-col="grain"] { text-align: center; }
+
+.piece-grid td { position: relative; }
+.piece-grid tbody tr:hover > td { background: color-mix(in srgb, var(--ply) 55%, var(--panel)); }
+.piece-grid tbody tr[data-on] > td { background: var(--saw-soft); }
+.piece-grid tbody tr[data-new] > td { background: color-mix(in srgb, var(--ply) 45%, var(--panel)); }
+.ss-ui .piece-grid td :is(input:not([type="checkbox"]), select) { display: block; width: 100%; min-width: 0; height: var(--row); min-height: 0; padding: 0 10px; border: 0; border-radius: 0; background-color: transparent; color: var(--ink); font: inherit; text-overflow: ellipsis; }
+.ss-ui .piece-grid td :is([data-key="lengthIn"], [data-key="widthIn"], [data-key="qty"], [data-key="bandLong"], [data-key="bandShort"]) { text-align: right; font-variant-numeric: tabular-nums; }
+.ss-ui .piece-grid td select { padding-left: 6px; }
+.ss-ui .piece-grid td [data-key="label"] { font-weight: 500; }
+.ss-ui .piece-grid td :is(input, select):focus { outline: 2px solid var(--saw-ink); outline-offset: -2px; background-color: var(--panel); }
+.ss-ui .piece-grid td [aria-invalid] { outline: 2px solid var(--warn); outline-offset: -2px; background-color: var(--warn-soft); }
+.pg-check { display: grid; place-items: center; min-height: var(--row); cursor: pointer; }
+.pg-check input { width: 20px; height: 20px; accent-color: var(--saw); }
+.pg-error { position: absolute; z-index: 4; top: calc(100% - 2px); right: 0; width: max-content; max-width: 240px; padding: 6px 10px; border-radius: 8px; background: var(--warn-soft); color: var(--warn); font-size: 13px; box-shadow: var(--sh); }
+.piece-grid td:has(.pg-error) { z-index: 4; }
+
+@media (max-width: 639px) {
+  .piece-grid { --name: 132px; --num: 44px; }
+  .pg-bar { padding-left: 12px; }
+  .piece-grid :is([data-col="lengthIn"], [data-col="widthIn"]) { width: 90px; }
+  /* Below 16 px, phones zoom the page when a cell is tapped. */
+  .ss-ui .piece-grid td :is(input:not([type="checkbox"]), select) { font-size: 16px; }
+}

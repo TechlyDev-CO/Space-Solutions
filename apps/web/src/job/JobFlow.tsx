@@ -405,8 +405,6 @@ export function JobFlow(props: JobFlowProps) {
             onMap={props.onMap}
             onAsk={props.onAsk}
             onUnits={props.onUnits}
-            total={pending ? null : shown}
-            totalLabel={total == null ? "So far" : "Total"}
           />
         ) : null}
         {pending && (step === "cut" || step === "price" || step === "send") ? (

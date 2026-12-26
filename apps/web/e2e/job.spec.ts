@@ -52,27 +52,65 @@ test("a cabinet job accepts a typed piece", async ({ page }) => {
   await page.getByPlaceholder("6 shelves 14 x 36").fill("6 shelves 14 x 36");
   await page.getByRole("dialog").getByRole("button", { name: "Add", exact: true }).click();
   await expect(page.getByText("shelves", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Excel view" }).click();
-  await expect(page.getByRole("heading", { name: "HORIZONTALS" })).toBeVisible();
-  await page.getByRole("textbox", { name: "Depth" }).first().fill("14");
-  await page.getByRole("textbox", { name: "Width" }).first().fill("36");
-  await page.getByRole("textbox", { name: "Adjustable (Standard)" }).first().fill("4");
-  await page.getByRole("heading", { name: "HORIZONTALS" }).click();
-  await page.getByRole("button", { name: "List", exact: true }).click();
-  await expect(page.getByText("Adjustable (Standard)")).toBeVisible();
-  const shelf = page.getByRole("listitem").filter({hasText:"Adjustable (Standard)"}).last();
-  await shelf.getByRole("button", {name:"Edit", exact:true}).click();
+
+  // Excel view opens on the same pieces the list shows, not on an empty grid of its own.
+  const excel = page.getByRole("button", { name: "Excel view" });
+  const list = page.getByRole("button", { name: "List", exact: true });
+  const saved = await page.getByRole("listitem").filter({ has: page.getByRole("textbox", { name: /^Quantity of/ }) }).count();
+  await excel.click();
+  const grid = page.getByRole("region", { name: "Pieces spreadsheet" });
+  const rows = grid.getByRole("button", { name: /^Select row \d+,/ });
+  await expect(rows).toHaveCount(saved);
+  await expect(grid.getByRole("textbox", { name: "Length, shelves", exact: true })).toHaveValue("14");
+  await expect(grid.getByRole("textbox", { name: "Width, shelves", exact: true })).toHaveValue("36");
+
+  // An edit in either view is the same edit.
+  const qty = grid.getByRole("textbox", { name: "Qty, shelves", exact: true });
+  await qty.fill("5");
+  await qty.press("Enter");
+  await list.click();
+  await expect(page.getByRole("textbox", { name: "Quantity of shelves" })).toHaveValue("5");
+  const shelf = page.getByRole("listitem").filter({ hasText: "shelves" }).last();
+  await shelf.getByRole("button", { name: "Edit", exact: true }).click();
   await shelf.getByLabel("Long edges banded").selectOption("2");
-  await shelf.getByLabel("Keep the grain direction").check();
-  await shelf.getByLabel("Name", {exact:true}).fill("Maple shelf");
-  await shelf.getByLabel("Name", {exact:true}).blur();
-  await page.getByRole("button", {name:"Excel view"}).click();
-  await page.getByRole("textbox", { name: "Adjustable (Standard)" }).first().fill("5");
-  await page.getByRole("button", {name:"List", exact:true}).click();
-  const edited = page.getByRole("listitem").filter({hasText:"Maple shelf"}).last();
-  await expect(edited.getByRole("textbox", {name:"Quantity of Maple shelf"})).toHaveValue("5");
-  await expect(edited.getByRole("button", {name:/follows the grain/})).toHaveAttribute("aria-pressed","true");
-  await expect(edited.getByLabel("Long edges banded")).toHaveValue("2");
+  await shelf.getByLabel("Name", { exact: true }).fill("Maple shelf");
+  await shelf.getByLabel("Name", { exact: true }).blur();
+  await excel.click();
+  await expect(qty).toHaveCount(0);
+  await expect(grid.getByRole("textbox", { name: "Qty, Maple shelf" })).toHaveValue("5");
+  await expect(grid.locator('tr:has([aria-label="Length, Maple shelf"]) [data-key="bandLong"]')).toHaveValue("2");
+
+  // A wrong value stays in the box with a reason and is not saved.
+  const length = grid.getByRole("textbox", { name: "Length, Maple shelf" });
+  await length.fill("abc");
+  await length.blur();
+  await expect(grid.getByRole("alert")).toBeVisible();
+  await length.press("Escape");
+  await expect(length).toHaveValue("14");
+
+  // The last row becomes a piece once it has both sizes.
+  await grid.getByRole("textbox", { name: "Name, new piece" }).fill("Drawer front");
+  await grid.getByRole("textbox", { name: "Length, new piece" }).fill("20 1/2");
+  await grid.getByRole("textbox", { name: "Width, new piece" }).fill("7");
+  await grid.getByRole("textbox", { name: "Width, new piece" }).press("Enter");
+  await expect(rows).toHaveCount(saved + 1);
+  await expect(grid.getByRole("textbox", { name: "Length, Drawer front" })).toHaveValue("20 1/2");
+
+  // Rows copied from Excel land from the chosen cell, and one step can be undone.
+  await grid.getByRole("textbox", { name: "Name, new piece" }).evaluate((cell) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain", "Top\t30\t12\t2\nBottom\t30\t12\t2");
+    cell.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+  });
+  await expect(rows).toHaveCount(saved + 3);
+  await grid.getByRole("button", { name: "Undo" }).click();
+  await expect(rows).toHaveCount(saved + 1);
+  await grid.getByRole("button", { name: /^Select row \d+, Drawer front/ }).click();
+  await grid.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(rows).toHaveCount(saved);
+  await list.click();
+  await expect(page.getByText("Drawer front")).toHaveCount(0);
+  await expect(page.getByText("Maple shelf", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Next: Cut list" })).toBeVisible();
 });
 

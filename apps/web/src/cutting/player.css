@@ -12,14 +12,15 @@ h1 {
 }
 body {
   margin: 0;
-  color: #153a33;
-  background: #f6f7f3;
+  color: #181c1d;
+  background: #f7fafa;
   font:
-    16px/1.45 system-ui,
+    16px/1.45 "Geist Variable",
+    system-ui,
     sans-serif;
 }
 main {
-  max-width: 930px;
+  max-width: 1232px;
   margin: auto;
   padding: 16px clamp(12px, 3vw, 26px) 48px;
 }
@@ -40,10 +41,10 @@ select {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  border: 1px solid #d5dfd9;
-  border-radius: 12px;
+  border: 1px solid #bfc8c9;
+  border-radius: 999px;
   background: white;
-  padding: 8px 13px;
+  padding: 8px 16px;
   font-size: 14px;
   font-weight: 600;
   text-decoration: none;
@@ -53,12 +54,12 @@ button:disabled {
   cursor: default;
 }
 a {
-  color: #145c4e;
+  color: #004349;
 }
 button:focus-visible,
 a:focus-visible,
 select:focus-visible {
-  outline: 3px solid #e39d47;
+  outline: 3px solid #004349;
 }
 header,
 .row,
@@ -82,8 +83,13 @@ h2,
 p {
   margin: 0;
 }
+h1,
+h2 {
+  font-family: "Outfit Variable", "Geist Variable", sans-serif;
+  font-weight: 600;
+}
 h1 {
-  font-size: 25px;
+  font-size: 30px;
   letter-spacing: -0.04em;
 }
 h2 {
@@ -91,14 +97,14 @@ h2 {
   letter-spacing: -0.025em;
 }
 .kicker {
-  color: #297060;
+  color: #004349;
   font-weight: 700;
   font-size: 11px;
   letter-spacing: 0.13em;
   text-transform: uppercase;
 }
 .meta {
-  background: #123f37;
+  background: #004349;
   color: #fff;
   border-radius: 15px;
   padding: 13px 15px;
@@ -107,7 +113,7 @@ h2 {
 }
 .meta small {
   display: block;
-  color: #c3dfd3;
+  color: #b7dce1;
   font-size: 12px;
 }
 .meta b {
@@ -117,8 +123,8 @@ h2 {
 }
 .seg {
   padding: 4px;
-  background: #e4eae5;
-  border-radius: 13px;
+  background: #ecf0f1;
+  border-radius: 999px;
   margin: 12px 0;
   gap: 2px;
 }
@@ -136,7 +142,7 @@ h2 {
 }
 .panel {
   background: white;
-  border: 1px solid #dfe5df;
+  border: 1px solid #ccd5d6;
   border-radius: 16px;
   padding: clamp(12px, 2.4vw, 20px);
   margin-top: 12px;
@@ -153,8 +159,8 @@ svg {
 }
 .action {
   color: white;
-  background: #126857;
-  border-color: #126857;
+  background: #004349;
+  border-color: #004349;
 }
 summary {
   font-size: 15px;
@@ -169,7 +175,7 @@ details p {
 progress {
   width: 100%;
   height: 8px;
-  accent-color: #126857;
+  accent-color: #004349;
 }
 table {
   width: 100%;
@@ -319,7 +325,7 @@ button:active {
 }
 .sheetgrid article {
   background: #fff;
-  border: 1px solid #d5dfd9;
+  border: 1px solid #bfc8c9;
   padding: 12px;
   border-radius: 16px;
   min-width: 0;
@@ -352,7 +358,7 @@ button:active {
 .sheetCount.allDone,
 .finished {
   background: #dbf2e7;
-  color: #125a47;
+  color: #004349;
 }
 .sheetgrid svg {
   border-color: #9eb4ab;
@@ -372,7 +378,7 @@ button:active {
 .sheetgrid .enlarge {
   min-height: 40px;
   padding: 4px 6px;
-  color: #125a47;
+  color: #004349;
   border: 0;
   font-size: 13px;
   white-space: nowrap;
@@ -388,7 +394,7 @@ button:active {
   color: #99400e;
 }
 .readyTitle span {
-  color: #5d7169;
+  color: #3f484a;
   font-weight: 500;
 }
 .quickCut,
@@ -440,16 +446,16 @@ button:active {
   padding-bottom: 8px;
 }
 .sheetgrid details {
-  border-top: 1px solid #e7ece9;
+  border-top: 1px solid #dbe4e5;
 }
 .sheetgrid summary {
   font-size: 13px;
   min-height: 42px;
   padding: 12px 0 8px;
-  color: #436458;
+  color: #3f484a;
 }
 .historyrow {
-  border-top: 1px solid #ecf1ee;
+  border-top: 1px solid #dbe4e5;
   padding: 4px 0;
 }
 .historyrow button {
@@ -459,16 +465,16 @@ button:active {
 .sheetgrid .inspectCut {
   flex: 1;
   justify-content: space-between;
-  background: #f5f8f6;
+  background: #f1f4f4;
   border: 0;
 }
 .inspectCut span {
   font-size: 12px;
-  color: #64726a;
+  color: #3f484a;
 }
 .sheetgrid .completeText,
 .completeText {
-  color: #106447;
+  color: #004349;
   font-weight: 700;
 }
 .sheetgrid .undo {
@@ -487,7 +493,7 @@ button:active {
   padding: 12px;
   border: 0;
   border-radius: 16px;
-  color: #153a33;
+  color: #181c1d;
 }
 #largeMap::backdrop {
   background: #102f29aa;
@@ -496,7 +502,7 @@ button:active {
   max-height: 68svh;
   overflow: auto;
   overscroll-behavior: contain;
-  border: 1px solid #819b90;
+  border: 1px solid #8d9899;
   margin-top: 8px;
 }
 #bigDrawing svg {
@@ -507,7 +513,7 @@ button:active {
   bottom: max(15px, env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
-  background: #123f37;
+  background: #004349;
   color: #fff;
   box-shadow: 0 6px 22px #122f2933;
   display: flex;
@@ -521,8 +527,8 @@ button:active {
   z-index: 4;
 }
 #toast button {
-  background: #e2f5eb;
-  color: #174e40;
+  background: #e2f4ea;
+  color: #1f6e58;
 }
 @media (max-width: 366px) {
   .sheetgrid article {
@@ -576,7 +582,7 @@ html.viewing main > *:not(#content) {
 }
 
 .grain {
-  stroke: #163934;
+  stroke: #181c1d;
   stroke-width: 9;
   opacity: 0.3;
   pointer-events: none;
@@ -627,13 +633,13 @@ html.viewing main > *:not(#content) {
   border: none;
   background: none;
   padding: 0;
-  color: #15604f;
+  color: #004349;
   font-weight: 650;
 }
 .lineRow {
   display: flex;
   align-items: center;
-  border-top: 1px solid #e3ebe6;
+  border-top: 1px solid #dbe4e5;
 }
 .lineList {
   max-height: 340px;
@@ -666,7 +672,7 @@ html.viewing main > *:not(#content) {
 #player {
   margin-top: 12px;
   background: white;
-  border: 1px solid #dfe5df;
+  border: 1px solid #ccd5d6;
   border-radius: 16px;
   padding: 12px clamp(10px, 2.4vw, 18px) 0;
   display: flex;
@@ -695,14 +701,14 @@ html.viewing main > *:not(#content) {
   align-items: center;
   gap: 6px;
   font-size: 13px;
-  color: #5a6b65;
+  color: #3f484a;
 }
 #sheet {
   min-height: 30px;
   padding: 2px 6px;
   border-radius: 8px;
   border-color: transparent;
-  background: #eff3f0;
+  background: #f1f4f4;
   font-size: 13px;
 }
 .gTools {
@@ -723,15 +729,15 @@ html.viewing main > *:not(#content) {
   pointer-events: none;
 }
 #play[aria-pressed="true"] {
-  background: #e1f1ea;
-  border-color: #126857;
+  background: #d5eef0;
+  border-color: #004349;
 }
 .gSecs {
   display: flex;
   align-items: center;
   gap: 2px;
   font-size: 13px;
-  color: #5a6b65;
+  color: #3f484a;
   margin-right: 2px;
 }
 #seconds {
@@ -739,7 +745,7 @@ html.viewing main > *:not(#content) {
   min-height: 34px;
   text-align: center;
   padding: 2px;
-  border: 1px solid #d5dfd9;
+  border: 1px solid #bfc8c9;
   border-radius: 8px;
   background: white;
 }
@@ -747,7 +753,7 @@ html.viewing main > *:not(#content) {
   position: relative;
   height: 8px;
   border-radius: 4px;
-  background: #e3e9e5;
+  background: #dbe4e5;
   cursor: pointer;
 }
 .gTrack::before {
@@ -769,7 +775,7 @@ html.viewing main > *:not(#content) {
   top: 0;
   bottom: 0;
   border-radius: 2px;
-  background: #126857;
+  background: #004349;
 }
 .gTrack i {
   position: absolute;
@@ -778,7 +784,7 @@ html.viewing main > *:not(#content) {
   width: 2px;
   margin-left: -1px;
   border-radius: 1px;
-  background: #92a29b;
+  background: #8d9899;
 }
 .gTrack .timebar {
   position: absolute;
@@ -795,7 +801,7 @@ html.viewing main > *:not(#content) {
 #elapsed {
   height: 100%;
   border-radius: 2px;
-  background: #e39d47;
+  background: #004349;
   transform: scaleX(0);
   transform-origin: left;
 }
@@ -849,18 +855,18 @@ html.viewing main > *:not(#content) {
 }
 .gPanel {
   margin: 0;
-  color: #5a6b65;
+  color: #3f484a;
   font-size: 15px;
 }
 .gPanel b {
-  color: #153a33;
+  color: #181c1d;
   font-variant-numeric: tabular-nums;
 }
 .gPanel small {
   margin-left: 4px;
   padding: 1px 6px;
   border-radius: 6px;
-  background: #eff3f0;
+  background: #f1f4f4;
   font-size: 12px;
 }
 .gMeasure {
@@ -871,7 +877,7 @@ html.viewing main > *:not(#content) {
 }
 .gMeasure span {
   font-size: 19px;
-  color: #3b4d48;
+  color: #3f484a;
 }
 .gMeasure strong {
   font-size: clamp(46px, 11vw, 72px);
@@ -887,8 +893,8 @@ html.viewing main > *:not(#content) {
   font-style: normal;
   font-size: 12px;
   font-weight: 700;
-  color: #126857;
-  background: #e1f1ea;
+  color: #004349;
+  background: #d5eef0;
   padding: 2px 8px;
   border-radius: 999px;
 }
@@ -898,7 +904,7 @@ html.viewing main > *:not(#content) {
 .gHint {
   margin: -2px 0 0;
   font-size: 13px;
-  color: #5a6b65;
+  color: #3f484a;
 }
 .gHint.caution {
   color: #9c4a0c;
@@ -930,7 +936,7 @@ html.viewing main > *:not(#content) {
 .gChip b {
   display: block;
   white-space: nowrap;
-  color: #1d2b28;
+  color: #181c1d;
   font-size: 16px;
   font-variant-numeric: tabular-nums;
 }
@@ -940,7 +946,7 @@ html.viewing main > *:not(#content) {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 12px;
-  color: #5a6b65;
+  color: #3f484a;
 }
 .gChip.part {
   color: #56616b;
@@ -972,10 +978,10 @@ html.viewing main > *:not(#content) {
 .gState[data-status="Ready"] {
   font-weight: 400;
   font-size: 13px;
-  color: #7a8a84;
+  color: #5c6668;
 }
 .gState[data-status="Done"] {
-  color: #126857;
+  color: #004349;
 }
 .gState[data-status="Waiting"] {
   color: #9c4a0c;
@@ -988,7 +994,7 @@ html.viewing main > *:not(#content) {
   margin: 0 calc(-1 * clamp(10px, 2.4vw, 18px));
   padding: 10px clamp(10px, 2.4vw, 18px) max(12px, env(safe-area-inset-bottom));
   background: white;
-  border-top: 1px solid #edf1ee;
+  border-top: 1px solid #dbe4e5;
   border-radius: 0 0 16px 16px;
 }
 .gNav button {
@@ -1158,7 +1164,7 @@ button.gChip {
   justify-content: space-between;
   gap: 8px;
   font-size: 13px;
-  color: #48554f;
+  color: #3f484a;
   font-variant-numeric: tabular-nums;
 }
 .gWhole.on {
@@ -1184,8 +1190,8 @@ button.gChip {
   gap: 4px;
   padding: 4px;
   margin-bottom: 10px;
-  border-radius: 14px;
-  background: #e6ece7;
+  border-radius: 999px;
+  background: #ecf0f1;
 }
 .views button {
   flex: 1;
@@ -1194,8 +1200,8 @@ button.gChip {
 }
 .views button[aria-pressed="true"] {
   background: #fff;
-  color: #125a47;
-  box-shadow: 0 1px 3px #153a3326;
+  color: #004349;
+  box-shadow: 0 1px 3px #181c1d26;
 }
 [data-big] {
   cursor: pointer;
@@ -1247,7 +1253,7 @@ button.gChip {
   margin-top: 4px;
 }
 .bigRow {
-  border: 1px solid #d5dfd9;
+  border: 1px solid #bfc8c9;
   border-radius: 12px;
   overflow: hidden;
 }
@@ -1275,7 +1281,7 @@ button.gChip {
 .bigRow > button small {
   margin-left: auto;
   font-weight: 500;
-  color: #5d7169;
+  color: #3f484a;
 }
 .bigRow > div {
   padding: 0 12px 12px;

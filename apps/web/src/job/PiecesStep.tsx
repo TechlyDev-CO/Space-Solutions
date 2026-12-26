@@ -23,6 +23,7 @@ import { PIECE_SECTIONS, sectionLabel } from "./catalog";
 import { ExcelGrid } from "./ExcelGrid";
 import { ImportPanel } from "./ImportPanel";
 import { PiecePreview, SECTION_ART } from "./PieceArt";
+import { DEFAULT_NAME, MAX_QTY } from "./piece-table";
 
 const ICONS: Record<string, ReactNode> = {
   horizontals: <RectangleHorizontalIcon />,
@@ -41,18 +42,6 @@ const HINTS: Record<string, string> = {
   corners: "Angled shelves",
   other: "Anything else",
 };
-
-/** What a piece is called when the name is left blank. */
-const DEFAULT_NAME: Record<string, string> = {
-  horizontals: "Shelf",
-  verticals: "Side",
-  doors: "Door",
-  drawers: "Drawer front",
-  corners: "Corner shelf",
-  other: "Piece",
-};
-
-const MAX_QTY = 5000;
 
 function clampQty(value: number): number {
   return Math.min(MAX_QTY, Math.max(1, Math.trunc(value) || 1));
@@ -114,8 +103,6 @@ interface PiecesStepProps {
   onMap: (map: Record<string, { materialId: string; colorId: string }>) => void;
   onAsk: () => void;
   onUnits: (units: Settings["units"]) => void;
-  total: number | null;
-  totalLabel: string;
 }
 
 export function PiecesStep({
@@ -132,8 +119,6 @@ export function PiecesStep({
   onMap,
   onAsk,
   onUnits,
-  total,
-  totalLabel,
 }: PiecesStepProps) {
   const [section, setSection] = useState("horizontals");
   const [shorthand, setShorthand] = useState("");
@@ -183,23 +168,6 @@ export function PiecesStep({
     const merged = { ...next, ...change };
     checkCommand("pieces.update", { partId: id, lengthIn: merged.lengthIn, widthIn: merged.widthIn, qty: merged.qty });
     onParts(parts.map((part) => (part.id === id ? merged : part)));
-    const note = details.pieces[id];
-    if (change.qty !== undefined && note?.sheet?.lcr) {
-      // Retain the side assignments that still fit. Additional partitions go in the center.
-      const [left, , right] = note.sheet.lcr;
-      const l = Math.min(left, merged.qty);
-      const r = Math.min(right, merged.qty - l);
-      onDetails({
-        ...details,
-        pieces: {
-          ...details.pieces,
-          [id]: {
-            ...note,
-            sheet: { ...note.sheet, lcr: [l, merged.qty - l - r, r] },
-          },
-        },
-      });
-    }
   }
 
   function removePart(id: string) {
@@ -229,7 +197,8 @@ export function PiecesStep({
       materials[0];
     const sheet = material?.sheets[0];
     if (!sheet) return false;
-    return part.lengthIn > sheet.lengthIn || part.widthIn > sheet.widthIn;
+    const fits = (length: number, width: number) => length <= sheet.lengthIn && width <= sheet.widthIn;
+    return !fits(part.lengthIn, part.widthIn) && (part.grain || !fits(part.widthIn, part.lengthIn));
   });
 
   return (
@@ -289,14 +258,18 @@ export function PiecesStep({
         <summary>Units</summary>
         <UnitSystem name="piece-units" units={settings.units} onChange={onUnits} />
       </details>
+      {warnings.length ? (
+        <p className="rounded-card bg-warn-soft px-3 py-2 text-sm text-warn">
+          Please check: {warnings.map((part) => part.label).join(", ")} may be bigger than the first sheet of that
+          material.
+        </p>
+      ) : null}
       {grid ? (
         <ExcelGrid
           parts={parts}
           details={details}
           materials={materials}
           units={settings.units}
-          total={total}
-          totalLabel={totalLabel}
           onParts={onParts}
           onDetails={onDetails}
         />
@@ -341,12 +314,6 @@ export function PiecesStep({
           {message && dialog !== "type" ? (
             <p role="alert" className="text-sm text-warn">
               {message}
-            </p>
-          ) : null}
-          {warnings.length ? (
-            <p className="rounded-card bg-warn-soft px-3 py-2 text-sm text-warn">
-              Please check: {warnings.map((part) => part.label).join(", ")} may be bigger than the first sheet of that
-              material.
             </p>
           ) : null}
           {parts.length === 0 ? (

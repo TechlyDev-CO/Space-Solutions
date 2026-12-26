@@ -3,6 +3,7 @@ import { createCipheriv, randomBytes, randomUUID } from "node:crypto";
 
 test("the sheet preview and guide agree on both full rips before either branch", async ({ page }) => {
   await page.goto("/?examples=cut");
+  await page.getByRole("button", { name: "One sheet" }).click();
   const next = page.getByRole("button", { name: "Next cut" });
   const spans = [96, 96, 30, 15];
   for (const [i, span] of spans.entries()) {
@@ -156,6 +157,7 @@ test("Back retraces Next through the cuts of a picked piece", async ({ page }) =
 
 test("big pieces show their size, can be picked, and Cut done finishes one before going back", async ({ page }) => {
   await page.goto("/?examples=cut");
+  await page.getByRole("button", { name: "One sheet" }).click();
   // The preview names both strips and outlines the one picked, at the cut that frees it.
   const strips = page.getByRole("group", { name: "Big pieces" });
   await expect(strips.getByRole("button")).toHaveText(["1A · 96″ × 30″", "2A · 96″ × 15″"]);
@@ -216,6 +218,11 @@ test("grain direction stops pieces from turning, on the whole sheet or one piece
   await grain.getByText("Has grain", { exact: true }).click();
   await expect(grain.getByRole("radio", { name: "Has grain" })).toBeChecked();
   await expect(grain).toContainText("No piece is turned. The length of every piece runs with the grain");
+  // Every sheet in the overview shows its grain, and so does the sheet opened from it.
+  const cards = page.getByRole("list", { name: "All sheets" }).getByRole("listitem");
+  expect(await cards.count()).toBeGreaterThan(1);
+  await expect(page.locator("[data-grain]")).toHaveCount(await cards.count());
+  await cards.first().getByRole("button").click();
   await expect(page.locator("[data-grain]")).toHaveCount(1);
   await grain.getByText("No grain", { exact: true }).click();
   await expect(grain).toContainText(/\d+ of \d+ pieces are turned/);
