@@ -322,12 +322,32 @@ for (const [version, title] of [
       await expect(frame.locator("#card0 svg").first()).toBeInViewport({ ratio: 0.9 });
       await expect(frame.locator("#card0 .sheetCount")).toHaveText("1 / 3 done");
       await expect(frame.locator("#card1 .sheetCount")).toHaveText("0 / 3 done");
-      await page.getByText("Back to cut list", { exact: false }).click();
+      const back = page.getByText("Back to cut list", { exact: false });
+      await frame.locator("#card1 .sheetOpen").click();
+      await frame.locator("#next").click();
+      await back.click();
+      const checklist = () => page.evaluate((id) => localStorage.getItem("cabinet-guide:" + id), id);
+      expect(await checklist()).toBeNull();
+
+      // The old guide kept running in another tab after the operator looked at the new layout.
+      await page.evaluate((previous) => {
+        localStorage.setItem("cabinet-guide:" + previous, JSON.stringify({ done: ["0-0", "0-1", "1-0"], sheet: 1, step: 1 }));
+      }, progressId);
       await openGuide.click();
       await expect(frame.locator("#wideCount")).toHaveText("Cut 4 of 6");
       await frame.locator("#sheets").click();
-      await expect(frame.locator("#card0 .sheetCount")).toHaveText("1 / 3 done");
+      await expect(frame.locator("#card0 .sheetCount")).toHaveText("2 / 3 done");
       await expect(frame.locator("#card1 .sheetCount")).toHaveText("0 / 3 done");
+      await back.click();
+
+      // Once the operator changes a check from the overview, it belongs to this revision.
+      await layouts.click();
+      await frame.locator("#card1 .mark").first().click();
+      await expect(frame.locator("#card1 .sheetCount")).toHaveText("1 / 3 done");
+      await back.click();
+      expect(JSON.parse((await checklist())!).done).toHaveLength(3);
+      await layouts.click();
+      await expect(frame.locator("#card1 .sheetCount")).toHaveText("1 / 3 done");
       return;
     }
     await expect(page.getByText(/Original layout · Matches/)).toBeVisible();

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { btnQuiet } from "../ui/cls";
 import type { SavedGuide } from "../book";
 import type { Snapshot } from "./plan";
-import { carryProgress } from "./progress";
+import { carryProgress, previousProgress, type InheritedProgress } from "./progress";
 
 /** Opens the cut guide for a plan generated from the project's current pieces. */
 export function GuideButton(props: {
@@ -25,18 +25,21 @@ export function GuideButton(props: {
         event.data !== "cut-guide-ready"
       )
         return;
+      let inherited: InheritedProgress | undefined;
+      try {
+        if (props.saved) {
+          if (open === "layouts") inherited = previousProgress(props.saved, localStorage);
+          else carryProgress(props.saved, localStorage);
+        }
+      } catch {
+        // Storage is optional on shared devices.
+      }
       child.contentWindow?.postMessage(
-        { type: "cut-plan", projectId: props.projectId, snapshot: props.snapshot, progressId: props.saved?.id },
+        { type: "cut-plan", projectId: props.projectId, snapshot: props.snapshot, progressId: props.saved?.id, inherited },
         location.origin,
       );
     }
     window.addEventListener("message", send);
-    // Keep progress under the current guide ID. Only migrate a previous checklist once.
-    try {
-      if (props.saved) carryProgress(props.saved, localStorage);
-    } catch {
-      // Storage is optional on shared devices.
-    }
     modal.showModal();
     child.src = open === "layouts" ? "/?cutlist&layouts#local" : "/?cutlist#local";
     return () => window.removeEventListener("message", send);

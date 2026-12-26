@@ -1,5 +1,5 @@
 import { beforeEach, expect, test } from "vitest";
-import { carryProgress } from "./progress";
+import { carryProgress, previousProgress } from "./progress";
 
 const store = new Map<string, string>();
 const storage = {
@@ -38,4 +38,19 @@ test("no earlier plan, or unreadable progress, leaves nothing behind", () => {
   store.set(old, "not json");
   carryProgress({ id: "new", progressId: "old", recut: [12] }, storage);
   expect(store.has(current)).toBe(false);
+});
+
+test("previewing the revised layout does not freeze checks or the timer from the old guide", () => {
+  const saved = { id: "new", progressId: "old", recut: [12] };
+  const preview = previousProgress(saved, storage);
+  expect(JSON.parse(preview.checklist!)).toEqual({ done: ["0-3", "1-0"], sheet: 11, step: 0 });
+  expect(preview.interval).toBe("8");
+  expect(store.has(current)).toBe(false);
+  expect(store.has(current + "-interval")).toBe(false);
+
+  store.set(old, JSON.stringify({ done: ["1-0", "11-0"], sheet: 1, step: 1 }));
+  store.set(old + "-interval", "12");
+  carryProgress(saved, storage);
+  expect(read()).toEqual({ done: ["1-0"], sheet: 1, step: 1 });
+  expect(store.get(current + "-interval")).toBe("12");
 });

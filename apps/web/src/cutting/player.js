@@ -1,5 +1,5 @@
 // A guide occupies its own document so fullscreen, keyboard and scroll listeners live as long as the view.
-export function mountGuide(plan, id, showLayouts = false) {
+export function mountGuide(plan, id, showLayouts = false, inherited = {}) {
   const data = plan.sheets,
     colors = ["#BCDCD2", "#F3D9AF", "#C7D9E9", "#E0E9BC", "#EFD1C3", "#D9D4EB", "#BFDFE5"],
     $ = (id) => document.getElementById(id),
@@ -37,7 +37,7 @@ export function mountGuide(plan, id, showLayouts = false) {
     done = new Set(),
     storage = true;
   try {
-    const old = JSON.parse(localStorage.getItem(key));
+    const old = JSON.parse(localStorage.getItem(key) ?? inherited.checklist ?? "null");
     if (data[old?.sheet]?.cuts[old.step] && Array.isArray(old.done)) {
       // Store progress against the source sequence. Rescheduling must never
       // move an existing checkmark to a different physical cut.
@@ -55,7 +55,11 @@ export function mountGuide(plan, id, showLayouts = false) {
   } catch {
     storage = false;
   }
-  function save() {
+  // Moving around the layouts or previewing a cut must not claim the previous guide's checklist.
+  let browsing = showLayouts;
+  function save(checklistChanged = false) {
+    if (checklistChanged) browsing = false;
+    if (browsing) return;
     try {
       const sourceChecks = [...done].map((item) => {
         const [i, j] = item.split("-");
@@ -577,7 +581,7 @@ export function mountGuide(plan, id, showLayouts = false) {
     else undo(i, j);
     sheet = i;
     step = nextOpen(i);
-    save();
+    save(true);
     el.innerHTML = card(i);
     for (const cls of expanded) {
       const d = el.querySelector("." + cls);
@@ -604,7 +608,7 @@ export function mountGuide(plan, id, showLayouts = false) {
     if (!confirm("Mark every cut on sheet " + num(i + 1) + " as not cut? The other sheets keep their progress.")) return;
     for (const item of ticks) done.delete(item);
     if (sheet === i) step = 0;
-    save();
+    save(true);
     $("card" + i).innerHTML = card(i);
     overviewTitle();
     $("card" + i).querySelector(".sheetOpen").focus({ preventScroll: true });
@@ -823,7 +827,7 @@ export function mountGuide(plan, id, showLayouts = false) {
   const atEnd = () => !upcoming();
   const validSeconds = (n) => Number.isInteger(n) && n >= 1 && n <= 3600;
   try {
-    const stored = Number(localStorage.getItem(key + "-interval"));
+    const stored = Number(localStorage.getItem(key + "-interval") ?? inherited.interval);
     if (validSeconds(stored)) seconds = stored;
   } catch {}
   function paintTimer() {
@@ -1381,6 +1385,7 @@ export function mountGuide(plan, id, showLayouts = false) {
     $("restart").onclick = () => {
       if (done.size && !confirm("Start over? This clears " + done.size + " checked cuts in this browser.")) return;
       done.clear();
+      browsing = false;
       jump(0, 0);
     };
     $("cutState").onclick = (e) => {
@@ -1388,7 +1393,7 @@ export function mountGuide(plan, id, showLayouts = false) {
       if (action === "undo") {
         pause(true);
         undo(sheet, step);
-        save();
+        save(true);
         refreshCut(false);
       }
       if (action === "first") jump(sheet, depends(sheet, step));
@@ -1405,7 +1410,7 @@ export function mountGuide(plan, id, showLayouts = false) {
       if (stateOf(sheet, step) !== "Ready") return;
       pause(true);
       done.add(sheet + "-" + step);
-      save();
+      save(true);
       const next = upcoming(true);
       if (!next) {
         if ($("player").classList.contains("wide")) await toggleWide();
