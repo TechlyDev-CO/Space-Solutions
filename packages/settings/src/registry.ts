@@ -1,7 +1,7 @@
 import { APP_DEFAULTS as D } from "./defaults.js";
-import type { SettingLeaf, SettingPath } from "./types.js";
+import { PIECE_TYPES, type SettingLeaf, type SettingPath } from "./types.js";
 
-export type SettingType = "number" | "text" | "choice" | "bool" | "list";
+export type SettingType = "number" | "text" | "choice" | "bool" | "list" | "set";
 
 export interface SettingOption {
   value: string | number;
@@ -77,6 +77,13 @@ export const SETTING_REGISTRY: SettingEntry[] = [
       { value: "none", label: "None" },
     ],
   },
+  {
+    key: "cams.types", label: "Pieces joined with cams", group: "Cams", type: "set", default: D.cams.types,
+    options: PIECE_TYPES.map(({ id, label }) => ({ value: id, label })),
+    help: "Any piece can have its own number of cams in its project.",
+  },
+  { key: "cams.perPiece", label: "Cams on each piece", group: "Cams", type: "number", default: D.cams.perPiece },
+  { key: "cams.price", label: "Cam price", group: "Cams", type: "number", unit: "$/cam", default: D.cams.price },
   { key: "buy.perSheet", label: "Price to have sheets cut for you", group: "Buying the cutting", type: "number", unit: "$/sheet", default: D.buy.perSheet },
   { key: "quote.validDays", label: "Quote valid for", group: "Quotes and documents", type: "number", unit: "days", default: D.quote.validDays },
   { key: "quote.depositPct", label: "Deposit to start work", group: "Quotes and documents", type: "number", unit: "%", default: D.quote.depositPct },

@@ -23,6 +23,7 @@ export const APP_DEFAULTS: Settings = {
   labor: { ratePerHour: null, minutesPerCut: null, minutesPerPart: null },
   pricing: { markup: null, minMarginPct: null, chargeMaterialBy: "sheets", areaWastePct: null },
   band: { pricePerFt: null, defaultEdges: "front" },
+  cams: { types: [], perPiece: 4, price: null },
   buy: { perSheet: null },
   quote: { validDays: 30, depositPct: null, showLinePrices: true, taxPct: null, discountPct: null, terms: "" },
   units: { display: "in", fraction: 16 },

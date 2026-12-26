@@ -80,8 +80,8 @@ describe("stitch cut and pieces screens render", () => {
         onMap: noop,
         onAsk: noop,
         onUnits: noop,
-        total: null,
-        totalLabel: "So far",
+        change: noop,
+        locked: () => false,
       }),
     );
     expect(html).toContain("Increase quantity");

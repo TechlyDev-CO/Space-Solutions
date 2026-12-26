@@ -9,7 +9,7 @@ In **Projects**, search by job, client, stock or Joist number. Filter by stage t
 Each project has four tabs.
 
 1. **Design** – floor plan, 3D walkthrough and renders, or design a cabinet run from wall measurements.
-2. **Pieces** – import a Cabinet Vision CUT or Collada export, a CSV, or type pieces in.
+2. **Pieces** – import a Cabinet Vision CUT or Collada export, a CSV, or type pieces in. **List** and **Excel view** edit the same saved pieces. Excel view has one sheet with every piece and one per calculator section, and each can be copied to or pasted from a spreadsheet. Under **Hardware**, choose which piece types are joined with cams.
 3. **Cut list** – a step-by-step cutting plan per sheet for a panel saw or CNC, or a subcontract estimate.
 4. **Cost & Joist** – cost per piece, total cost of the job and a suggested sale price, plus a ready-to-copy Joist line. Missing rates are flagged.
 
@@ -45,6 +45,7 @@ Cabinet Studio does not connect to Joist: Joist has no public API. When the pric
 Choose **New project → Guided setup** to save work to a shop, or try `/?guide` without signing in. The public guide keeps the draft in memory until you leave. Describe a job such as “Design three open bookcases for a 90-inch wall”, paste a CS1 layout from Claude Desktop, import an export, or type “6 shelves 28.5 x 14.5”. Guided chat recognizes common descriptions locally. Claude Desktop runs separately under the user's account.
 
 - **Answers** lets you change earlier choices and suggested settings, including dimensions, sheet size, grain, kerf and pricing. A generated run uses the measured thickness for sides, shelves and the applied back. Slab doors may use a different finish at the same thickness. Imported and typed pieces keep their dimensions.
+- **Materials & rates → Prices → Cams** sets which piece types use cams, how many each and their price, for the company, a client or one project. None are used until you choose. A single piece can have its own number.
 - **Materials & rates → New material** adds a reusable panel, finish and sheet size to the shop. Choose **Another sheet material** inside a job for one-off stock. Saving a guided job keeps its measured materials and prices with that project.
 - Check direction before cutting. The guide preserves grain locks from imports. A direction lock does not match veneer patterns across neighboring parts. Check individual edge codes, face finishing, joinery, tool clearances and hardware allowances before quoting or machining.
 - The optimizer works with rectangular panels. Individual boards need a separate lumber takeoff for usable widths, defects and milling losses. Allow for seasonal movement even on ready-made solid panels.

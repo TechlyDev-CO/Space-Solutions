@@ -4,7 +4,7 @@ import { calculatorRows, countOf, pasteRows, saveRows, writeSheet } from "./calc
 import { sampleMaterials } from "./catalog";
 import { writeCell, type PieceContext, type PieceTable } from "./piece-table";
 
-const context: PieceContext = { units: { display: "in", fraction: 16 }, materials: sampleMaterials() };
+const context: PieceContext = { units: { display: "in", fraction: 16 }, materials: sampleMaterials(), cams: { types: ["fixed"], perPiece: 4, price: null } };
 const part = (id: string, change: Partial<JobPart> = {}): JobPart => ({
   id, label: id, lengthIn: 33.38, widthIn: 14, qty: 2, grain: true, bandLong: 1, bandShort: 0, ...change,
 });

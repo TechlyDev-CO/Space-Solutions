@@ -1,8 +1,8 @@
 import Keyboard from "lucide-react/icons/keyboard";
 import { useId, useState, type ReactNode } from "react";
-import type { Material, Settings } from "@cabinet-studio/settings";
+import type { Material, SettingPath, Settings } from "@cabinet-studio/settings";
 import { checkCommand, parseShorthand, type JobPart } from "@cabinet-studio/shop";
-import type { JobDetails } from "../book";
+import type { JobDetails, PieceNote } from "../book";
 import {
   SparklesIcon,
   UploadIcon,
@@ -10,6 +10,7 @@ import {
   ArchiveIcon,
   BoxIcon,
   DoorOpenIcon,
+  PinIcon,
   RectangleHorizontalIcon,
   RectangleVerticalIcon,
   SplineIcon,
@@ -23,10 +24,14 @@ import { PIECE_SECTIONS, sectionLabel } from "./catalog";
 import { ExcelGrid } from "./ExcelGrid";
 import { ImportPanel } from "./ImportPanel";
 import { PiecePreview, SECTION_ART } from "./PieceArt";
-import { DEFAULT_NAME, MAX_QTY, noteForQty } from "./piece-table";
+import { CamSettings } from "./CamSettings";
+import { MAX_CAMS, camsByRule } from "./cams";
+import { DEFAULT_NAME, MAX_QTY, SECTION_CHOICES, noteForQty } from "./piece-table";
+import { pieceType, shownType, withType } from "./piece-type";
 
 const ICONS: Record<string, ReactNode> = {
   horizontals: <RectangleHorizontalIcon />,
+  fixed: <PinIcon />,
   verticals: <RectangleVerticalIcon />,
   doors: <DoorOpenIcon />,
   drawers: <ArchiveIcon />,
@@ -36,6 +41,7 @@ const ICONS: Record<string, ReactNode> = {
 
 const HINTS: Record<string, string> = {
   horizontals: "Shelves and tops",
+  fixed: "Shelves joined to the sides",
   verticals: "Sides and dividers",
   doors: "Doors and drawer fronts",
   drawers: "Boxes that slide",
@@ -103,6 +109,9 @@ interface PiecesStepProps {
   onMap: (map: Record<string, { materialId: string; colorId: string }>) => void;
   onAsk: () => void;
   onUnits: (units: Settings["units"]) => void;
+  /** Change one of this project's own settings. */
+  change: (path: SettingPath, value: unknown) => void;
+  locked: (path: SettingPath) => boolean;
 }
 
 export function PiecesStep({
@@ -119,6 +128,8 @@ export function PiecesStep({
   onMap,
   onAsk,
   onUnits,
+  change,
+  locked,
 }: PiecesStepProps) {
   const [section, setSection] = useState("horizontals");
   const [shorthand, setShorthand] = useState("");
@@ -273,6 +284,7 @@ export function PiecesStep({
           details={details}
           materials={materials}
           units={settings.units}
+          cams={settings.cams}
           onParts={onParts}
           onDetails={onDetails}
         />
@@ -339,7 +351,7 @@ export function PiecesStep({
                       <span className="block text-sm text-mute">
                         {displaySize(part.lengthIn, settings.units)} × {displaySize(part.widthIn, settings.units)}
                       </span>
-                      <span className="block text-[13px] text-mute">{sectionLabel(note?.section || "other")}</span>
+                      <span className="block text-[13px] text-mute">{sectionLabel(shownType(note))}</span>
                     </span>
                     <button
                       type="button"
@@ -377,8 +389,14 @@ export function PiecesStep({
                   {open ? (
                     <PartEditor
                       part={part}
+                      note={note}
+                      cams={settings.cams}
                       units={settings.units}
                       onChange={(change) => changePart(part.id, change)}
+                      onNote={(next) => {
+                        checkCommand("pieces.update", { partId: part.id });
+                        onDetails({ ...details, pieces: { ...details.pieces, [part.id]: next } });
+                      }}
                       id={`edit-${part.id}`}
                     />
                   ) : null}
@@ -453,30 +471,44 @@ export function PiecesStep({
         />
       </Dialog>
       <Dialog open={dialog === "hardware"} title="Hardware and services" onClose={() => setDialog(null)}>
-        <HardwareEditor details={details} onDetails={onDetails} />
+        <div className="flex flex-col gap-5">
+          <CamSettings parts={parts} details={details} rule={settings.cams} change={change} locked={locked} />
+          <section className="flex flex-col gap-3 border-t border-line pt-4" aria-label="Other hardware">
+            <h3 className="m-0 text-base font-semibold">Other hardware and services</h3>
+            <HardwareEditor details={details} onDetails={onDetails} />
+          </section>
+        </div>
       </Dialog>
     </div>
   );
 }
 
-/** Name, size, grain and edge band for one piece. Sizes save as you type. */
+/** Name, type, size, grain, edge band and cams for one piece. Sizes save as you type. */
 function PartEditor({
   part,
+  note,
+  cams,
   units,
   onChange,
+  onNote,
   id,
 }: {
   part: JobPart;
+  note: PieceNote | undefined;
+  cams: Settings["cams"];
   units: Settings["units"];
   onChange: (change: Partial<JobPart>) => void;
+  onNote: (note: PieceNote) => void;
   id: string;
 }) {
   const unit = units.display === "mm" ? "mm" : "in";
   const grain = useId();
   const edges = [0, 1, 2];
+  const type = shownType(note);
+  const byRule = camsByRule(pieceType(note), cams);
   return (
     <div id={id} className="mt-2 grid grid-cols-2 gap-2 border-t border-line pt-3 sm:grid-cols-4">
-      <label className="col-span-2 flex flex-col gap-1 text-sm font-medium sm:col-span-4">
+      <label className="col-span-2 flex flex-col gap-1 text-sm font-medium">
         Name
         <input
           key={part.label}
@@ -486,6 +518,43 @@ function PartEditor({
             const label = event.target.value.trim();
             if (label && label !== part.label) onChange({ label });
             else event.target.value = part.label;
+          }}
+        />
+      </label>
+      <label className="flex flex-col gap-1 text-sm font-medium">
+        Type
+        <select
+          className="min-h-11 rounded-card border border-edge bg-panel px-2 font-normal"
+          value={type}
+          onChange={(event) => onNote(withType(note, event.target.value))}
+        >
+          {SECTION_CHOICES.some((choice) => choice.value === type) ? null : <option value={type}>{type}</option>}
+          {SECTION_CHOICES.map((choice) => (
+            <option key={choice.value} value={choice.value}>
+              {choice.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="flex flex-col gap-1 text-sm font-medium">
+        Cams on each
+        <input
+          key={String(note?.cams)}
+          type="number"
+          min={0}
+          max={MAX_CAMS}
+          step={1}
+          defaultValue={note?.cams ?? ""}
+          placeholder={`${byRule} by type`}
+          className="min-h-11 min-w-0 rounded-card border border-edge bg-panel px-3 font-normal"
+          onBlur={(event) => {
+            const input = event.currentTarget;
+            const next = input.value === "" ? undefined : input.valueAsNumber;
+            if (!input.validity.valid) input.value = String(note?.cams ?? "");
+            else if (next !== note?.cams) {
+              const { cams: _own, ...rest } = note ?? { section: "other" };
+              onNote(next === undefined ? rest : { ...rest, cams: next });
+            }
           }}
         />
       </label>

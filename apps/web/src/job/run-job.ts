@@ -3,6 +3,7 @@ import { sheetPrice, type Material, type Settings } from "@cabinet-studio/settin
 import { round2, estimateMaterials, type JobPart, type MaterialEstimate } from "@cabinet-studio/shop";
 import { workbookGroup } from "../cutting/workbook";
 import type { Snapshot } from "../cutting/plan";
+import { CAMS_LABEL, camTotal } from "./cams";
 import { cutParts } from "./design";
 import type { JobDetails } from "../book";
 
@@ -21,6 +22,8 @@ export interface JobRun {
   pieceCosts: { id: string; label: string; qty: number; cost: number | null }[];
   groups: GroupResult[];
   estimate: MaterialEstimate;
+  /** Cams for the whole job. */
+  cams: number;
   /** Sheet the optimizer used, per group key. */
   chosen: Record<string, GroupSize | null>;
 }
@@ -170,9 +173,13 @@ export function runJob(parts: JobPart[], details: JobDetails, materials: Materia
   const boxes = details.generated ? (details.run?.count ?? 0) : 0;
   const method = settings.installation.method;
   const quantity = details.installationQty ?? (method === "per_box" && boxes ? boxes : null);
+  const cams = camTotal(parts, details.pieces, settings.cams);
   const estimate = estimateMaterials({
     groups: groups.map(({ packed: _packed, ...group }) => group),
-    hardware: details.hardware.map((line) => ({ label: line.label, qty: line.qty, unitPrice: line.unitPrice })),
+    hardware: [
+      ...details.hardware.map((line) => ({ label: line.label, qty: line.qty, unitPrice: line.unitPrice })),
+      ...(cams ? [{ label: CAMS_LABEL, qty: cams, unitPrice: settings.cams.price }] : []),
+    ],
     boxes,
     settings: {
       laborRatePerHour: settings.labor.ratePerHour,
@@ -248,7 +255,7 @@ export function runJob(parts: JobPart[], details: JobDetails, materials: Materia
       return { id: part.id, label: part.label, qty: part.qty, cost };
     });
   });
-  return { workbook: original ? workbook : undefined, grainConflict, layoutChanged, missingStock, pieceCosts, groups: groups.map((group) => group.packed), estimate, chosen };
+  return { workbook: original ? workbook : undefined, grainConflict, layoutChanged, missingStock, pieceCosts, groups: groups.map((group) => group.packed), estimate, cams, chosen };
 }
 
 export type { JobPart, MaterialEstimate };

@@ -14,7 +14,7 @@ import {
   type PieceTable,
 } from "./piece-table";
 
-const context: PieceContext = { units: { display: "in", fraction: 16 }, materials: sampleMaterials() };
+const context: PieceContext = { units: { display: "in", fraction: 16 }, materials: sampleMaterials(), cams: { types: ["fixed"], perPiece: 4, price: null } };
 const metric: PieceContext = { ...context, units: { display: "mm", fraction: 16 } };
 const part = (id: string, change: Partial<JobPart> = {}): JobPart => ({
   id, label: id, lengthIn: 24.25, widthIn: 14, qty: 2, grain: false, bandLong: 0, bandShort: 0, ...change,
@@ -26,7 +26,7 @@ test("every saved piece has a row, with or without a note", () => {
   const rows = copyCells(table, new Set(["P01", "P02"]), context).split("\r\n");
   expect(rows).toHaveLength(3);
   expect(rows[0]).toMatch(/^Name\tLength \(in\)\tWidth \(in\)\tQty\tType/);
-  expect(rows[1]).toBe("P01\t24.25\t14\t2\tOther\tJob material\t\t0\t0");
+  expect(rows[1]).toBe("P01\t24.25\t14\t2\tOther\tJob material\t\t0\t0\t0");
   expect(rows[2]).toContain("P02\t33.38\t14\t2\tTall unit");
 });
 

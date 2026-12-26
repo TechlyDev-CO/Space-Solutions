@@ -16,21 +16,12 @@ import {
 } from "@cabinet-studio/shop";
 import type { PieceNote } from "../book";
 import { MAX_QTY, SAME_SIZE, type PieceContext, type PieceTable } from "./piece-table";
+import { SHEET_TYPE, columnType, placeOf } from "./piece-type";
 
 /**
  * The shop calculator's sheets, one per part family. They are another way to look at the saved pieces and to change
  * them. Only a row without a finished piece lives outside the saved pieces, until it has its sizes and a quantity.
  */
-
-const SECTION: Record<SheetBlockId, string> = {
-  H: "horizontals",
-  V: "verticals",
-  F: "doors",
-  D: "drawers",
-  C: "corners",
-  N: "corners",
-};
-const TYPES = new Set([...Object.values(SECTION), "other"]);
 
 const NAMES: [SheetBlockId, RegExp, string][] = [
   ["H", /hamper/i, "hamper_deck"],
@@ -60,12 +51,12 @@ const USUAL: Record<SheetBlockId, string> = {
 export function sheetNote(part: JobPart, note: PieceNote | undefined): SheetNote | null {
   const section = note?.section || "other";
   const color = note?.materialId ? `${note.materialId}:${note.colorId ?? ""}` : "";
-  const kept = note?.sheet;
-  // The type may have changed in the list since. A section name of the shop's own is not a type.
-  if (kept && (section === kept.notes || section === SECTION[kept.block] || !TYPES.has(section))) return { ...kept, color };
-  let block = (Object.keys(SECTION) as SheetBlockId[]).find((id) => SECTION[id] === section);
+  const kept = placeOf(note);
+  if (kept) return { ...kept, color };
+  const fixed = section === "fixed";
+  let block: SheetBlockId | undefined = fixed ? "H" : (Object.keys(SHEET_TYPE) as SheetBlockId[]).find((id) => SHEET_TYPE[id] === section);
   if (!block) return null;
-  const column = NAMES.find(([id, name]) => id === block && name.test(part.label))?.[2] ?? USUAL[block];
+  const column = fixed ? "fixed_shelf" : (NAMES.find(([id, name]) => id === block && name.test(part.label))?.[2] ?? USUAL[block]);
   if (block === "C" && column === "nailer") block = "N";
   return {
     block,
@@ -149,7 +140,7 @@ export function saveRows(
       made.set(id, { ...part, id });
       pieces[id] = {
         ...table.pieces[id],
-        section: note.notes || SECTION[block],
+        section: note.notes || columnType(note),
         materialId: materialId || undefined,
         colorId: colorId || undefined,
         sheet: note,

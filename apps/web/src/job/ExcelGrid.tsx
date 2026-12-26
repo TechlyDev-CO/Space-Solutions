@@ -2,6 +2,7 @@ import { memo, useCallback, useMemo, useRef, useState, type ClipboardEvent } fro
 import type { Material, Settings } from "@cabinet-studio/settings";
 import { SHEET_BLOCKS, checkCommand, parseClipTable, type JobPart, type SheetBlockId } from "@cabinet-studio/shop";
 import type { JobDetails } from "../book";
+import { camsByRule, type CamRule } from "./cams";
 import { btnQuiet } from "../ui/cls";
 import { CalculatorGrid } from "./CalculatorGrid";
 import { calculatorRows, countOf } from "./calculator";
@@ -19,9 +20,11 @@ import {
   pasteCells,
   plural,
   removeRows,
+  setSection,
   writeCell,
   type Choice,
   type DraftRow,
+  type PieceContext,
   type PieceKey,
   type PieceTable,
 } from "./piece-table";
@@ -32,6 +35,7 @@ interface ExcelGridProps {
   details: JobDetails;
   materials: Material[];
   units: Settings["units"];
+  cams: CamRule;
   onParts: (parts: JobPart[]) => void;
   onDetails: (details: JobDetails) => void;
 }
@@ -50,7 +54,7 @@ const SHEETS: { id: "all" | SheetBlockId; label: string }[] = [
  * The job's pieces as a workbook. The first sheet has one row per saved piece and a blank row to add the next one.
  * The others are the shop calculator's sheets. All of them read and write the same saved pieces.
  */
-export function ExcelGrid({ parts, details, materials, units, onParts, onDetails }: ExcelGridProps) {
+export function ExcelGrid({ parts, details, materials, units, cams, onParts, onDetails }: ExcelGridProps) {
   const [draft, setDraft] = useState<DraftRow>(() => newDraft());
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [notice, setNotice] = useState("");
@@ -61,7 +65,7 @@ export function ExcelGrid({ parts, details, materials, units, onParts, onDetails
   const [sheet, setSheet] = useState<"all" | SheetBlockId>("all");
 
   const table = useMemo<PieceTable>(() => ({ parts, pieces: details.pieces }), [parts, details.pieces]);
-  const context = useMemo(() => ({ units, materials }), [units, materials]);
+  const context = useMemo(() => ({ units, materials, cams }), [units, materials, cams]);
   const live = useRef({ table, context, details, draft, onParts, onDetails });
   live.current = { table, context, details, draft, onParts, onDetails };
 
@@ -114,8 +118,8 @@ export function ExcelGrid({ parts, details, materials, units, onParts, onDetails
       const written = writeCell(part, note, key, raw, how);
       if ("error" in written) return written.error;
       checkCommand("pieces.update", { partId: id });
-      // A piece with no note stays without one until its type or material is set.
-      const noteChanged = !!note || key === "section" || key === "material";
+      // A piece with no note stays without one until its type, material or cams are set.
+      const noteChanged = !!note || key === "section" || key === "material" || key === "cams";
       save({
         parts: written.part === part ? now.parts : now.parts.map((item) => (item.id === id ? written.part : item)),
         pieces: noteChanged && written.note !== note ? { ...now.pieces, [id]: written.note } : now.pieces,
@@ -298,6 +302,25 @@ export function ExcelGrid({ parts, details, materials, units, onParts, onDetails
               >
                 Delete
               </button>
+              <select
+                className="studio-input"
+                aria-label="Set type of selected rows"
+                value=""
+                onChange={(event) => {
+                  const { value } = event.target;
+                  const label = SECTION_CHOICES.find((choice) => choice.value === value)?.label;
+                  change(setSection(table, chosen, value), `${plural(chosen.size, "row")} set to ${label}.`);
+                }}
+              >
+                <option value="" disabled>
+                  Set type…
+                </option>
+                {SECTION_CHOICES.map((choice) => (
+                  <option key={choice.value} value={choice.value}>
+                    {choice.label}
+                  </option>
+                ))}
+              </select>
               <button type="button" className={btnQuiet} onClick={() => setPicked(new Set())}>
                 Clear selection
               </button>
@@ -355,6 +378,7 @@ export function ExcelGrid({ parts, details, materials, units, onParts, onDetails
         Type in the last row to add a piece. It is saved once it has a length and a width. Enter moves down, Tab moves
         right. Copy cells in Excel and paste them on any cell here. Tap a row number to select it. A size like 2.24 becomes{" "}
         {unit === "mm" ? "millimeters" : "2 1/4"}.
+        Cams follow the rule under Hardware until you type a number. Clear the cell to follow the rule again.
       </p>
       </div>
       )}
@@ -369,7 +393,7 @@ interface RowProps {
   note: JobDetails["pieces"][string] | undefined;
   draft: DraftRow | undefined;
   on: boolean;
-  context: { units: Settings["units"]; materials: Material[] };
+  context: PieceContext;
   choices: Partial<Record<PieceKey, Choice[]>>;
   commit: (id: string, key: string, raw: string) => string | undefined;
   pick: (index: number, range: boolean) => void;
@@ -403,7 +427,8 @@ const Row = memo(function Row({ id, index, part, note, draft, on, context, choic
               column={column}
               name={name}
               value={value}
-              placeholder={part ? undefined : placeholder(column.key, draft?.cells.section)}
+              placeholder={part ? undefined : placeholder(column.key, context.cams, draft?.cells.section)}
+              byRule={column.key === "cams" && note?.cams === undefined}
               choices={choices[column.key]}
               commit={commit}
             />
@@ -414,9 +439,10 @@ const Row = memo(function Row({ id, index, part, note, draft, on, context, choic
   );
 });
 
-function placeholder(key: PieceKey, section = "other"): string | undefined {
+function placeholder(key: PieceKey, cams: CamRule, section = "other"): string | undefined {
   if (key === "label") return `Add a ${(DEFAULT_NAME[section] ?? "piece").toLowerCase()}`;
   if (key === "qty") return "1";
+  if (key === "cams") return String(camsByRule(section, cams));
   if (key === "bandLong" || key === "bandShort") return "0";
 }
 

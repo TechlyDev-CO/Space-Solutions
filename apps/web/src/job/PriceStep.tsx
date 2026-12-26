@@ -9,6 +9,7 @@ import type { JobRun } from "./run-job";
 import type { JobDetails } from "../book";
 import type { Settings, SettingPath, Material } from "@cabinet-studio/settings";
 import { btnPrimary, btnQuiet } from "../ui/cls";
+import { CAMS_LABEL } from "./cams";
 import { usd } from "./money";
 import "./PriceStep.css";
 
@@ -337,7 +338,7 @@ export function PriceStep({
                   </div>
                 </fieldset>
               )}
-              {details.hardware.length > 0 && (
+              {(details.hardware.length > 0 || run.cams > 0) && (
                 <fieldset className="ps-group">
                   <legend>Hardware</legend>
                   <div className="grid gap-3 sm:grid-cols-3">
@@ -355,6 +356,15 @@ export function PriceStep({
                         }
                       />
                     ))}
+                    {run.cams > 0 && (
+                      <Rate
+                        label={CAMS_LABEL + " · $ each × " + run.cams}
+                        needed={missing("Hardware price", CAMS_LABEL)}
+                        value={settings.cams.price}
+                        locked={locked("cams.price")}
+                        update={(n) => change("cams.price", n)}
+                      />
+                    )}
                   </div>
                 </fieldset>
               )}

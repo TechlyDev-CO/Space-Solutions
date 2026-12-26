@@ -16,6 +16,7 @@ export { default as FolderIcon } from "lucide-react/icons/folder";
 export { default as ImageIcon } from "lucide-react/icons/image";
 export { default as InfoIcon } from "lucide-react/icons/info";
 export { default as ListChecksIcon } from "lucide-react/icons/list-checks";
+export { default as PinIcon } from "lucide-react/icons/pin";
 export { default as RectangleHorizontalIcon } from "lucide-react/icons/rectangle-horizontal";
 export { default as RectangleVerticalIcon } from "lucide-react/icons/rectangle-vertical";
 export { default as SendIcon } from "lucide-react/icons/send";
