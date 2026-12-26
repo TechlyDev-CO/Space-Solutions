@@ -86,3 +86,14 @@ test("a stale or incomplete workbook cannot replace the current calculation", ()
     run([row], details, { ...APP_DEFAULTS, cutting: { ...APP_DEFAULTS.cutting, mode: "cnc" } }).workbook,
   ).toBeUndefined();
 });
+
+test("grain recovery is offered only for an otherwise exact saved guide", () => {
+  const withGrain = { ...details, grain: { [group]: true } };
+  const locked = { ...row, grain: true };
+  expect(run([row], withGrain)).toMatchObject({ workbook: undefined, grainConflict: "sheet" });
+  expect(run([locked])).toMatchObject({ workbook: undefined, grainConflict: "pieces" });
+  expect(run([locked], withGrain)).toMatchObject({ workbook: undefined, grainConflict: "both" });
+  expect(run([{ ...row, qty: 1 }], withGrain).grainConflict).toBeUndefined();
+  expect(run([row], { ...withGrain, sheetPick: {} }).grainConflict).toBeUndefined();
+  expect(run([row], { ...withGrain, grain: { [group]: false } }).workbook).toBe(plan);
+});

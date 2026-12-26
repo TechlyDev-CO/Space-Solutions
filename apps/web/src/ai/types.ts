@@ -2,6 +2,12 @@
 
 export type ProviderId = "openrouter" | "anthropic" | "openai" | "google";
 
+/** A model that runs on the person's own computer through Ollama. Not a gateway provider: it has no key. */
+export type LocalProviderId = "ollama";
+
+/** Everything a connection can point at. The shop gateway only ever sees ProviderId. */
+export type ConnectionProvider = ProviderId | LocalProviderId;
+
 export const PROVIDERS: Record<ProviderId, { name: string; keysUrl: string }> = {
   openrouter: { name: "OpenRouter", keysUrl: "https://openrouter.ai/settings/keys" },
   anthropic: { name: "Anthropic (Claude)", keysUrl: "https://platform.claude.com/settings/keys" },
@@ -11,7 +17,7 @@ export const PROVIDERS: Record<ProviderId, { name: string; keysUrl: string }> = 
 
 /** The person's link to an AI provider. The key never leaves the browser. */
 export interface Connection {
-  provider: ProviderId;
+  provider: ConnectionProvider;
   key: string;
   /** Model id in the provider's own naming, for example claude-opus-5-5. */
   model: string;
@@ -23,6 +29,8 @@ export interface Connection {
   expiresAt?: string;
   /** The shop's own AI: calls go through Cabinet Studio's gateway with the shop's key, and `key` is empty. */
   via?: { shopId: string };
+  /** Ollama only: where it listens on this computer, for example http://localhost:11434. Never a remote host. */
+  baseUrl?: string;
 }
 
 /** The two browser stores, injectable so tests can use fakes. */

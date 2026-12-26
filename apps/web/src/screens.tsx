@@ -254,28 +254,6 @@ export function ShopScreen({
   );
 }
 
-export function ShopPrices({ settings, expert }: { settings: Settings; expert: boolean }) {
-  return (
-    <div className="flex max-w-lg flex-col gap-3">
-      <h2 className="text-xl font-semibold">Prices</h2>
-      <Facts settings={settings} />
-      <dl className="grid gap-3">
-        <div className="flex flex-col gap-0.5">
-          <dt className="text-sm text-muted-foreground">Markup</dt>
-          <dd className="font-medium">{settings.pricing.markup == null ? "Price needed" : `${settings.pricing.markup}%`}</dd>
-        </div>
-        <div className="flex flex-col gap-0.5">
-          <dt className="text-sm text-muted-foreground">Sales tax</dt>
-          <dd className="font-medium">{settings.quote.taxPct == null ? "Price needed" : `${settings.quote.taxPct}%`}</dd>
-        </div>
-      </dl>
-      <Tip expert={expert} label="About these prices">
-        A blank price is not zero. Set a number in All settings when you know it.
-      </Tip>
-    </div>
-  );
-}
-
 export function AgentsPanel() {
   return (
     <section className="flex max-w-lg flex-col gap-2">

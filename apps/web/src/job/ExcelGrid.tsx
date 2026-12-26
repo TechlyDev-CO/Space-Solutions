@@ -93,6 +93,7 @@ export function ExcelGrid({ parts, details, materials, units, total, totalLabel,
         const [materialId, colorId] = item.note.color.split(":");
         next.push(item.part);
         pieces[item.part.id] = {
+          ...details.pieces[item.part.id],
           section: item.note.notes || SECTION[block],
           materialId: materialId || undefined,
           colorId: colorId || undefined,

@@ -165,6 +165,7 @@ function Result({ data, edit }: { data: ReturnType<typeof draft>; edit: (id: str
             result && (
               <CutStep
                 guided
+                parts={parts}
                 groups={result.groups}
                 chosen={result.chosen}
                 materials={materials}

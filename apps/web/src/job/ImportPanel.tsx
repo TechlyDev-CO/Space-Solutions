@@ -30,10 +30,12 @@ interface ImportPanelProps {
     parts: CvJobPart[],
     hardware: HardwareLine[],
     map: Record<string, { materialId: string; colorId: string }>,
+    filename: string,
   ) => void;
 }
 
 type Review = {
+  filename: string;
   rows: CvRow[];
   hardware: CvHardwareRow[];
   errors: string[];
@@ -42,6 +44,7 @@ type Review = {
 };
 
 type DaeReview = {
+  filename: string;
   raw: ColladaModel;
   sectionNames: Record<string, string>;
   partitions: PartitionMode;
@@ -96,7 +99,7 @@ export function ImportPanel({ guided, materials, settings, savedMap, onAdd }: Im
       const map = { ...savedMap };
       const sections = raw.sections.filter((section) => raw.pieces.some((piece) => piece.sectionId === section.id)).length;
       setReview(null);
-      setDae({ raw, sectionNames: {}, partitions: "keep", map, prices: {} });
+      setDae({ raw, filename: file.name, sectionNames: {}, partitions: "keep", map, prices: {} });
       setNote(
         raw.errors[0] ??
           `${raw.pieces.reduce((sum, piece) => sum + piece.qty, 0)} pieces in ${sections} sections. Length is the grain direction. Pick a material for each part.`,
@@ -116,7 +119,7 @@ export function ImportPanel({ guided, materials, settings, savedMap, onAdd }: Im
         if (match.materialId && match.colorId) map[match.cvName] = { materialId: match.materialId, colorId: match.colorId };
       }
       setDae(null);
-      setReview({ rows: parsed.rows, hardware: parsed.hardware, errors: parsed.errors, map, names });
+      setReview({ filename: file.name, rows: parsed.rows, hardware: parsed.hardware, errors: parsed.errors, map, names });
       setNote(
         parsed.errors[0] ??
           `${parsed.rows.length} part row${parsed.rows.length === 1 ? "" : "s"}, ${parsed.hardware.length} hardware line${parsed.hardware.length === 1 ? "" : "s"}.`,
@@ -143,6 +146,7 @@ export function ImportPanel({ guided, materials, settings, savedMap, onAdd }: Im
         })),
         [],
         savedMap,
+        file.name,
       );
     }
   }
@@ -182,7 +186,7 @@ export function ImportPanel({ guided, materials, settings, savedMap, onAdd }: Im
     }));
     if (!checkStock(converted.parts)) return;
     checkCommand("import.cabinet_vision", { rows: review.rows.length });
-    onAdd(converted.parts, hardware, review.map);
+    onAdd(converted.parts, hardware, review.map, review.filename);
     setReview(null);
     setNote(`Added ${converted.parts.length} pieces.`);
   }
@@ -207,7 +211,7 @@ export function ImportPanel({ guided, materials, settings, savedMap, onAdd }: Im
     }));
     if (!checkStock(converted.parts)) return;
     checkCommand("import.cabinet_vision", { filename: "job.dae", pieces: prepared.pieces.length });
-    onAdd(converted.parts, hardware, dae.map);
+    onAdd(converted.parts, hardware, dae.map, dae.filename);
     setDae(null);
     setNote(`Added ${converted.parts.length} pieces.`);
   }

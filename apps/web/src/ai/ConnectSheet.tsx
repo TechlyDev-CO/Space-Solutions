@@ -11,6 +11,7 @@ import { ConnectClaude } from "./ConnectClaude";
 
 export interface ConnectSheetProps {
   open: boolean;
+  openRouter?: boolean;
   notice?: string;
   onClose: () => void;
   /** Connect to Claude requires a signed-in shop. */
@@ -31,7 +32,7 @@ const tabLabels: { id: TabId; label: string }[] = [
 export function ConnectSheet(props: ConnectSheetProps): JSX.Element {
   const { open, notice, onClose, shopId, shopName } = props;
   // Return to the provider controls after an OpenRouter redirect.
-  const firstTab: TabId = shopId && !notice ? "claude" : "my-key";
+  const firstTab: TabId = shopId && !notice && !props.openRouter ? "claude" : "my-key";
   const [tab, setTab] = useState<TabId>(firstTab);
   const { connection, setConnection: setConnection_ } = useAi();
   const [models, setModels] = useState<string[] | null>(null);

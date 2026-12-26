@@ -172,7 +172,7 @@ describe("cut output", () => {
     expect(text).toContain("Shop copy");
     expect(text).toContain("Make: $40.00");
     expect(text).toContain("Price needed");
-    expect(text).toContain("Sheets: Price needed — catalog");
+    expect(text).toContain("Sheets: Price needed \\227 catalog");
     expect(text).not.toContain("$0.00");
   });
 });
@@ -184,4 +184,26 @@ describe("assistant", () => {
     expect(decide(pending, false).status).toBe("declined");
     expect(decide(pending, true).status).toBe("approved");
   });
+});
+
+it("writes byte-accurate PDF offsets for international names and lead times", () => {
+  const pdf = textPdf("José (café)", ["Lead time: 3–4 weeks"]);
+  expect(pdf).toContain("/WinAnsiEncoding");
+  expect(pdf).toContain("Jos\\351");
+  expect(pdf).toContain("3\\2264 weeks");
+  expect(new TextEncoder().encode(pdf).length).toBe(pdf.length);
+  const xref = Number(pdf.match(/startxref\n(\d+)/)![1]);
+  expect(pdf.slice(xref, xref + 4)).toBe("xref");
+  const stream = pdf.match(/\/Length (\d+) >>\nstream\n(.*)\nendstream/)!;
+  expect(Number(stream[1])).toBe(new TextEncoder().encode(stream[2]).length);
+  for (const [i, match] of [...pdf.matchAll(/^(\d{10}) 00000 n /gm)].entries()) {
+    expect(pdf.slice(Number(match[1]))).toMatch(new RegExp("^" + (i + 1) + " 0 obj"));
+  }
+});
+
+it("wraps wide lead times and paginates long cut lists", () => {
+  const pdf = textPdf("Quote", ["Lead time: " + "W".repeat(70), ...Array(43).fill("Shelf"), "Last label"]);
+  expect(pdf).toContain("/Count 2");
+  expect(pdf).toContain("W".repeat(41) + ") Tj T* (" + "W".repeat(29));
+  expect(pdf.split("endstream")[1]).toContain("Last label");
 });
