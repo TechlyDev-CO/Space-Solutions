@@ -17,7 +17,7 @@ test("a fresh job has no cut guide and quantity changes immediately repack the s
   const empty = page.getByText("Add pieces to see a cut list.");
   await cut.click();
   await expect(empty).toBeVisible();
-  await expect(page.getByRole("button", { name: /Start cutting|Download DXF/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Open cut guide|Play CNC preview|Download DXF/ })).toHaveCount(0);
   await pieces.click();
   await page.getByRole("button", { name: "Type them" }).click();
   await page.getByPlaceholder("6 shelves 14 x 36").fill("1 shelf 30 x 80");
@@ -37,7 +37,7 @@ test("a fresh job has no cut guide and quantity changes immediately repack the s
   await page.getByRole("button", { name: "Remove", exact: true }).click();
   await cut.click();
   await expect(empty).toBeVisible();
-  await expect(page.getByRole("button", { name: /Start cutting|Download DXF/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Open cut guide|Play CNC preview|Download DXF/ })).toHaveCount(0);
   await page.reload();
   await page.getByRole("button", { name: /Open Media wall/ }).click();
   await cut.click();

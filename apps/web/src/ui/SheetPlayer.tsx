@@ -163,7 +163,7 @@ export function SheetPlayer({
             {shown.kind === "part" ? "Cut this part out along its outline." : describe(shown)}
           </p>
         ) : null}
-        {finished ? <p className="m-0 text-sm font-medium text-good">Sheet done.</p> : null}
+        {finished ? <p className="m-0 text-sm font-medium">End of sheet preview.</p> : null}
         <div className="sp-bar" aria-hidden="true">
           <span style={{ width: total ? `${(100 * step) / total}%` : 0 }} />
         </div>
@@ -318,7 +318,7 @@ export function SheetPlayer({
         </div>
         <div className="flex flex-col gap-2">
           <div className="flex items-baseline justify-between gap-2">
-            <h4 className="m-0 text-base font-semibold">Cut queue</h4>
+            <h4 className="m-0 text-base font-semibold">Cut queue · Preview</h4>
             <span className="text-[13px] text-mute">
               {sheet.cuts[0]?.kind === "part" ? "CNC outlines" : "Saw order"}
             </span>

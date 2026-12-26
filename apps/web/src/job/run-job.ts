@@ -14,6 +14,8 @@ export interface PieceAssignment {
 
 export interface JobRun {
   workbook?: Snapshot;
+  /** Only set if removing the indicated grain constraints would reproduce the saved guide exactly. */
+  grainConflict?: "sheet" | "pieces" | "both";
   layoutChanged: boolean;
   missingStock: boolean;
   pieceCosts: { id: string; label: string; qty: number; cost: number | null }[];
@@ -120,10 +122,24 @@ export function runJob(parts: JobPart[], details: JobDetails, materials: Materia
       (size) => ({ ...size, cost: details.prices?.[key + ":" + size.id] ?? size.cost }),
     ),
   }));
-  const original = workbook && details.savedGuide && !missingStock && requestGroups.length === 1 &&
-    settings.cutting.mode === "panel_saw" && parts.every(p=>!p.bandLong && !p.bandShort)
-    ? workbookGroup(details.savedGuide, workbook, requestGroups[0], settings.stock.kerfIn)
-    : undefined;
+  let original: GroupResult | undefined;
+  let grainConflict: JobRun["grainConflict"];
+  if (
+    workbook && details.savedGuide && !missingStock && requestGroups.length === 1 &&
+    settings.cutting.mode === "panel_saw" && parts.every((p) => !p.bandLong && !p.bandShort)
+  ) {
+    const group = requestGroups[0];
+    const pieceLocks = parts.some((p) => p.grain);
+    if (group.grain || pieceLocks) {
+      // Diagnose only. Never use a layout that ignores the actual stock or piece locks.
+      const unlocked = { ...group, grain: false, parts: group.parts.map((p) => ({ ...p, grain: false })) };
+      if (workbookGroup(details.savedGuide, workbook, unlocked, settings.stock.kerfIn)) {
+        grainConflict = group.grain ? (pieceLocks ? "both" : "sheet") : "pieces";
+      }
+    } else {
+      original = workbookGroup(details.savedGuide, workbook, group, settings.stock.kerfIn);
+    }
+  }
   const packed = original ? { groups: [original] } : optimizeGroups(
     { groups: requestGroups, kerfIn: settings.stock.kerfIn, mode: settings.cutting.mode },
     settings.cutting.goalOrder,
@@ -232,7 +248,7 @@ export function runJob(parts: JobPart[], details: JobDetails, materials: Materia
       return { id: part.id, label: part.label, qty: part.qty, cost };
     });
   });
-  return { workbook: original ? workbook : undefined, layoutChanged, missingStock, pieceCosts, groups: groups.map((group) => group.packed), estimate, chosen };
+  return { workbook: original ? workbook : undefined, grainConflict, layoutChanged, missingStock, pieceCosts, groups: groups.map((group) => group.packed), estimate, chosen };
 }
 
 export type { JobPart, MaterialEstimate };

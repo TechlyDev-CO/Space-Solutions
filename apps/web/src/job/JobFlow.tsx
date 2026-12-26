@@ -112,6 +112,7 @@ export function JobFlow(props: JobFlowProps) {
     [details, props.materials, run.layoutChanged],
   );
   const files = [...new Set(props.parts.map((p) => details.pieces[p.id]?.sourceFile).filter(Boolean))];
+  const saved = props.workbook?.state === "ready" ? details.savedGuide : undefined;
   const pending = props.workbook?.state === "loading" || props.workbook?.state === "error";
   const pieceCount = props.parts.reduce((n, p) => n + p.qty, 0);
   const sheetCount = run.groups.reduce((n, g) => n + g.sheetCount, 0);
@@ -447,11 +448,39 @@ export function JobFlow(props: JobFlowProps) {
                 />
               </label>
             </div>
-            {props.workbook?.state === "ready" && (
-              <p className="text-sm text-mute" role="status">
-                {run.workbook ? "Original layout · Matches all current pieces and sheet settings."
-                  : "Recalculated layout · The pieces or sheet settings differ from the original. Check the new sequence before cutting."}
-              </p>
+            {saved && (
+              <div role="status" className="space-y-1 rounded-card border border-edge bg-panel p-3 text-sm">
+                <strong>
+                  Saved guide · {saved.sheets} {saved.sheets === 1 ? "sheet" : "sheets"} · {saved.cuts} cuts
+                  {!!saved.recut?.length && ` · Revised ${saved.recut.length === 1 ? "sheet" : "sheets"} ${saved.recut.join(", ")}`}
+                </strong>
+                {run.workbook ? (
+                  <p>{saved.recut?.length ? "Updated" : "Original"} layout · Matches all current pieces and sheet settings.</p>
+                ) : (
+                  <>
+                    <p>Recalculated layout · The saved guide and its checklist are unchanged.</p>
+                    {run.grainConflict === "sheet" && saved.materialKey ? (
+                      <>
+                        <p>Sheet grain prevents the saved layout. Only switch back if your stock has no grain.</p>
+                        <button
+                          type="button"
+                          className="studio-action print:hidden"
+                          onClick={() => props.onDetails({ ...details, grain: { ...details.grain, [saved.materialKey!]: false } })}
+                        >
+                          Use no grain and restore saved guide
+                        </button>
+                      </>
+                    ) : run.grainConflict ? (
+                      <p>
+                        {run.grainConflict === "both" ? "Sheet grain and piece locks" : "Piece grain locks"} prevent the saved layout.
+                        Review the grain direction and individual pieces before changing any locks.
+                      </p>
+                    ) : (
+                      <p>Check the pieces, material, sheet size, cutting method and kerf before using a new sequence.</p>
+                    )}
+                  </>
+                )}
+              </div>
             )}
             <CutStep
               parts={props.parts}

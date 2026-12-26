@@ -7,7 +7,7 @@ import { carryProgress } from "./progress";
 export function GuideButton(props: {
   projectId: string;
   snapshot: Snapshot;
-  className?: string;
+  recalculated?: boolean;
   saved?: Pick<SavedGuide, "id" | "progressId" | "recut">;
 }) {
   const [open, setOpen] = useState(false);
@@ -43,17 +43,13 @@ export function GuideButton(props: {
   return (
     <>
       <button
-        className={
-          props.className ??
-          "inline-flex min-h-14 items-center justify-center gap-2 rounded-full bg-saw px-8 text-lg font-semibold text-on-saw hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saw-ink print:hidden"
-        }
+        className="inline-flex min-h-14 items-center justify-center gap-2 rounded-full bg-saw px-8 text-lg font-semibold text-on-saw hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saw-ink print:hidden"
         type="button"
-        aria-label="Start cutting: open cut guide"
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
       >
         <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="currentColor"><path d="M7 4.5v15l12-7.5z" /></svg>
-        Start cutting
+        {props.recalculated ? "Open recalculated guide" : "Open cut guide"}
       </button>
       {open && (
         <dialog

@@ -221,9 +221,13 @@ test("hosted render handoff returns a new desktop preview to the open project", 
   await expect(page.getByRole("button", { name: /Open Office/ }).locator("img")).toHaveAttribute("src", preview);
 });
 
-for (const bound of [false, true]) test(bound
-  ? "a bound workbook follows the current pieces and retains its exact cut sequence"
-  : "an unrelated attachment cannot populate a project cut list", async ({ page }) => {
+for (const [version, title] of [
+  ["original", "a bound workbook follows the current pieces and retains its exact cut sequence"],
+  ["revised", "a revised guide brings forward only the checks on unchanged sheets"],
+  ["unbound", "an unrelated attachment cannot populate a project cut list"],
+] as const) test(title, async ({ page }) => {
+  const bound = version !== "unbound";
+  const revised = version === "revised";
   const jwt = ["{}", JSON.stringify({ sub: "owner", exp: Math.floor(Date.now() / 1000) + 3600 }), "test"]
     .map((text) => Buffer.from(text).toString("base64url"))
     .join(".");
@@ -247,8 +251,17 @@ for (const bound of [false, true]) test(bound
       },
     ],
   };
+  if (revised) {
+    plan.sheets.push(plan.sheets[0]);
+    plan.codes.push(plan.codes[0]);
+  }
   const packet = Buffer.concat([nonce, cipher.update(JSON.stringify(plan)), cipher.final(), cipher.getAuthTag()]);
-  const savedGuide = { id, key: key.toString("base64url"), sheets: 1, panels: 4, cuts: 3, stock: "40.375 × 12" };
+  const progressId = randomUUID();
+  const savedGuide = {
+    id, key: key.toString("base64url"), sheets: plan.sheets.length,
+    panels: 4 * plan.sheets.length, cuts: 3 * plan.sheets.length, stock: "40.375 × 12",
+    ...(revised ? { progressId, recut: [2] } : {}),
+  };
   const group = "melamine-34:white";
   const details = { ...emptyChoices(), savedGuide: {...savedGuide, materialKey: bound ? group : undefined},
     ...(bound ? {sheetPick:{[group]:"custom"}, customSheets:{[group]:{lengthIn:40.375,widthIn:12,trimIn:0,cost:null}}} : {}) };
@@ -283,7 +296,7 @@ for (const bound of [false, true]) test(bound
       clients: [{ ...base, name: "Customer" }],
       projects: [{ ...base, name: "Workbook job", client_id: 1, job_details: details }],
       parts: bound && new URL(request.url()).searchParams.get("id")==="gt.0" ?
-        [{id:1,project_id:1,piece_key:"workbook-P01",label:"P01 Shelf",length_in:10,width_in:12,qty:4,grain:false,band_short:0,band_long:0}] : [],
+        [{id:1,project_id:1,piece_key:"workbook-P01",label:"P01 Shelf",length_in:10,width_in:12,qty:savedGuide.panels,grain:false,band_short:0,band_long:0}] : [],
       memberships: [{ user_id: "owner", role: "owner" }],
     };
     return route.fulfill({ json: tables[table] ?? [] });
@@ -294,13 +307,51 @@ for (const bound of [false, true]) test(bound
     await page.getByRole("tab",{name:"Cut list"}).click();
     await expect(page.getByRole("button",{name:"Open cut guide"})).toHaveCount(0);
     await page.getByRole("button",{name:"Try again"}).click();
+    const openGuide = page.getByRole("button", { name: "Open cut guide", exact: true });
+    const frame = page.frameLocator('iframe[title="Sheet cutting instructions"]');
+    await expect(openGuide).toHaveText("Open cut guide");
+    if (revised) {
+      await expect(page.getByText(/Saved guide · 2 sheets · 6 cuts · Revised sheet 2/)).toBeVisible();
+      await page.evaluate((previous) => {
+        localStorage.setItem("cabinet-guide:" + previous, JSON.stringify({ done: ["0-0", "1-0"], sheet: 1, step: 1 }));
+      }, progressId);
+      await openGuide.click();
+      await expect(frame.locator("#wideCount")).toHaveText("Cut 4 of 6");
+      await frame.locator("#sheets").click();
+      await expect(frame.locator("#card0 .sheetCount")).toHaveText("1 / 3 done");
+      await expect(frame.locator("#card1 .sheetCount")).toHaveText("0 / 3 done");
+      return;
+    }
     await expect(page.getByText(/Original layout · Matches/)).toBeVisible();
-    await page.getByRole("button",{name:"Open cut guide"}).click();
-    const frame=page.frameLocator('iframe[title="Sheet cutting instructions"]');
+    await openGuide.click();
     await expect(frame.locator("#title")).toHaveText("Workbook plan");
     await expect(frame.locator("#pieceCount")).toHaveText("4");
     await expect(frame.locator("#cutCount")).toHaveText("3");
-    await page.getByText("Back to cut list",{exact:false}).click();
+    await frame.locator("#card0 .mark").first().click();
+    await expect(frame.locator("#card0 .sheetCount")).toContainText("1 / 3 done");
+    const back = page.getByText("Back to cut list", { exact: false });
+    await back.click();
+
+    // Changing stock must never overwrite the workbook or reuse its checks for a new plan.
+    await page.getByRole("radio", { name: "Has grain" }).check();
+    await expect(openGuide).toHaveCount(0);
+    await expect(page.getByText(/Sheet grain prevents the saved layout/)).toBeVisible();
+    await page.getByRole("button", { name: "Open recalculated guide" }).click();
+    await expect(frame.locator("#overall")).toContainText("0 of");
+    await back.click();
+    await page.getByRole("button", { name: "Use no grain and restore saved guide" }).click();
+    await expect(page.getByRole("radio", { name: "No grain" })).toBeChecked();
+    await expect.poll(() => saves.at(-1)?.choices.grain?.[group]).toBe(false);
+    expect(saves.at(-1)?.choices.savedGuide).toEqual(details.savedGuide);
+    await openGuide.click();
+    await expect(frame.locator("#status")).toContainText("1 of 3");
+    await back.click();
+
+    await page.getByRole("button", { name: "Lock all pieces to grain" }).click();
+    await expect(page.getByText(/Piece grain locks prevent/)).toBeVisible();
+    await expect(page.getByRole("button", { name: /restore saved guide/ })).toHaveCount(0);
+    await page.getByRole("button", { name: "Unlock all pieces" }).click();
+    await expect(openGuide).toBeVisible();
     await page.getByRole("tab",{name:"Pieces"}).click();
     await page.getByRole("button",{name:"Type them"}).click();
     await page.getByPlaceholder("6 shelves 14 x 36").fill("1 shelf 10 x 12");

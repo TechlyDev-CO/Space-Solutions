@@ -28,7 +28,7 @@ describe("stitch cut and pieces screens render", () => {
   }).groups[0];
   const noop = () => {};
 
-  it("shows metrics, Start cutting and exports for a plan", () => {
+  it("shows metrics, Open cut guide and exports for a plan", () => {
     const html = renderToStaticMarkup(
       createElement(CutStep, {
         groups: [group],
@@ -44,10 +44,10 @@ describe("stitch cut and pieces screens render", () => {
       }),
     );
     expect(html).toContain("% yield");
-    expect(html).toContain("Start cutting");
-    expect(html).toContain('aria-label="Start cutting: open cut guide"');
+    expect(html).toContain("Open cut guide");
+    expect(html).toContain('aria-haspopup="dialog"');
     expect(html).toContain("Edge banding");
-    expect(html).toContain("Grain lock: Off");
+    expect(html).toContain("Lock all pieces to grain");
     expect(html).toContain(">DXF<");
     expect(html).toContain(">CSV<");
     expect(html).toContain("Cut queue");
@@ -58,7 +58,7 @@ describe("stitch cut and pieces screens render", () => {
       createElement(CutStep, { groups: [], chosen: {}, materials, details: emptyDetails(), settings, kerfLabel: "x", onDetails: noop, onUnits: noop }),
     );
     expect(html).toContain("Add pieces to see a cut list.");
-    expect(html).not.toContain("Start cutting");
+    expect(html).not.toContain("Open cut guide");
     expect(html).not.toContain("DXF");
   });
 

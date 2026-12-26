@@ -177,6 +177,7 @@ export function CutStep({
                   <GuideButton
                     projectId={projectId}
                     saved={workbook ? details.savedGuide : undefined}
+                    recalculated={!!details.savedGuide?.materialKey && !workbook}
                     snapshot={guideSnapshot}
                   />
                 ) : (
@@ -191,7 +192,7 @@ export function CutStep({
                     <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="currentColor">
                       <path d="M7 4.5v15l12-7.5z" />
                     </svg>
-                    Start cutting
+                    Play CNC preview
                   </button>
                 )}
               </div>
@@ -199,17 +200,16 @@ export function CutStep({
             {parts && onParts && active.result.mode !== "subcontract" ? (
               <button
                 type="button"
-                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-edge bg-panel px-4 font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saw-ink aria-pressed:border-saw aria-pressed:bg-saw-soft disabled:opacity-60"
-                aria-pressed={grain || locked === true}
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-edge bg-panel px-4 font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saw-ink disabled:opacity-60"
                 disabled={grain || locked === null}
                 title={
                   grain
                     ? "Sheet grain already keeps all pieces aligned."
-                    : "Keep every piece in this material the same way up."
+                    : locked ? "Allow all pieces in this material to turn." : "Keep every piece in this material the same way up."
                 }
                 onClick={() => setGrain(!locked)}
               >
-                Grain lock: {grain || locked ? "On" : "Off"}
+                {grain ? "Locked by sheet grain" : locked ? "Unlock all pieces" : "Lock all pieces to grain"}
               </button>
             ) : null}
           </div>
