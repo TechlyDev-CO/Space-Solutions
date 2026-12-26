@@ -23,16 +23,18 @@ test("a fresh job has no cut guide and quantity changes immediately repack the s
   await page.getByPlaceholder("6 shelves 14 x 36").fill("1 shelf 30 x 80");
   await page.getByRole("dialog").getByRole("button", { name: "Add", exact: true }).click();
   await cut.click();
-  // One sheet needs no overview: its layout is already on the page.
+  // The layouts are on the page, with their cuts and sizes.
+  const inline = page.frameLocator('iframe[title="Sheet layouts"]');
+  const cards = inline.locator(".sheetgrid article");
   await expect(page.getByRole("heading", { name: "Sheet 1 of 1" })).toBeVisible();
-  await expect(page.getByRole("group", { name: "Sheet view" })).toHaveCount(0);
+  await page.getByRole("button", { name: "All sheets", exact: true }).click();
+  await expect(cards).toHaveCount(1);
   await pieces.click();
   await page.getByRole("button", { name: /Increase quantity of shelf/i }).click();
   await cut.click();
-  const cards = page.getByRole("list", { name: "All sheets" }).getByRole("button");
   await expect(cards).toHaveCount(2);
-  await cards.nth(1).click();
-  await expect(page.getByLabel("Sheet number")).toHaveValue("1");
+  await expect(cards.first().locator("[data-line]")).not.toHaveCount(0);
+  await expect(cards.first()).toContainText(/ready to cut/);
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download DXF" }).click();
   expect(await readFile(await (await download).path(), "utf8")).toContain("ENTITIES");
@@ -41,17 +43,14 @@ test("a fresh job has no cut guide and quantity changes immediately repack the s
   for (let i = 0; i < 4; i++) await increase.click();
   await cut.click();
   await expect(cards).toHaveCount(6);
-  await cards.nth(5).click();
+  await page.getByRole("button", { name: "One sheet", exact: true }).click();
+  await page.getByLabel("Sheet number").selectOption("5");
   await expect(page.getByRole("heading", { name: "Sheet 6 of 6" })).toBeVisible();
   await page.getByRole("button", { name: "All sheets", exact: true }).click();
-  await expect(cards).toHaveCount(6);
-  await expect(cards.first()).toContainText(/0\/\d+ cut/);
 
-  await page.getByRole("button", { name: "Open cut guide" }).click();
+  // Opening a sheet there opens the full guide on it.
+  await inline.getByRole("button", { name: "Open sheet 6" }).click();
   const guide = page.frameLocator('iframe[title="Sheet cutting instructions"]');
-  await guide.locator("#sheets").click();
-  await expect(guide.locator(".sheetgrid article")).toHaveCount(6);
-  await guide.getByRole("button", { name: "Open sheet 6" }).click();
   await expect(guide.getByLabel("Choose sheet")).toHaveValue("5");
   await expect(guide.locator("#status")).toContainText("0 of");
   await page.getByText("Back to cut list", { exact: false }).click();

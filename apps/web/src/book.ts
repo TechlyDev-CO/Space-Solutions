@@ -1,6 +1,6 @@
 import type { RunDesign, Scene } from "./job/design";
 import type { Material } from "@cabinet-studio/settings";
-import type { CustomerQuote, JobPart, Proposal } from "@cabinet-studio/shop";
+import type { CustomerQuote, JobPart, Proposal, SheetNote } from "@cabinet-studio/shop";
 
 export interface DocNote {
   id: string;
@@ -42,8 +42,8 @@ export interface PieceNote {
   section: string;
   materialId?: string;
   colorId?: string;
-  /** Written by the calculator grid this app used to have. Nothing reads it. It stays so old jobs save unchanged. */
-  sheet?: unknown;
+  /** Its place in the calculator sheets, once it was typed or edited there. */
+  sheet?: SheetNote;
 }
 
 export interface HardwareLine {

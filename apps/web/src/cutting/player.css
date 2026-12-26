@@ -1399,3 +1399,46 @@ button.gChip {
     transition: none;
   }
 }
+
+/* The sheets as part of the cut list. That page already has the title, totals and view switch. */
+.embed,
+.embed body {
+  overflow: hidden;
+  background: #f7fafa;
+}
+.embed main {
+  position: relative;
+  max-width: none;
+  padding: 2px 1px 8px;
+}
+.embed :is(header > div:first-child, .meta, .seg, #sheetTitle h2) {
+  display: none;
+}
+.embed header {
+  float: right;
+  margin: 0 0 8px 8px;
+}
+.embed .notice {
+  min-height: 24px;
+}
+.embed #sheetTitle {
+  justify-content: flex-start;
+  margin: 8px 0 12px;
+}
+.embed :is(.views, #content > .panel) {
+  clear: both;
+}
+.embed #toast:not([hidden]) {
+  position: absolute;
+  bottom: auto;
+}
+.sheetgrid .revisedTag {
+  margin: 0 auto 0 8px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #d4eef0;
+  color: #004349;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 600;
+}

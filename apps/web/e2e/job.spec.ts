@@ -108,9 +108,42 @@ test("a cabinet job accepts a typed piece", async ({ page }) => {
   await grid.getByRole("button", { name: /^Select row \d+, Drawer front/ }).click();
   await grid.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(rows).toHaveCount(saved);
+
+  // The calculator's sheets are other views of the same pieces.
+  await grid.getByRole("tab", { name: /^Horizontals/ }).click();
+  await expect(grid.getByRole("textbox", { name: "Adjustable (Standard), row 1", exact: true })).toHaveValue("5");
+  await expect(grid.getByRole("textbox", { name: "Depth, row 1", exact: true })).toHaveValue("36");
+  await grid.getByRole("textbox", { name: "Adjustable (Standard), row 1", exact: true }).fill("6");
+  await grid.getByRole("textbox", { name: "Adjustable (Standard), row 1", exact: true }).press("Enter");
+  for (const [column, value] of [["Depth", "14"], ["Width", "36"], ["Fixed (Rafix)", "3"]]) {
+    const cell = grid.getByRole("textbox", { name: column + ", " + (column === "Depth" ? "new row" : "row 2"), exact: true });
+    await cell.fill(value);
+    await cell.blur();
+  }
+  await grid.getByRole("tab", { name: /^All pieces/ }).click();
+  await expect(rows).toHaveCount(saved + 1);
+  await expect(grid.getByRole("textbox", { name: "Qty, Maple shelf" })).toHaveValue("6");
+  await expect(grid.getByRole("textbox", { name: "Qty, Fixed (Rafix)" })).toHaveValue("3");
+  await expect(grid.locator('tr:has([aria-label="Length, Maple shelf"]) [data-key="bandLong"]')).toHaveValue("2");
+
+  // A partition keeps its left and right sides when its quantity changes on the first sheet.
+  await grid.getByRole("tab", { name: /^Verticals/ }).click();
+  const row = "row " + ((await grid.getByRole("button", { name: /^Select row/ }).count()) + 1);
+  for (const [column, value] of [["Depth", "12"], ["Height", "80"], ["Floor L", "1"], ["Floor R", "1"]]) {
+    const cell = grid.getByRole("textbox", { name: column + ", " + (column === "Depth" ? "new row" : row), exact: true });
+    await cell.fill(value);
+    await cell.blur();
+  }
+  await grid.getByRole("tab", { name: /^All pieces/ }).click();
+  await grid.getByRole("textbox", { name: "Qty, Floor partition" }).fill("3");
+  await grid.getByRole("textbox", { name: "Qty, Floor partition" }).press("Enter");
+  await grid.getByRole("tab", { name: /^Verticals/ }).click();
+  for (const column of ["Floor L", "Floor Ctr", "Floor R"])
+    await expect(grid.getByRole("textbox", { name: column + ", " + row, exact: true })).toHaveValue("1");
   await list.click();
   await expect(page.getByText("Drawer front")).toHaveCount(0);
   await expect(page.getByText("Maple shelf", { exact: true })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Quantity of Fixed (Rafix)" })).toHaveValue("3");
   await expect(page.getByRole("button", { name: "Next: Cut list" })).toBeVisible();
 });
 

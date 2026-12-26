@@ -1,5 +1,7 @@
 // A guide occupies its own document so fullscreen, keyboard and scroll listeners live as long as the view.
-export function mountGuide(plan, id) {
+// With `embed`, only the sheets (or the parts list) show inside another page. That page opens the full guide, and
+// `embed` tells it where. `at` is that place when the full guide opens.
+export function mountGuide(plan, id, { layouts: showLayouts = false, inherited = {}, revised = [], embed, at, close } = {}) {
   const data = plan.sheets,
     colors = ["#BCDCD2", "#F3D9AF", "#C7D9E9", "#E0E9BC", "#EFD1C3", "#D9D4EB", "#BFDFE5"],
     $ = (id) => document.getElementById(id),
@@ -36,25 +38,32 @@ export function mountGuide(plan, id) {
     mode = "sheets",
     done = new Set(),
     storage = true;
+  function restore(text) {
+    const old = JSON.parse(text ?? "null");
+    if (!data[old?.sheet]?.cuts[old.step] || !Array.isArray(old.done)) return false;
+    // Store progress against the source sequence. Rescheduling must never
+    // move an existing checkmark to a different physical cut.
+    const sourceChecks = new Set(old.done);
+    done = new Set(
+      data.flatMap((s, i) =>
+        s.sourceOrder.flatMap((original, j) => (sourceChecks.has(i + "-" + original) ? [i + "-" + j] : [])),
+      ),
+    );
+    sheet = old.sheet;
+    step = data[sheet].sourceOrder.indexOf(old.step);
+    return true;
+  }
   try {
-    const old = JSON.parse(localStorage.getItem(key));
-    if (data[old?.sheet]?.cuts[old.step] && Array.isArray(old.done)) {
-      // Store progress against the source sequence. Rescheduling must never
-      // move an existing checkmark to a different physical cut.
-      const sourceChecks = new Set(old.done);
-      done = new Set(
-        data.flatMap((s, i) =>
-          s.sourceOrder.flatMap((original, j) => (sourceChecks.has(i + "-" + original) ? [i + "-" + j] : [])),
-        ),
-      );
-      sheet = old.sheet;
-      step = data[sheet].sourceOrder.indexOf(old.step);
-      mode = "guide";
-    }
+    // Opening the overview still restores ticks and the position for the Cut guide tab.
+    if (restore(localStorage.getItem(key) ?? inherited.checklist) && !showLayouts) mode = "guide";
   } catch {
     storage = false;
   }
-  function save() {
+  // Moving around the layouts or previewing a cut must not claim the previous guide's checklist.
+  let browsing = showLayouts;
+  function save(checklistChanged = false) {
+    if (checklistChanged) browsing = false;
+    if (browsing) return;
     try {
       const sourceChecks = [...done].map((item) => {
         const [i, j] = item.split("-");
@@ -493,7 +502,9 @@ export function mountGuide(plan, id) {
       i +
       '"><span class="row"><b>Sheet ' +
       num(s.num) +
-      '</b><span class="sheetCount ' +
+      "</b>" +
+      (revised.includes(s.num) ? '<em class="revisedTag">Revised</em>' : "") +
+      '<span class="sheetCount ' +
       (complete ? "allDone" : "") +
       '">' +
       status +
@@ -567,24 +578,31 @@ export function mountGuide(plan, id) {
       " cuts checked. " +
       (storage ? "Progress stays in this browser." : "Progress lasts for this session.");
   }
-  function quickMark(i, j, yes) {
-    if (yes && stateOf(i, j) !== "Ready") return;
-    const el = $("card" + i),
-      top = el.getBoundingClientRect().top;
+  // Draw a card again without closing the lists someone opened on it.
+  function redraw(i) {
+    const el = $("card" + i);
     const expanded = [...el.querySelectorAll("details[open]")].map((node) => node.className);
-    if (yes) done.add(i + "-" + j);
-    else undo(i, j);
-    sheet = i;
-    step = nextOpen(i);
-    save();
     el.innerHTML = card(i);
     for (const cls of expanded) {
       const d = el.querySelector("." + cls);
       if (d) d.open = true;
     }
+  }
+  function quickMark(i, j, yes) {
+    if (yes && stateOf(i, j) !== "Ready") return;
+    const el = $("card" + i),
+      top = el.getBoundingClientRect().top;
+    if (yes) done.add(i + "-" + j);
+    else undo(i, j);
+    sheet = i;
+    step = nextOpen(i);
+    save(true);
+    redraw(i);
     overviewTitle();
     window.scrollBy(0, el.getBoundingClientRect().top - top);
     const toast = $("toast");
+    // An embedded page is as tall as its sheets, so its bottom edge can be far off screen.
+    if (embed) toast.style.top = el.offsetTop + 10 + "px";
     toast.innerHTML =
       "<span>Sheet " +
       num(i + 1) +
@@ -603,12 +621,13 @@ export function mountGuide(plan, id) {
     if (!confirm("Mark every cut on sheet " + num(i + 1) + " as not cut? The other sheets keep their progress.")) return;
     for (const item of ticks) done.delete(item);
     if (sheet === i) step = 0;
-    save();
+    save(true);
     $("card" + i).innerHTML = card(i);
     overviewTitle();
     $("card" + i).querySelector(".sheetOpen").focus({ preventScroll: true });
   }
   function enlarge(i) {
+    if (embed) return embed({ sheet: i, zoom: true, view, line: selection.get(i), big: bigPick.get(i) });
     const dlg = $("largeMap");
     $("bigTitle").textContent = "Sheet " + num(i + 1) + " · " + dim(stock(data[i]));
     drawLarge(i);
@@ -719,6 +738,7 @@ export function mountGuide(plan, id) {
   function selectPanel(node) {
     const i = +node.dataset.sheet,
       j = +node.dataset.step;
+    if (embed) return embed({ sheet: i, step: j, panel: node.dataset.panel });
     if ($("largeMap")?.open) $("largeMap").close();
     jump(i, j);
     selectedPart = node.dataset.panel;
@@ -822,7 +842,7 @@ export function mountGuide(plan, id) {
   const atEnd = () => !upcoming();
   const validSeconds = (n) => Number.isInteger(n) && n >= 1 && n <= 3600;
   try {
-    const stored = Number(localStorage.getItem(key + "-interval"));
+    const stored = Number(localStorage.getItem(key + "-interval") ?? inherited.interval);
     if (validSeconds(stored)) seconds = stored;
   } catch {}
   function paintTimer() {
@@ -895,6 +915,7 @@ export function mountGuide(plan, id) {
     paintTimer();
   }
   function jump(i, j = nextOpen(i), ref = "") {
+    if (embed) return embed({ sheet: i, step: j, ref });
     selectedPart = "";
     picked = ref;
     pause(true);
@@ -1380,6 +1401,7 @@ export function mountGuide(plan, id) {
     $("restart").onclick = () => {
       if (done.size && !confirm("Start over? This clears " + done.size + " checked cuts in this browser.")) return;
       done.clear();
+      browsing = false;
       jump(0, 0);
     };
     $("cutState").onclick = (e) => {
@@ -1387,7 +1409,7 @@ export function mountGuide(plan, id) {
       if (action === "undo") {
         pause(true);
         undo(sheet, step);
-        save();
+        save(true);
         refreshCut(false);
       }
       if (action === "first") jump(sheet, depends(sheet, step));
@@ -1404,7 +1426,7 @@ export function mountGuide(plan, id) {
       if (stateOf(sheet, step) !== "Ready") return;
       pause(true);
       done.add(sheet + "-" + step);
-      save();
+      save(true);
       const next = upcoming(true);
       if (!next) {
         if ($("player").classList.contains("wide")) await toggleWide();
@@ -1528,4 +1550,32 @@ export function mountGuide(plan, id) {
         $("player").scrollIntoView({ block: "start", behavior: reduced.matches ? "instant" : "smooth" });
     };
   render();
+  if (at?.zoom) {
+    view = at.view;
+    if (at.line !== undefined) selection.set(at.sheet, at.line);
+    if (at.big) bigPick.set(at.sheet, at.big);
+    render();
+    enlarge(at.sheet);
+    // Closing the zoom goes back to the page it was opened from, unless a tap went on to a cut.
+    $("largeMap").addEventListener("close", () => mode === "sheets" && close());
+  } else if (at) {
+    jump(at.sheet, at.step, at.ref);
+    if (at.panel) {
+      selectedPart = at.panel;
+      drawStep();
+    }
+  }
+  if (embed)
+    // The full guide, here or in another tab, changed the checks.
+    addEventListener("storage", (event) => {
+      if (event.key !== key && event.key !== null) return;
+      try {
+        if (!restore(event.newValue)) done = new Set();
+      } catch {
+        return;
+      }
+      if (mode !== "sheets") return;
+      for (const i of data.keys()) redraw(i);
+      overviewTitle();
+    });
 }

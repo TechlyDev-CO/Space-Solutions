@@ -1,6 +1,7 @@
 import { useState, useEffect, type ReactNode } from "react";
 import { Presentation } from "../job/Presentation";
 import { GuideButton } from "../cutting/GuideButton";
+import { GuideSheets } from "../cutting/GuideSheets";
 import { Discussion } from "../job/Discussion";
 import { QuoteLines } from "../flow";
 import { btnPrimary } from "../ui/cls";
@@ -40,22 +41,21 @@ export function ResourcePreview({
     }
   };
   if (resource.kind === "cut") {
-    const plan = resource.snapshot;
+    const plan = resource.downloads ? resource.snapshot : { ...resource.snapshot, pdf: undefined, excel: undefined };
+    const projectId = token ?? "preview";
     return (
       <section className="studio-panel space-y-3">
         <h2 className="text-xl font-semibold">{plan.title}</h2>
         <p>
           {plan.sheets.length} sheets · {plan.sheets.reduce((n, s) => n + s.placements.length, 0)} panels
         </p>
-        <GuideButton
-          projectId={token ?? "preview"}
-          snapshot={resource.downloads ? plan : { ...plan, pdf: undefined, excel: undefined }}
-        />
+        <GuideButton projectId={projectId} snapshot={plan} />
         {resource.downloads && (plan.pdf || plan.excel) && (
           <p className="text-sm">
             Includes {[plan.pdf && "PDF", plan.excel && "Excel"].filter(Boolean).join(" and ")} downloads.
           </p>
         )}
+        <GuideSheets projectId={projectId} snapshot={plan} />
         {children}
       </section>
     );

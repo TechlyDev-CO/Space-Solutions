@@ -1,6 +1,7 @@
 import { playbackCuts, type Snapshot } from "../cutting/plan";
 import { PublishButton } from "../access/ManageAccess";
 import { GuideButton } from "../cutting/GuideButton";
+import { GuideSheets } from "../cutting/GuideSheets";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { GroupResult, GroupSize } from "@cabinet-studio/cutlist";
@@ -39,6 +40,13 @@ interface CutStepProps {
   onUnits: (units: Settings["units"]) => void;
 }
 
+type SheetView = "all" | "one" | "parts";
+const SHEET_VIEWS: { id: SheetView; label: string }[] = [
+  { id: "all", label: "All sheets" },
+  { id: "one", label: "One sheet" },
+  { id: "parts", label: "Parts list" },
+];
+
 export function CutStep({
   workbook,
   projectId = "practice",
@@ -60,7 +68,9 @@ export function CutStep({
   const active = groups.find((group) => group.key === key) ?? groups[0];
   const size = active ? chosen[active.key] : null;
   const [page, setPage] = useState(0);
-  const [oneSheet, setOneSheet] = useState(false);
+  // Nothing picked: all sheets when there is more than one.
+  const [picked, setView] = useState<SheetView>();
+  const [allShortcuts, setAllShortcuts] = useState(false);
   const sheets = active?.result.sheets ?? [];
   const sheet = sheets[page] ?? sheets[0];
   const ordered = useMemo(() => {
@@ -119,7 +129,10 @@ export function CutStep({
     sheets.length > 0 &&
     sheets.every((s) => s.cuts.length > 0);
   const guideSnapshot = guideReady && size && cuts ? snapshot : null;
-  const gallery = sheets.length > 1 && !oneSheet;
+  // The guide draws the sheets with their cuts. Without one, such as for CNC, only the layouts can be shown.
+  const views = SHEET_VIEWS.filter(({ id }) => id === "one" || guideSnapshot || (id === "all" && sheets.length > 1));
+  const view = views.some(({ id }) => id === picked) ? picked : sheets.length > 1 ? "all" : "one";
+  const gallery = view === "all";
   const done = useDone(projectId, guideSnapshot, workbook ? details.savedGuide : undefined);
   const checked = done?.reduce((sum, n) => sum + n, 0) ?? 0;
   const startable =
@@ -148,7 +161,7 @@ export function CutStep({
             aria-selected={group.key === active?.key}
             className={`min-h-11 rounded-full border px-3 ${group.key === active?.key ? "border-saw bg-saw-soft" : "border-edge"}`}
             onClick={() => {
-              setOneSheet(false);
+              setView(undefined);
               setKey(group.key);
               setPage(0);
             }}
@@ -195,7 +208,7 @@ export function CutStep({
                     className="inline-flex min-h-14 items-center justify-center gap-2 rounded-full bg-saw px-8 text-lg font-semibold text-on-saw hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saw-ink"
                     onClick={() => {
                       // The preview has to be on screen before it can be told to play.
-                      flushSync(() => setOneSheet(true));
+                      flushSync(() => setView("one"));
                       setStartSignal((n) => n + 1);
                       player.current?.scrollIntoView({ behavior: "smooth", block: "start" });
                     }}
@@ -351,7 +364,7 @@ export function CutStep({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-lg font-semibold">
-                {gallery ? "Sheet layouts" : `Sheet ${sheet.index} of ${sheets.length}`}
+                {view === "all" ? "Sheet layouts" : view === "parts" ? "Parts list" : `Sheet ${sheet.index} of ${sheets.length}`}
               </h3>
               <p className="m-0 text-sm text-mute">
                 {active.label} · {displaySize(sheet.lengthIn, settings.units)} ×{" "}
@@ -360,23 +373,23 @@ export function CutStep({
                 {gallery && done ? ` · ${checked} of ${active.result.cutCount} cuts done` : ""}
               </p>
             </div>
-            {sheets.length > 1 ? (
+            {views.length > 1 ? (
               <div className="flex rounded-full border border-edge bg-panel p-1 print:hidden" role="group" aria-label="Sheet view">
-                {[false, true].map((one) => (
+                {views.map(({ id, label }) => (
                   <button
-                    key={String(one)}
+                    key={id}
                     type="button"
-                    className={`min-h-11 rounded-full px-4 ${one === oneSheet ? "bg-saw text-white" : ""}`}
-                    aria-pressed={one === oneSheet}
-                    onClick={() => setOneSheet(one)}
+                    className={`min-h-11 rounded-full px-4 ${id === view ? "bg-saw text-white" : ""}`}
+                    aria-pressed={id === view}
+                    onClick={() => setView(id)}
                   >
-                    {one ? "One sheet" : "All sheets"}
+                    {label}
                   </button>
                 ))}
               </div>
             ) : null}
           </div>
-          {!gallery ? (
+          {view === "one" ? (
             <div className="flex flex-wrap items-center justify-between gap-3">
               {sheets.length > 1 ? (
                 <div className="flex items-center gap-2 print:hidden">
@@ -410,6 +423,31 @@ export function CutStep({
                   </button>
                 </div>
               ) : null}
+              {sheets.length > 1 ? (
+                <div className="flex flex-wrap gap-1 print:hidden" role="group" aria-label="Sheet shortcuts">
+                  {sheets.slice(0, allShortcuts ? sheets.length : 4).map((s, i) => (
+                    <button
+                      key={s.index}
+                      type="button"
+                      className="min-h-11 min-w-11 rounded-full border border-line aria-pressed:bg-saw aria-pressed:text-white"
+                      aria-pressed={s.index === sheet.index}
+                      onClick={() => setPage(i)}
+                    >
+                      S{s.index}
+                    </button>
+                  ))}
+                  {sheets.length > 4 ? (
+                    <button
+                      type="button"
+                      className="min-h-11 rounded-full border border-line px-3 text-sm font-medium hover:bg-saw-soft"
+                      aria-expanded={allShortcuts}
+                      onClick={() => setAllShortcuts((all) => !all)}
+                    >
+                      {allShortcuts ? "Show fewer" : `+${sheets.length - 4} more`}
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
               <span className="text-sm text-mute">
                 {sheet.placements.length} pieces ·{" "}
                 {((100 * sheet.partSqIn) / (sheet.lengthIn * sheet.widthIn)).toFixed(1)}% used
@@ -430,7 +468,19 @@ export function CutStep({
               />
             </div>
           )}
-          <div ref={player} className="scroll-mt-20">
+          {guideSnapshot && (view !== "one" || picked) ? (
+            <div className={view === "all" ? "print:hidden" : undefined}>
+              <GuideSheets
+                projectId={projectId}
+                snapshot={guideSnapshot}
+                saved={workbook ? details.savedGuide : undefined}
+                view={view === "parts" ? "parts" : "sheets"}
+                hidden={view === "one"}
+              />
+            </div>
+          ) : null}
+          {/* On paper the sheets print two across, without buttons. */}
+          <div ref={player} className={guideSnapshot && gallery ? "hidden print:block" : "scroll-mt-20"}>
             {gallery ? (
               <SheetGallery
                 sheets={ordered ?? sheets}
@@ -440,10 +490,10 @@ export function CutStep({
                 size={(inches) => formatMeasure(inches, settings.units.display, settings.units.fraction).replace(" mm", "")}
                 onOpen={(next) => {
                   setPage(next);
-                  setOneSheet(true);
+                  setView("one");
                 }}
               />
-            ) : cuts ? (
+            ) : view === "parts" ? null : cuts ? (
               <SheetPlayer
                 key={active.key + ":" + sheet.index}
                 kerf={settings.stock.kerfIn}
@@ -508,7 +558,7 @@ export function CutStep({
             className="min-h-11 rounded-full border border-edge px-4"
             onClick={() => window.print()}
           >
-            {gallery ? "Print all sheets / PDF" : "Print this sheet / PDF"}
+            {gallery ? "Print all sheets / PDF" : view === "parts" ? "Print parts list / PDF" : "Print this sheet / PDF"}
           </button>
         </div>
       ) : null}

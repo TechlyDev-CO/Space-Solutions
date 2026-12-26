@@ -48,7 +48,12 @@ export const PIECE_COLUMNS: PieceColumn[] = [
   { key: "bandShort", label: "Short edges banded", kind: "count", aliases: ["band short", "short edges", "short band"] },
 ];
 
+export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
 export const MAX_QTY = 5000;
+
+/** Inches. A copied decimal this close to the saved size is the same size. */
+export const SAME_SIZE = 5e-5;
 
 /** What a piece is called when the name is left blank. */
 export const DEFAULT_NAME: Record<string, string> = {
@@ -97,6 +102,15 @@ export function cellValue(part: JobPart, note: PieceNote | undefined, key: Piece
   return String(part[key]);
 }
 
+/** A new quantity keeps the left and right partitions that still fit. The rest go in the center. */
+export function noteForQty(note: PieceNote | undefined, qty: number): PieceNote | undefined {
+  if (!note?.sheet?.lcr) return note;
+  const [left, , right] = note.sheet.lcr;
+  const l = Math.min(left, qty);
+  const r = Math.min(right, qty - l);
+  return { ...note, sheet: { ...note.sheet, lcr: [l, qty - l - r, r] } };
+}
+
 type Written = { part: JobPart; note: PieceNote } | { error: string };
 
 /** Put one typed or pasted value in a piece. The same piece comes back when nothing changes. */
@@ -116,7 +130,7 @@ export function writeCell(
     const inches = parseMeasure(text, units.display);
     if (inches == null || !(inches > 0)) return { error: units.display === "mm" ? "Type a size, such as 610." : "Type a size, such as 24 1/4." };
     // A copied decimal of the size already here must not nudge it to the nearest fraction.
-    if (Math.abs(inches - part[key]) < 5e-5) return { part, note: kept };
+    if (Math.abs(inches - part[key]) < SAME_SIZE) return { part, note: kept };
     const size = commitMeasure(inches, units.display, units.fraction);
     return size > 0 ? { part: { ...part, [key]: size }, note: kept } : { error: "That size is too small." };
   }
@@ -124,7 +138,7 @@ export function writeCell(
     const qty = Number(text.replace(/,/g, ""));
     if (!text || !Number.isInteger(qty) || qty < 1 || qty > MAX_QTY)
       return { error: `Type a whole number from 1 to ${MAX_QTY}.` };
-    return { part: { ...part, qty }, note: kept };
+    return { part: { ...part, qty }, note: noteForQty(note, qty) ?? kept };
   }
   if (key === "bandLong" || key === "bandShort") {
     const edges = Number(text || 0);

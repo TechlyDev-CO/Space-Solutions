@@ -23,7 +23,7 @@ import { PIECE_SECTIONS, sectionLabel } from "./catalog";
 import { ExcelGrid } from "./ExcelGrid";
 import { ImportPanel } from "./ImportPanel";
 import { PiecePreview, SECTION_ART } from "./PieceArt";
-import { DEFAULT_NAME, MAX_QTY } from "./piece-table";
+import { DEFAULT_NAME, MAX_QTY, noteForQty } from "./piece-table";
 
 const ICONS: Record<string, ReactNode> = {
   horizontals: <RectangleHorizontalIcon />,
@@ -168,6 +168,9 @@ export function PiecesStep({
     const merged = { ...next, ...change };
     checkCommand("pieces.update", { partId: id, lengthIn: merged.lengthIn, widthIn: merged.widthIn, qty: merged.qty });
     onParts(parts.map((part) => (part.id === id ? merged : part)));
+    const note = details.pieces[id];
+    const kept = change.qty === undefined ? note : noteForQty(note, merged.qty);
+    if (kept && kept !== note) onDetails({ ...details, pieces: { ...details.pieces, [id]: kept } });
   }
 
   function removePart(id: string) {

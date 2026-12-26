@@ -1,9 +1,11 @@
-import { memo, useCallback, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
-import { flushSync } from "react-dom";
+import { memo, useCallback, useMemo, useRef, useState, type ClipboardEvent } from "react";
 import type { Material, Settings } from "@cabinet-studio/settings";
-import { checkCommand, parseClipTable, type JobPart } from "@cabinet-studio/shop";
+import { SHEET_BLOCKS, checkCommand, parseClipTable, type JobPart, type SheetBlockId } from "@cabinet-studio/shop";
 import type { JobDetails } from "../book";
 import { btnQuiet } from "../ui/cls";
+import { CalculatorGrid } from "./CalculatorGrid";
+import { calculatorRows, countOf } from "./calculator";
+import { Cell } from "./GridCell";
 import {
   DEFAULT_NAME,
   PIECE_COLUMNS,
@@ -15,11 +17,11 @@ import {
   materialChoices,
   newDraft,
   pasteCells,
+  plural,
   removeRows,
   writeCell,
   type Choice,
   type DraftRow,
-  type PieceColumn,
   type PieceKey,
   type PieceTable,
 } from "./piece-table";
@@ -34,9 +36,20 @@ interface ExcelGridProps {
   onDetails: (details: JobDetails) => void;
 }
 
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const SHEETS: { id: "all" | SheetBlockId; label: string }[] = [
+  { id: "all", label: "All pieces" },
+  { id: "H", label: "Horizontals" },
+  { id: "V", label: "Verticals" },
+  { id: "F", label: "Doors, fronts and tops" },
+  { id: "D", label: "Drawer boxes" },
+  { id: "C", label: "Corner shelves" },
+  { id: "N", label: "Corner nailers" },
+];
 
-/** The job's pieces as a spreadsheet: one row per saved piece and a blank row to add the next one. */
+/**
+ * The job's pieces as a workbook. The first sheet has one row per saved piece and a blank row to add the next one.
+ * The others are the shop calculator's sheets. All of them read and write the same saved pieces.
+ */
 export function ExcelGrid({ parts, details, materials, units, onParts, onDetails }: ExcelGridProps) {
   const [draft, setDraft] = useState<DraftRow>(() => newDraft());
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
@@ -45,6 +58,7 @@ export function ExcelGrid({ parts, details, materials, units, onParts, onDetails
   // One step back, offered only while nothing else has touched the pieces since.
   const [undo, setUndo] = useState<{ before: PieceTable; after: PieceTable } | null>(null);
   const lastPicked = useRef(-1);
+  const [sheet, setSheet] = useState<"all" | SheetBlockId>("all");
 
   const table = useMemo<PieceTable>(() => ({ parts, pieces: details.pieces }), [parts, details.pieces]);
   const context = useMemo(() => ({ units, materials }), [units, materials]);
@@ -71,7 +85,8 @@ export function ExcelGrid({ parts, details, materials, units, onParts, onDetails
 
   /** Returns what is wrong with the value, or nothing once it is saved. */
   const commit = useCallback(
-    (id: string, key: PieceKey, raw: string): string | undefined => {
+    (id: string, field: string, raw: string): string | undefined => {
+      const key = field as PieceKey;
       const { table: now, context: how, draft: blank } = live.current;
       if (id === blank.id) {
         const next = { id, cells: { ...blank.cells, [key]: raw } };
@@ -99,7 +114,8 @@ export function ExcelGrid({ parts, details, materials, units, onParts, onDetails
       const written = writeCell(part, note, key, raw, how);
       if ("error" in written) return written.error;
       checkCommand("pieces.update", { partId: id });
-      const noteChanged = key === "section" || key === "material";
+      // A piece with no note stays without one until its type or material is set.
+      const noteChanged = !!note || key === "section" || key === "material";
       save({
         parts: written.part === part ? now.parts : now.parts.map((item) => (item.id === id ? written.part : item)),
         pieces: noteChanged && written.note !== note ? { ...now.pieces, [id]: written.note } : now.pieces,
@@ -161,12 +177,96 @@ export function ExcelGrid({ parts, details, materials, units, onParts, onDetails
     }
   }
 
+  const rows = useMemo(() => calculatorRows(table), [table]);
+  const block = SHEET_BLOCKS.find((item) => item.id === sheet);
   const pieces = parts.reduce((sum, part) => sum + part.qty, 0);
   const all = parts.length > 0 && chosen.size === parts.length;
   const unit = units.display === "mm" ? "mm" : "in";
 
+  const message = notice ? (
+        <div role="status" className="pg-notice">
+          <span>{notice}</span>
+          {canUndo ? (
+            <button
+              type="button"
+              className="min-h-11 rounded-full px-3 font-semibold text-saw-ink underline underline-offset-4"
+              onClick={() => {
+                save(undo.before);
+                setUndo(null);
+                say("Undone.");
+              }}
+            >
+              Undo
+            </button>
+          ) : null}
+          {problems.length ? (
+            <ul className="m-0 w-full list-none p-0 text-warn">
+              {problems.slice(0, 5).map((problem) => (
+                <li key={problem}>{problem}</li>
+              ))}
+              {problems.length > 5 ? <li>And {problems.length - 5} more.</li> : null}
+            </ul>
+          ) : null}
+        </div>
+      ) : null;
+
   return (
-    <section className="piece-grid" aria-label="Pieces spreadsheet" onPaste={onPaste} onCopy={onCopy}>
+    <section className="piece-grid" aria-label="Pieces spreadsheet">
+      <div className="pg-colors">
+        <JobMaterial
+          label="Boxes"
+          materials={materials}
+          value={`${details.boxMaterialId}:${details.boxColorId}`}
+          onChange={(boxMaterialId, boxColorId) => onDetails({ ...details, boxMaterialId, boxColorId })}
+        />
+        <JobMaterial
+          label="Fronts"
+          materials={materials}
+          value={
+            details.frontsSame
+              ? `${details.boxMaterialId}:${details.boxColorId}`
+              : `${details.frontMaterialId}:${details.frontColorId}`
+          }
+          onChange={(frontMaterialId, frontColorId) =>
+            onDetails({ ...details, frontsSame: false, frontMaterialId, frontColorId })
+          }
+        />
+      </div>
+      <div className="pg-tabs" role="tablist" aria-label="Sheets">
+        {SHEETS.map(({ id, label }) => {
+          const count = id === "all" ? pieces : countOf(id, rows[id]);
+          return (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={sheet === id}
+              onClick={() => {
+                setSheet(id);
+                setPicked(new Set());
+                say("");
+              }}
+            >
+              {label}
+              {count ? <small> {count}</small> : null}
+            </button>
+          );
+        })}
+      </div>
+      {block ? (
+        <CalculatorGrid
+          key={block.id}
+          block={block}
+          table={table}
+          rows={rows[block.id]}
+          context={context}
+          save={save}
+          change={change}
+          say={say}
+          notice={message}
+        />
+      ) : (
+      <div onPaste={onPaste} onCopy={onCopy}>
       <div className="pg-bar">
         <p className="m-0 text-sm text-mute" aria-live="polite">
           {chosen.size ? (
@@ -208,32 +308,7 @@ export function ExcelGrid({ parts, details, materials, units, onParts, onDetails
           </button>
         </div>
       </div>
-      {notice ? (
-        <div role="status" className="pg-notice">
-          <span>{notice}</span>
-          {canUndo ? (
-            <button
-              type="button"
-              className="min-h-11 rounded-full px-3 font-semibold text-saw-ink underline underline-offset-4"
-              onClick={() => {
-                save(undo.before);
-                setUndo(null);
-                say("Undone.");
-              }}
-            >
-              Undo
-            </button>
-          ) : null}
-          {problems.length ? (
-            <ul className="m-0 w-full list-none p-0 text-warn">
-              {problems.slice(0, 5).map((problem) => (
-                <li key={problem}>{problem}</li>
-              ))}
-              {problems.length > 5 ? <li>And {problems.length - 5} more.</li> : null}
-            </ul>
-          ) : null}
-        </div>
-      ) : null}
+      {message}
       <div className="pg-scroll">
         <table>
           <thead>
@@ -278,8 +353,11 @@ export function ExcelGrid({ parts, details, materials, units, onParts, onDetails
       </div>
       <p className="pg-hint">
         Type in the last row to add a piece. It is saved once it has a length and a width. Enter moves down, Tab moves
-        right. Copy cells in Excel and paste them on any cell here. Tap a row number to select it.
+        right. Copy cells in Excel and paste them on any cell here. Tap a row number to select it. A size like 2.24 becomes{" "}
+        {unit === "mm" ? "millimeters" : "2 1/4"}.
       </p>
+      </div>
+      )}
     </section>
   );
 }
@@ -293,7 +371,7 @@ interface RowProps {
   on: boolean;
   context: { units: Settings["units"]; materials: Material[] };
   choices: Partial<Record<PieceKey, Choice[]>>;
-  commit: (id: string, key: PieceKey, raw: string) => string | undefined;
+  commit: (id: string, key: string, raw: string) => string | undefined;
   pick: (index: number, range: boolean) => void;
 }
 
@@ -342,118 +420,36 @@ function placeholder(key: PieceKey, section = "other"): string | undefined {
   if (key === "bandLong" || key === "bandShort") return "0";
 }
 
-interface CellProps {
-  id: string;
-  row: number;
-  column: PieceColumn;
-  name: string;
+function JobMaterial({
+  label,
+  materials,
+  value,
+  onChange,
+}: {
+  label: string;
+  materials: Material[];
   value: string;
-  placeholder?: string;
-  choices?: Choice[];
-  commit: RowProps["commit"];
-}
-
-const Cell = memo(function Cell({ id, row, column, name, value, placeholder, choices, commit }: CellProps) {
-  const [typed, setTyped] = useState<string | null>(null);
-  const [error, setError] = useState("");
-  const reset = useCallback((node: HTMLElement | null) => {
-    if (!node) return;
-    const clear = () => {
-      setTyped(null);
-      setError("");
-    };
-    node.addEventListener("piece-reset", clear);
-    return () => node.removeEventListener("piece-reset", clear);
-  }, []);
-  const common = { "data-key": column.key, "data-row": row, "aria-label": `${column.label}, ${name}`, onKeyDown: move };
-
-  if (column.kind === "check")
-    return (
-      <label className="pg-check">
-        <input
-          {...common}
-          type="checkbox"
-          checked={value === "yes"}
-          onChange={(event) => commit(id, column.key, event.target.checked ? "yes" : "")}
-        />
-      </label>
-    );
-
-  if (choices) {
-    const listed = choices.some((choice) => choice.value === value);
-    return (
-      <select {...common} value={value} onChange={(event) => commit(id, column.key, event.target.value)}>
-        {!listed ? <option value={value}>{value || "Type"}</option> : null}
-        {choices.map((choice) => (
-          <option key={choice.value} value={choice.value}>
-            {choice.label}
-          </option>
-        ))}
-      </select>
-    );
-  }
-
+  onChange: (materialId: string, colorId: string) => void;
+}) {
   return (
-    <>
-      <input
-        {...common}
-        ref={reset}
-        inputMode={column.kind === "text" ? "text" : column.kind === "count" ? "numeric" : "text"}
-        autoComplete="off"
-        placeholder={placeholder}
-        value={typed ?? value}
-        title={error || (column.kind === "text" ? value : undefined)}
-        aria-invalid={error ? true : undefined}
-        onFocus={(event) => event.currentTarget.select()}
-        onChange={(event) => setTyped(event.target.value)}
-        onBlur={() => {
-          if (typed === null) return;
-          const wrong = typed === value ? undefined : commit(id, column.key, typed);
-          setError(wrong ?? "");
-          if (!wrong) setTyped(null);
+    <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm font-medium sm:max-w-72">
+      {label}
+      <select
+        className="studio-input"
+        value={value}
+        onChange={(event) => {
+          const [materialId, colorId] = event.target.value.split(":");
+          onChange(materialId, colorId);
         }}
-      />
-      {error ? (
-        <span role="alert" className="pg-error">
-          {error}
-        </span>
-      ) : null}
-    </>
+      >
+        {materialChoices(materials)
+          .filter((choice) => choice.value)
+          .map((choice) => (
+            <option key={choice.value} value={choice.value}>
+              {choice.label}
+            </option>
+          ))}
+      </select>
+    </label>
   );
-});
-
-/** Spreadsheet keys. Left and right leave a cell only from its edge, or when all of it is selected. */
-function move(event: KeyboardEvent<HTMLInputElement | HTMLSelectElement>) {
-  const el = event.currentTarget;
-  const td = el.closest("td");
-  const tr = el.closest("tr");
-  if (!td || !tr || event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
-  const { key } = event;
-  if (key === "Escape") {
-    el.dispatchEvent(new CustomEvent("piece-reset"));
-    return;
-  }
-  const text = el instanceof HTMLInputElement && el.type !== "checkbox" ? el : null;
-  const whole = !text || (text.selectionStart === 0 && text.selectionEnd === text.value.length);
-  const list = el instanceof HTMLSelectElement;
-  let to: [number, number] | null = null;
-  if (key === "Enter") to = [event.shiftKey ? -1 : 1, 0];
-  else if (list) return;
-  else if (key === "ArrowDown") to = [1, 0];
-  else if (key === "ArrowUp") to = [-1, 0];
-  else if (key === "ArrowRight" && (whole || text?.selectionStart === text?.value.length)) to = [0, 1];
-  else if (key === "ArrowLeft" && (whole || text?.selectionEnd === 0)) to = [0, -1];
-  if (!to) return;
-  event.preventDefault();
-  const adding = tr.hasAttribute("data-new");
-  // Leaving the cell saves it. Render that now, because a finished blank row puts a new one below.
-  flushSync(() => el.blur());
-  if (el.getAttribute("aria-invalid")) return el.focus();
-  const line = to[0] === 0 ? tr : to[0] > 0 ? tr.nextElementSibling : tr.previousElementSibling;
-  const col = [...tr.children].indexOf(td) + to[1];
-  // Enter on a row that was just added starts the next one from its name.
-  const target = key === "Enter" && adding && line?.hasAttribute("data-new") ? line.children[1] : line?.children[col];
-  const next = target?.querySelector<HTMLElement>("input, select") ?? el;
-  next.focus();
-  next.scrollIntoView({ block: "nearest", inline: "nearest" });
 }

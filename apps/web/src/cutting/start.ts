@@ -1,7 +1,8 @@
 import { bytes,loadGuide } from "./saved";
 import { makePlan, type Snapshot } from "./plan";
 import { planId } from "./progress";
-import { mountGuide } from "./player";
+import { mountGuide, type GuideOptions } from "./player";
+import type { PlanMessage } from "./frame";
 import shell from "./shell.html?raw";
 import "@fontsource-variable/geist";
 import "@fontsource-variable/outfit";
@@ -38,15 +39,28 @@ function offerProgress(plan: ReturnType<typeof makePlan>, id: string, value: str
   }
 }
 
-async function openGuide(): Promise<{ id: string; snapshot: Snapshot }> {
+/** Post to the page that holds this guide. */
+function tell(message: object) {
+  window.parent.postMessage(message, location.origin);
+}
+
+/** The guide as part of the cut list: only the sheets or the parts list, as tall as they need. */
+function embedded(): GuideOptions["embed"] {
+  document.documentElement.classList.add("embed");
+  const main = root.querySelector("main")!;
+  new ResizeObserver(() => tell({ type: "cut-height", height: Math.ceil(main.getBoundingClientRect().height) })).observe(main);
+  window.addEventListener("message", (event: MessageEvent) => {
+    if (event.source !== window.parent || event.origin !== location.origin || event.data?.type !== "cut-view") return;
+    document.getElementById(event.data.view === "parts" ? "parts" : "sheets")?.click();
+  });
+  return (at) => tell({ type: "cut-open", at });
+}
+
+async function openGuide(): Promise<{ id: string; snapshot: Snapshot; message?: PlanMessage }> {
   if (location.hash === "#local" && window.parent !== window) {
     // Only the same-origin workspace can supply an unsaved plan. No upload or
     // persistent copy of project data is needed to use the player.
-    const { snapshot, projectId, progressId } = await new Promise<{
-      snapshot: Snapshot;
-      projectId: string;
-      progressId?: string;
-    }>((resolve, reject) => {
+    const message = await new Promise<PlanMessage>((resolve, reject) => {
       const timeout = setTimeout(() => reject(new Error("Workspace unavailable")), 10000);
       function receive(event: MessageEvent) {
         if (event.origin !== location.origin || event.source !== window.parent || event.data?.type !== "cut-plan")
@@ -58,8 +72,9 @@ async function openGuide(): Promise<{ id: string; snapshot: Snapshot }> {
       window.addEventListener("message", receive);
       window.parent.postMessage("cut-guide-ready", location.origin);
     });
-    if (progressId && /^[a-f0-9-]{36}$/.test(progressId)) return { id: progressId, snapshot };
-    return { id: await planId(projectId, snapshot), snapshot };
+    const { snapshot, projectId, progressId } = message;
+    if (progressId && /^[a-f0-9-]{36}$/.test(progressId)) return { id: progressId, snapshot, message };
+    return { id: await planId(projectId, snapshot), snapshot, message };
   }
   // Fragment keys stay in the browser. The signed-in workspace supplies the session.
   const match = /^#([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})\.([A-Za-z0-9_-]{43})$/.exec(
@@ -81,7 +96,7 @@ function download(id: string, name: string, type: string, content?: string) {
 async function start() {
   root.innerHTML = "<main><h1>Opening cut guide…</h1></main>";
   try {
-    const { id, snapshot } = await openGuide();
+    const { id, snapshot, message } = await openGuide();
     const plan = makePlan(snapshot);
     const [fragment, progress] = location.hash.split("~");
     if (progress && progress.length < 32000 && fragment !== "#local") {
@@ -97,7 +112,14 @@ async function start() {
       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       snapshot.excel,
     );
-    mountGuide(plan, id);
+    mountGuide(plan, id, {
+      layouts: message?.layouts,
+      inherited: message?.inherited,
+      revised: message?.revised,
+      at: message?.at,
+      embed: message?.embed ? embedded() : undefined,
+      close: () => tell({ type: "cut-close" }),
+    });
   } catch {
     root.innerHTML =
       "<main><h1>Couldn’t open this cut guide</h1><p>This private link may have changed. Sign in and open the saved plan from your project.</p><a href='/'>Go to sign in</a> <button>Try again</button></main>";
