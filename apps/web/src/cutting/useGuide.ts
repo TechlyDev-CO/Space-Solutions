@@ -18,7 +18,7 @@ interface GuideState {
   picked: string;
   /** The finished panel that was tapped to get here. */
   panel: string;
-  /** False when this browser keeps nothing, so checks last only while the page is open. */
+  /** False when this browser didn't keep the last change, so it lasts only while the page is open. */
   stored: boolean;
 }
 
@@ -67,6 +67,8 @@ export function useGuide(source: GuideSource | null | undefined): Guide | null {
   const [seconds, setSeconds] = useState(5);
   const live = useRef(state);
   const id = useRef("");
+  /** What someone did before the checklist arrived. Null once it is here. */
+  const waiting = useRef<(() => void)[] | null>([]);
   const put = (next: GuideState | null) => {
     live.current = next;
     setState(next);
@@ -77,6 +79,8 @@ export function useGuide(source: GuideSource | null | undefined): Guide | null {
   function read(keepPlace = false) {
     if (!plan) return;
     const base = live.current?.work.plan === plan ? live.current : fresh(plan);
+    // These checks are nowhere else.
+    if (!base.stored) return;
     try {
       const inherited = saved ? previousProgress(saved, localStorage) : {};
       const checks = restoreChecks(plan, localStorage.getItem(keyOf(id.current)) ?? inherited.checklist);
@@ -93,12 +97,27 @@ export function useGuide(source: GuideSource | null | undefined): Guide | null {
     if (!plan || !source) return put(null);
     let gone = false;
     id.current = "";
+    waiting.current = [];
     put(fresh(plan));
-    void (saved ? Promise.resolve(saved.id) : planId(source.projectId, source.snapshot)).then((found) => {
-      if (gone) return;
-      id.current = found;
-      read();
-    });
+    setSeconds(5);
+    const begin = () => {
+      const actions = waiting.current ?? [];
+      waiting.current = null;
+      for (const act of actions) act();
+    };
+    void (saved ? Promise.resolve(saved.id) : planId(source.projectId, source.snapshot)).then(
+      (found) => {
+        if (gone) return;
+        id.current = found;
+        read();
+        begin();
+      },
+      () => {
+        if (gone) return;
+        put({ ...fresh(plan), stored: false });
+        begin();
+      },
+    );
     // Another tab changed these checks, or the ones they come from.
     const update = (event: StorageEvent) => {
       if (!id.current) return;
@@ -115,8 +134,11 @@ export function useGuide(source: GuideSource | null | undefined): Guide | null {
   function save(next: GuideState, claim: boolean) {
     try {
       const key = keyOf(id.current);
-      if (id.current && (claim || localStorage.getItem(key)))
+      const unsaved = !next.stored && next.work.done.size > 0;
+      if (id.current && (claim || unsaved || localStorage.getItem(key))) {
         localStorage.setItem(key, storeChecks(next.work.plan, { done: next.work.done, sheet: next.sheet, step: next.step }));
+        next = { ...next, stored: true };
+      }
       put(next);
     } catch {
       put({ ...next, stored: false });
@@ -124,9 +146,23 @@ export function useGuide(source: GuideSource | null | undefined): Guide | null {
   }
 
   if (!plan || !current) return null;
-  const now = () => (live.current?.work.plan === plan ? live.current : current);
+  /** Another tab may have marked a cut a moment ago, so every change starts from the checks as they are stored. */
+  const now = (): GuideState => {
+    const base = live.current?.work.plan === plan ? live.current : current;
+    if (!id.current || !base.stored) return base;
+    try {
+      const checks = restoreChecks(plan, localStorage.getItem(keyOf(id.current)));
+      return checks ? { ...base, work: new Work(plan, checks.done) } : base;
+    } catch {
+      return base;
+    }
+  };
+  const act = (run: () => void) => (waiting.current ? void waiting.current.push(run) : run());
   const go: Guide["go"] = (sheet, step, { picked = "", panel = "" } = {}) =>
-    save({ ...now(), sheet, step: step ?? now().work.ready(sheet)[0] ?? 0, picked, panel }, false);
+    act(() => {
+      const state = now();
+      save({ ...state, sheet, step: step ?? state.work.ready(sheet)[0] ?? 0, picked, panel }, false);
+    });
   return {
     ...current,
     plan,
@@ -134,43 +170,46 @@ export function useGuide(source: GuideSource | null | undefined): Guide | null {
     revised: saved?.recut ?? [],
     seconds,
     go,
-    resume() {
-      try {
-        if (saved) carryProgress(saved, localStorage);
-        read();
-      } catch {
-        put({ ...now(), stored: false });
-      }
-      // Open on work to do, not on a cut that is already made.
-      const { work, sheet, step } = now();
-      const next = work.checked(sheet, step) ? work.nextJob(sheet) : null;
-      if (next) go(...next);
-    },
-    turn(to) {
-      if (!to) return;
-      const { picked, sheet, work } = now();
-      const inside = picked && to[0] === sheet && work.piece(sheet, picked).cuts.includes(to[1] + 1);
-      save({ ...now(), sheet: to[0], step: to[1], panel: "", picked: inside ? picked : "" }, false);
-    },
-    mark(sheet, step, done, stay) {
-      const { work } = now();
-      if (done && work.state(sheet, step) !== "Ready") return;
-      const next = done ? work.mark(sheet, step) : work.undo(sheet, step);
-      save({ ...now(), work: next, ...(stay ? {} : { sheet, step: next.ready(sheet)[0] ?? 0, picked: "", panel: "" }) }, true);
-    },
-    clear(sheet) {
-      save({ ...now(), work: now().work.clear(sheet), ...(now().sheet === sheet ? { step: 0, picked: "" } : {}) }, true);
-    },
-    restart() {
-      save({ ...now(), work: new Work(plan, new Set()), sheet: 0, step: 0, picked: "", panel: "" }, true);
-    },
-    setSeconds(n) {
-      setSeconds(n);
-      try {
-        if (id.current) localStorage.setItem(keyOf(id.current) + "-interval", String(n));
-      } catch {
-        // The timer still works for this visit.
-      }
-    },
+    resume: () =>
+      act(() => {
+        try {
+          if (saved) carryProgress(saved, localStorage);
+          read();
+        } catch {
+          put({ ...now(), stored: false });
+        }
+        // Open on work to do, not on a cut that is already made.
+        const { work, sheet, step } = now();
+        const next = work.checked(sheet, step) ? work.nextJob(sheet) : null;
+        if (next) go(...next);
+      }),
+    turn: (to) =>
+      act(() => {
+        if (!to) return;
+        const state = now();
+        save({ ...state, sheet: to[0], step: to[1], panel: "", picked: state.work.keeps(state.picked, state.sheet, to) }, false);
+      }),
+    mark: (sheet, step, done, stay) =>
+      act(() => {
+        const state = now();
+        if (done && state.work.state(sheet, step) !== "Ready") return put(state);
+        const work = done ? state.work.mark(sheet, step) : state.work.undo(sheet, step);
+        save({ ...state, work, ...(stay ? {} : { sheet, step: work.ready(sheet)[0] ?? 0, picked: "", panel: "" }) }, true);
+      }),
+    clear: (sheet) =>
+      act(() => {
+        const state = now();
+        save({ ...state, work: state.work.clear(sheet), ...(state.sheet === sheet ? { step: 0, picked: "" } : {}) }, true);
+      }),
+    restart: () => act(() => save({ ...now(), work: new Work(plan, new Set()), sheet: 0, step: 0, picked: "", panel: "" }, true)),
+    setSeconds: (n) =>
+      act(() => {
+        setSeconds(n);
+        try {
+          if (id.current) localStorage.setItem(keyOf(id.current) + "-interval", String(n));
+        } catch {
+          // The timer still works for this visit.
+        }
+      }),
   };
 }

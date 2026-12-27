@@ -66,3 +66,12 @@ test("sizes keep every digit in inches and millimeters", () => {
   expect(sizes({ metric: true }).compact([0, 0, 1000, 25])).toBe("254×6.35");
   expect(planNotice(plan)).toMatch(/^Inches · Kerf 0\.125\. .*Confirm units, material and thickness before cutting\.$/);
 });
+
+test("a picked piece is let go when the guide turns to another piece or sheet", () => {
+  const piece = plan.sheets[0].pieces.find((p) => p.big)!;
+  const other = plan.sheets[0].cuts.findIndex((_, j) => !piece.cuts.includes(j + 1));
+  expect(none.keeps(piece.ref, 0, [0, piece.cuts[0] - 1])).toBe(piece.ref);
+  expect(none.keeps(piece.ref, 0, [0, other])).toBe("");
+  expect(none.keeps(piece.ref, 0, [1, 0])).toBe("");
+  expect(none.keeps("", 0, [0, 0])).toBe("");
+});

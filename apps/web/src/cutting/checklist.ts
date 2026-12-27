@@ -140,6 +140,11 @@ export class Work {
     return null;
   }
 
+  /** The picked piece, for as long as the cut turned to still belongs to it. */
+  keeps(picked: string, from: number, [sheet, step]: Place): string {
+    return picked && sheet === from && this.piece(sheet, picked).cuts.includes(step + 1) ? picked : "";
+  }
+
   /** The cut before this one, the way `upcoming` came. */
   previous([sheet, step]: Place, picked: string): Place | null {
     let i = sheet;

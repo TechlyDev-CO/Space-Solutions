@@ -251,6 +251,88 @@ test("the cut list keeps every tool of the sheet overview", async ({ page }) => 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
+test("checks a full browser can't store stay while the page is open, and are stored once there is room", async ({ page }) => {
+  await page.goto("/?examples=cut");
+  const count = page.locator("[data-card='0'] .sheetCount");
+  await expect(count).toHaveText("0 / 4 done");
+  await page.evaluate(() => {
+    const real = Storage.prototype.setItem;
+    Storage.prototype.setItem = () => {
+      throw new DOMException("Full", "QuotaExceededError");
+    };
+    Object.assign(window, { makeRoom: () => (Storage.prototype.setItem = real) });
+  });
+  await page.locator("[data-card='0'] .mark").first().click();
+  await expect(count).toHaveText("1 / 4 done");
+  await expect(page.locator(".gStatus")).toContainText("Progress lasts for this session");
+  await page.getByRole("button", { name: "Open cut guide" }).click();
+  await expect(page.locator(".gStatus")).toContainText("1 of");
+  await page.evaluate(() => (window as unknown as { makeRoom(): void }).makeRoom());
+  await page.locator(".gNext").click();
+  await expect(page.locator(".gStatus")).toContainText("Progress stays in this browser");
+  await page.reload();
+  await expect(count).toHaveText("1 / 4 done");
+});
+
+test("browsing never writes over a check another tab just made", async ({ page }) => {
+  await page.goto("/?examples=cut");
+  const count = page.locator("[data-card='0'] .sheetCount");
+  await page.locator("[data-card='0'] .mark").first().click();
+  await expect(count).toHaveText("1 / 4 done");
+  // The other tab's check is stored, but its event has not arrived here.
+  const stored = () => page.evaluate(() => Object.entries(localStorage).find(([key]) => /^cabinet-guide:.*(?<!-interval)$/.test(key))!);
+  const [key, text] = await stored();
+  const other = { ...JSON.parse(text), done: ["0-0", "0-1"] };
+  await page.evaluate(([k, v]) => localStorage.setItem(k, v), [key, JSON.stringify(other)]);
+  await page.locator("[data-card='2'] .sheetOpen").click();
+  await expect(page.locator(".gStatus")).toContainText("2 of");
+  expect(JSON.parse((await stored())[1]).done.sort()).toEqual(["0-0", "0-1"]);
+});
+
+test("a tap before the checklist has loaded still counts", async ({ page }) => {
+  await page.addInitScript(() => {
+    const digest = crypto.subtle.digest.bind(crypto.subtle);
+    crypto.subtle.digest = async (...args) => {
+      await new Promise((done) => setTimeout(done, 1500));
+      return digest(...args);
+    };
+  });
+  await page.goto("/?examples=cut");
+  await page.locator("[data-card='0'] .mark").first().click();
+  await expect(page.locator("[data-card='0'] .sheetCount")).toHaveText("1 / 4 done");
+  await page.reload();
+  await expect(page.locator("[data-card='0'] .sheetCount")).toHaveText("1 / 4 done");
+});
+
+test("choosing a piece on the drawing ends auto-play, and auto-play stops cleanly after a picked piece", async ({ page }) => {
+  await page.goto("/?examples=cut");
+  await page.locator("[data-card='0'] .sheetOpen").click();
+  const play = page.locator(".gPlay");
+  await play.click();
+  await expect(play).toHaveAttribute("aria-pressed", "true");
+  await page.locator('.gDrawing [data-pick="2A"]').click();
+  await expect(play).toHaveAttribute("aria-pressed", "false");
+
+  // With sheet 1 finished, a picked piece on it runs on to sheet 2, which has no such piece to look up.
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.getByRole("button", { name: "All sheets", exact: true }).click();
+  for (let n = 1; n <= 4; n++) {
+    await page.locator("[data-card='0'] .mark").first().click();
+    await expect(page.locator("[data-card='0'] .sheetCount")).toHaveText(n < 4 ? `${n} / 4 done` : "Complete");
+  }
+  await page.getByRole("button", { name: "Big cuts" }).click();
+  await page.locator('[data-card="0"] [data-big="2A"]').click();
+  await page.locator("[data-card='0']").getByRole("button", { name: "Cut up 2A" }).click();
+  await page.locator(".gSecs input").fill("1");
+  await play.click();
+  await expect(page.getByLabel("Choose sheet")).toHaveValue("1");
+  await expect(page.locator(".gCount")).toHaveText(/^Cut 6 of/);
+  await play.click();
+  await expect(play).toHaveAttribute("aria-pressed", "false");
+  expect(errors).toEqual([]);
+});
+
 test("grain direction stops pieces from turning, on the whole sheet or one piece at a time", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open project" }).click();

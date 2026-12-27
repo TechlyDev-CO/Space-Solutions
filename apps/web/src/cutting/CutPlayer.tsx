@@ -20,21 +20,23 @@ const KINDS = { part: "Final size", keep: "Cut again later", off: "Offcut", trim
 const ICONS = { part: Part, keep: Scissors, off: Offcut, trim: Alert };
 
 /** One cut at a time, for the saw: where to measure, what the cut makes and a check when it is done. */
-export function CutPlayer({ guide, onFinished }: { guide: Guide; onFinished: () => void }) {
-  const { plan, work, sheet: i, step: j, picked, seconds } = guide;
+export function CutPlayer({ guide: source, onFinished }: { guide: Guide; onFinished: () => void }) {
+  const { plan, work, sheet: i, step: j, picked, seconds } = source;
   const { f, dim } = sizes(plan);
   const sheet = plan.sheets[i];
   const cut = sheet.cuts[j];
   const root = useRef<HTMLDivElement>(null);
   const [edge, setEdge] = useState("top");
-  const latest = useRef(guide);
-  latest.current = guide;
+  const latest = useRef(source);
+  latest.current = source;
 
   const next = work.upcoming([i, j], picked);
   const before = work.previous([i, j], picked);
   const overall = plan.sheets.slice(0, i).reduce((n, s) => n + s.cuts.length, 0) + j + 1;
   const state = work.state(i, j);
-  const timer = useTimer(guide, latest);
+  const timer = useTimer(source, latest);
+  // Going to a cut by hand, from the drawing or anywhere else here, ends auto-play.
+  const guide: Guide = { ...source, go: (...to) => (timer.stop(), source.go(...to)) };
   const [wide, toggleWide] = useWide(root);
 
   const turn = (to: typeof next) => {
@@ -68,7 +70,6 @@ export function CutPlayer({ guide, onFinished }: { guide: Guide; onFinished: () 
   const jumpTo = (event: MouseEvent<HTMLDivElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
     let at = Math.max(0, Math.min(work.total - 1, Math.floor(((event.clientX - box.left) / box.width) * work.total)));
-    timer.stop();
     for (const [n, s] of plan.sheets.entries()) {
       if (at < s.cuts.length) return guide.go(n, at);
       at -= s.cuts.length;
@@ -90,7 +91,7 @@ export function CutPlayer({ guide, onFinished }: { guide: Guide; onFinished: () 
               Cut {overall} of {work.total}
             </b>
             <span>
-              <select aria-label="Choose sheet" value={i} onChange={(e) => (timer.stop(), guide.go(+e.target.value))}>
+              <select aria-label="Choose sheet" value={i} onChange={(e) => guide.go(+e.target.value)}>
                 {plan.sheets.map((s, n) => (
                   <option key={n} value={n}>
                     Sheet {s.num} of {plan.sheets.length}
@@ -217,7 +218,7 @@ export function CutPlayer({ guide, onFinished }: { guide: Guide; onFinished: () 
               ) : state === "Waiting" ? (
                 <>
                   <span>Cut {two(work.depends(i, j) + 1)} comes first</span>
-                  <button type="button" onClick={() => (timer.stop(), guide.go(i, work.depends(i, j)))}>
+                  <button type="button" onClick={() => guide.go(i, work.depends(i, j))}>
                     Go to it
                   </button>
                 </>
@@ -353,7 +354,7 @@ function useTimer(guide: Guide, latest: RefObject<Guide>) {
       const { work, sheet, step, picked, turn } = latest.current;
       const to = work.upcoming([sheet, step], picked);
       turn(to);
-      if (to && work.upcoming(to, picked)) start();
+      if (to && work.upcoming(to, work.keeps(picked, sheet, to))) start();
       else stop();
     }, duration);
     setMode("running");
