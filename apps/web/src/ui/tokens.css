@@ -21,7 +21,14 @@
   --good-soft: light-dark(#e2f4ea, #173025);
   --warn: light-dark(#8a5a00, #f3c26b);
   --warn-soft: light-dark(#fff2d6, #33280f);
+  --copper: light-dark(#974818, #ffb68f);
   --copper-soft: light-dark(#f6e4d8, #492c1b);
+  --display: "Outfit Variable", sans-serif;
+  --numbers: "Geist Mono Variable", ui-monospace, monospace;
+  /* Every sheet drawing: the bare sheet, the pieces on it and their outlines. */
+  --board: light-dark(#d7dddd, #2b3233);
+  --piece: light-dark(#ffffff, #1f2526);
+  --piece-edge: light-dark(#34696e, #7fb9c0);
   --r: 12px;
   --sh: 0 1px 2px rgb(0 0 0 / 0.06), 0 8px 24px -12px rgb(60 40 10 / 0.25);
 }

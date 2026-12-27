@@ -232,9 +232,7 @@ export function SheetPlayer({
               y={0}
               width={L}
               height={W}
-              fill="light-dark(#efd9b4,#6b5638)"
-              stroke="light-dark(#c9ad80,#8a7150)"
-              strokeWidth={0.4}
+              fill="var(--board)"
             />
             {grain ? <rect data-grain="" x={0} y={0} width={L} height={W} fill={`url(#${hatch})`} /> : null}
             <rect
@@ -256,8 +254,8 @@ export function SheetPlayer({
                     y={p.yIn}
                     width={p.lengthIn}
                     height={p.widthIn}
-                    fill={cut && step > 0 ? "var(--saw-soft)" : "light-dark(#fff8ec,#3b3120)"}
-                    stroke="light-dark(#b8925a,#c49a5c)"
+                    fill={cut && step > 0 ? "var(--saw-soft)" : "var(--piece)"}
+                    stroke="var(--piece-edge)"
                     strokeWidth={0.3}
                     style={{ transition: reduced ? "none" : "fill .4s" }}
                   />

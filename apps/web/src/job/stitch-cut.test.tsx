@@ -45,7 +45,9 @@ describe("stitch cut and pieces screens render", () => {
     );
     expect(html).toContain("% yield");
     expect(html).toContain("Open cut guide");
-    expect(html).toContain('aria-haspopup="dialog"');
+    // The sheets are drawn on the page with their sizes, cuts and checks.
+    expect(html).toContain("Cut guide");
+    expect(html).not.toContain("<iframe");
     expect(html).toContain("Edge banding");
     expect(html).toContain("Unused area");
     expect(html).toContain("per sheet");

@@ -33,7 +33,7 @@ export function SheetGallery({ sheets, done, revised, grain, size, onOpen }: She
           <li key={sheet.index}>
             <button type="button" className={cn("sg-card", focusRing)} onClick={() => onOpen(page)}>
               <span className="flex w-full items-center justify-between gap-2">
-                <strong className="text-base">Sheet {sheet.index}</strong>
+                <strong className="font-[family-name:var(--display)] text-lg font-semibold">Sheet {sheet.index}</strong>
                 <span className="flex gap-1">
                   {revised?.includes(sheet.index) ? <span className="sg-chip" data-tone="revised">Revised</span> : null}
                   {done ? (
@@ -43,8 +43,10 @@ export function SheetGallery({ sheets, done, revised, grain, size, onOpen }: She
                   ) : null}
                 </span>
               </span>
-              <Drawing sheet={sheet} grain={grain} size={size} />
-              <span className="flex w-full items-center justify-between gap-2 text-[13px] text-mute">
+              <span className="sg-tray">
+                <Drawing sheet={sheet} grain={grain} size={size} />
+              </span>
+              <span className="flex w-full items-center justify-between gap-2 font-[family-name:var(--numbers)] text-xs text-mute">
                 <span>
                   {sheet.placements.length} piece{sheet.placements.length === 1 ? "" : "s"}
                 </span>
@@ -77,7 +79,7 @@ function Drawing({ sheet, grain, size }: { sheet: GallerySheet; grain?: boolean;
         const measure = `${size(p.lengthIn)} × ${size(p.widthIn)}`;
         // The short code comes first in a workbook name, such as "P08 Shelf".
         const lines = [p.label, measure];
-        const fit = (text: string) => Math.min(unit, (across - 1) / (text.length * 0.56));
+        const fit = (text: string) => Math.min(unit, (across - 1) / (text.length * 0.62));
         const both = deep > unit * 2.4 && lines.every((line) => fit(line) > unit * 0.55);
         const shown = both ? lines : fit(measure) > unit * 0.55 && deep > unit * 1.05 ? [measure] : [];
         const x = p.xIn + p.lengthIn / 2;

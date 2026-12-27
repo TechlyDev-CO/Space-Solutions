@@ -25,7 +25,7 @@ test("import to multi-sheet cut plan, rates and a client-only quote", async ({ p
   });
   await page.getByRole("button", { name: "Next: Cut list" }).click();
   await expect(page.getByText("Imported from parts.csv")).toBeVisible();
-  await expect(page.frameLocator('iframe[title="Sheet layouts"]').locator(".sheetgrid article")).toHaveCount(3);
+  await expect(page.locator(".sheetgrid article")).toHaveCount(3);
   await page.getByRole("button", { name: "One sheet" }).click();
   const sheet = page.getByLabel("Sheet number");
   await expect(sheet.locator("option")).toHaveCount(3);

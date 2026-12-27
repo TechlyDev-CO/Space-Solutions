@@ -24,7 +24,7 @@ test("a fresh job has no cut guide and quantity changes immediately repack the s
   await page.getByRole("dialog").getByRole("button", { name: "Add", exact: true }).click();
   await cut.click();
   // The layouts are on the page, with their cuts and sizes.
-  const inline = page.frameLocator('iframe[title="Sheet layouts"]');
+  const inline = page;
   const cards = inline.locator(".sheetgrid article");
   await expect(page.getByRole("heading", { name: "Sheet 1 of 1" })).toBeVisible();
   await page.getByRole("button", { name: "All sheets", exact: true }).click();
@@ -50,10 +50,9 @@ test("a fresh job has no cut guide and quantity changes immediately repack the s
 
   // Opening a sheet there opens the full guide on it.
   await inline.getByRole("button", { name: "Open sheet 6" }).click();
-  const guide = page.frameLocator('iframe[title="Sheet cutting instructions"]');
+  const guide = page;
   await expect(guide.getByLabel("Choose sheet")).toHaveValue("5");
-  await expect(guide.locator("#status")).toContainText("0 of");
-  await page.getByText("Back to cut list", { exact: false }).click();
+  await expect(guide.locator(".gStatus")).toContainText("0 of");
   await pieces.click();
   await page.getByRole("button", { name: "Remove", exact: true }).click();
   await cut.click();
