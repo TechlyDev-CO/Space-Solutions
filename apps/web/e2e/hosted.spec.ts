@@ -308,7 +308,7 @@ for (const [version, title] of [
     await expect(page.getByRole("button",{name:"Open cut guide"})).toHaveCount(0);
     await page.getByRole("button",{name:"Try again"}).click();
     const openGuide = page.getByRole("button", { name: "Open cut guide", exact: true });
-    const frame = page.frameLocator('iframe[title="Sheet cutting instructions"]');
+    const allSheets = page.getByRole("button", { name: "All sheets", exact: true });
     await expect(openGuide).toHaveText("Open cut guide");
     if (revised) {
       await expect(page.getByText(/Saved guide · 2 sheets · 6 cuts · Revised sheet 2/)).toBeVisible();
@@ -317,19 +317,17 @@ for (const [version, title] of [
       }, progressId);
       // The layouts are part of the cut list, and looking at them does not start this revision's checklist.
       const checklist = () => page.evaluate((id) => localStorage.getItem("cabinet-guide:" + id), id);
-      const inline = page.frameLocator('iframe[title="Sheet layouts"]');
-      const count = (n: number) => inline.locator("#card" + n + " .sheetCount");
+      const count = (n: number) => page.locator(`[data-card="${n}"] .sheetCount`);
       await page.getByRole("tab", { name: "Pieces" }).click();
       await page.getByRole("tab", { name: "Cut list" }).click();
-      await expect(inline.locator(".sheetgrid article")).toHaveCount(2);
+      await expect(page.locator(".sheetgrid article")).toHaveCount(2);
       await expect(count(0)).toHaveText("1 / 3 done");
       await expect(count(1)).toHaveText("0 / 3 done");
-      await expect(inline.locator("#card1")).toContainText("Revised");
-      await expect(inline.locator("#card0")).not.toContainText("Revised");
-      const back = page.getByText("Back to cut list", { exact: false });
-      await inline.locator("#card1 .sheetOpen").click();
-      await frame.locator("#next").click();
-      await back.click();
+      await expect(page.locator('[data-card="1"]')).toContainText("Revised");
+      await expect(page.locator('[data-card="0"]')).not.toContainText("Revised");
+      await page.locator('[data-card="1"] .sheetOpen').click();
+      await page.locator(".gNext").click();
+      await allSheets.click();
       expect(await checklist()).toBeNull();
 
       // The old guide kept running in another tab after the operator looked at the new layout.
@@ -337,46 +335,44 @@ for (const [version, title] of [
         localStorage.setItem("cabinet-guide:" + previous, JSON.stringify({ done: ["0-0", "0-1", "1-0"], sheet: 1, step: 1 }));
       }, progressId);
       await openGuide.click();
-      await expect(frame.locator("#wideCount")).toHaveText("Cut 4 of 6");
-      await frame.locator("#sheets").click();
-      await expect(frame.locator("#card0 .sheetCount")).toHaveText("2 / 3 done");
-      await expect(frame.locator("#card1 .sheetCount")).toHaveText("0 / 3 done");
+      await expect(page.locator(".gCount")).toHaveText("Cut 4 of 6");
+      await allSheets.click();
+      await expect(page.locator('[data-card="0"] .sheetCount')).toHaveText("2 / 3 done");
+      await expect(page.locator('[data-card="1"] .sheetCount')).toHaveText("0 / 3 done");
       // A check made in the guide shows on the cut list, and the other way round.
-      await frame.locator("#card1 .mark").first().click();
-      await expect(frame.locator("#card1 .sheetCount")).toHaveText("1 / 3 done");
-      await back.click();
+      await page.locator('[data-card="1"] .mark').first().click();
+      await expect(page.locator('[data-card="1"] .sheetCount')).toHaveText("1 / 3 done");
+      await allSheets.click();
       await expect(count(0)).toHaveText("2 / 3 done");
       await expect(count(1)).toHaveText("1 / 3 done");
       expect(JSON.parse((await checklist())!).done).toHaveLength(3);
-      await inline.locator("#card1 .mark").first().click();
+      await page.locator('[data-card="1"] .mark').first().click();
       await expect(page.getByText(/4 of 6 cuts done/).first()).toBeVisible();
       expect(JSON.parse((await checklist())!).done).toHaveLength(4);
       return;
     }
     await expect(page.getByText(/Original layout · Matches/)).toBeVisible();
-    await openGuide.click();
-    await expect(frame.locator("#title")).toHaveText("Workbook plan");
-    await expect(frame.locator("#pieceCount")).toHaveText("4");
-    await expect(frame.locator("#cutCount")).toHaveText("3");
-    await frame.locator("#card0 .mark").first().click();
-    await expect(frame.locator("#card0 .sheetCount")).toContainText("1 / 3 done");
-    const back = page.getByText("Back to cut list", { exact: false });
-    await back.click();
+    await allSheets.click();
+    await expect(page.locator("[data-panel]")).toHaveCount(4);
+    await expect(page.locator("[data-line]")).toHaveCount(3);
+    await page.locator('[data-card="0"] .mark').first().click();
+    await expect(page.locator('[data-card="0"] .sheetCount')).toContainText("1 / 3 done");
+    await allSheets.click();
 
     // Changing stock must never overwrite the workbook or reuse its checks for a new plan.
     await page.getByRole("radio", { name: "Has grain" }).check();
     await expect(openGuide).toHaveCount(0);
     await expect(page.getByText(/Sheet grain prevents the saved layout/)).toBeVisible();
     await page.getByRole("button", { name: "Open recalculated guide" }).click();
-    await expect(frame.locator("#overall")).toContainText("0 of");
-    await back.click();
+    await expect(page.locator(".gStatus")).toContainText("0 of");
+    await allSheets.click();
     await page.getByRole("button", { name: "Use no grain and restore saved guide" }).click();
     await expect(page.getByRole("radio", { name: "No grain" })).toBeChecked();
     await expect.poll(() => saves.at(-1)?.choices.grain?.[group]).toBe(false);
     expect(saves.at(-1)?.choices.savedGuide).toEqual(details.savedGuide);
     await openGuide.click();
-    await expect(frame.locator("#status")).toContainText("1 of 3");
-    await back.click();
+    await expect(page.locator(".gStatus")).toContainText("1 of 3");
+    await allSheets.click();
 
     await page.getByRole("button", { name: "Lock all pieces to grain" }).click();
     await expect(page.getByText(/Piece grain locks prevent/)).toBeVisible();

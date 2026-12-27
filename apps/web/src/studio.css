@@ -112,7 +112,6 @@ button,summary { touch-action:manipulation; }
 }
 
 /* Stitch workspace */
-:root { --display:"Outfit Variable",sans-serif; --numbers:"Geist Mono Variable",monospace; --copper:light-dark(#974818,#ffb68f); }
 h1,h2,.brand-name { font-family:var(--display); letter-spacing:-.02em; }
 .brand-name { display:grid; line-height:1.15; text-align:left; font-weight:600; }
 .brand-name small { font:500 12px "Geist Variable",sans-serif; color:var(--mute); letter-spacing:.01em; }
@@ -232,7 +231,7 @@ h1,h2,.brand-name { font-family:var(--display); letter-spacing:-.02em; }
   .gallery-card footer button { flex:1; min-height:40px; }
 }
 @media(max-width:780px) { .pipeline { gap:16px; } }
-@media print { .studio-nav,.site-header,.job-bar { display:none; } }
+@media print { .studio-nav,.site-header,.job-bar { display:none; } .job-workspace { padding-bottom:0; } }
 .provider-page { display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); align-items:start; gap:24px; }
 .provider-page header { grid-column:1/-1; }
 .provider-page :is(section,fieldset,select,li) { min-width:0; }

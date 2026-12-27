@@ -1,21 +1,23 @@
-import { playbackCuts, type Snapshot } from "../cutting/plan";
+import { playbackCuts } from "../cutting/plan";
 import { PublishButton } from "../access/ManageAccess";
-import { GuideButton } from "../cutting/GuideButton";
-import { GuideSheets } from "../cutting/GuideSheets";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { GuideFiles } from "../cutting/GuideFiles";
+import { GuideBody, GuideTabs } from "../cutting/GuideViews";
+import { useGuide } from "../cutting/useGuide";
+import Download from "lucide-react/icons/download";
+import Printer from "lucide-react/icons/printer";
+import { useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { GroupResult, GroupSize } from "@cabinet-studio/cutlist";
 import type { Material, Settings } from "@cabinet-studio/settings";
 import { checkCommand, formatMeasure, layoutCsv, type JobPart } from "@cabinet-studio/shop";
-import type { JobDetails, SavedGuide } from "../book";
+import type { JobDetails } from "../book";
 import { displaySize } from "../copy";
-import { btnQuiet } from "../ui/cls";
+import { btnFile, btnQuiet } from "../ui/cls";
 import { PriceNeeded } from "../ui/PriceNeeded";
 import { SizeField } from "../ui/SizeField";
 import { UnitSystem } from "../ui/UnitSystem";
 import { SheetPlayer } from "../ui/SheetPlayer";
 import { SheetGallery } from "../ui/SheetGallery";
-import { doneBySheet, planId } from "../cutting/progress";
 import { SourceChip } from "../ui/SourceChip";
 import { cutQueueCsv, layoutDxf, type ExportSheet } from "../cutting/export";
 import { groupPartIds, grainLocked, metricsFor } from "../cutting/metrics";
@@ -40,9 +42,10 @@ interface CutStepProps {
   onUnits: (units: Settings["units"]) => void;
 }
 
-type SheetView = "all" | "one" | "parts";
+type SheetView = "all" | "guide" | "one" | "parts";
 const SHEET_VIEWS: { id: SheetView; label: string }[] = [
   { id: "all", label: "All sheets" },
+  { id: "guide", label: "Cut guide" },
   { id: "one", label: "One sheet" },
   { id: "parts", label: "Parts list" },
 ];
@@ -131,10 +134,15 @@ export function CutStep({
   const guideSnapshot = guideReady && size && cuts ? snapshot : null;
   // The guide draws the sheets with their cuts. Without one, such as for CNC, only the layouts can be shown.
   const views = SHEET_VIEWS.filter(({ id }) => id === "one" || guideSnapshot || (id === "all" && sheets.length > 1));
-  const view = views.some(({ id }) => id === picked) ? picked : sheets.length > 1 ? "all" : "one";
-  const gallery = view === "all";
-  const done = useDone(projectId, guideSnapshot, workbook ? details.savedGuide : undefined);
-  const checked = done?.reduce((sum, n) => sum + n, 0) ?? 0;
+  const view = views.find(({ id }) => id === picked)?.id ?? (sheets.length > 1 ? "all" : "one");
+  // The sheets print together, also from the guide, which shows only one cut at a time.
+  const gallery = view === "all" || view === "guide";
+  const guide = useGuide(guideSnapshot && { projectId, snapshot: guideSnapshot, saved: workbook ? details.savedGuide : undefined });
+  const done = guide?.plan.sheets.map((_, i) => guide.work.count(i));
+  function show(next: SheetView) {
+    if (next === "guide" && view !== "guide") guide?.resume();
+    setView(next);
+  }
   const startable =
     !!guideSnapshot || (active?.result.mode === "cnc" && !!cuts && !active.unplaced.length && !!sheet?.cuts.length);
 
@@ -196,16 +204,14 @@ export function CutStep({
             {startable ? (
               <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap [&>button]:w-full sm:[&>button]:w-auto">
                 {guideSnapshot ? (
-                  <GuideButton
-                    projectId={projectId}
-                    saved={workbook ? details.savedGuide : undefined}
-                    recalculated={!!details.savedGuide?.materialKey && !workbook}
-                    snapshot={guideSnapshot}
-                  />
+                  <button type="button" className={bigAction} onClick={() => show("guide")}>
+                    <PlayIcon />
+                    {details.savedGuide?.materialKey && !workbook ? "Open recalculated guide" : "Open cut guide"}
+                  </button>
                 ) : (
                   <button
                     type="button"
-                    className="inline-flex min-h-14 items-center justify-center gap-2 rounded-full bg-saw px-8 text-lg font-semibold text-on-saw hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saw-ink"
+                    className={bigAction}
                     onClick={() => {
                       // The preview has to be on screen before it can be told to play.
                       flushSync(() => setView("one"));
@@ -213,9 +219,7 @@ export function CutStep({
                       player.current?.scrollIntoView({ behavior: "smooth", block: "start" });
                     }}
                   >
-                    <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="currentColor">
-                      <path d="M7 4.5v15l12-7.5z" />
-                    </svg>
+                    <PlayIcon />
                     Play CNC preview
                   </button>
                 )}
@@ -236,10 +240,22 @@ export function CutStep({
                 {grain ? "Locked by sheet grain" : locked ? "Unlock all pieces" : "Lock all pieces to grain"}
               </button>
             ) : null}
+            {guideSnapshot && canShare ? (
+              <PublishButton
+                pid={projectId}
+                label="Share cut guide"
+                title={"Cut guide · " + active.label}
+                prepare={() => ({
+                  kind: "cut",
+                  sourceGuide: workbook ? details.savedGuide?.id : undefined,
+                  snapshot: guideSnapshot,
+                })}
+              />
+            ) : null}
           </div>
         </>
       ) : null}
-      <details>
+      <details className="print:hidden">
         <summary>{guided ? "Measurement settings" : "Sheet size and measurement settings"}</summary>
         <UnitSystem name="cut-units" units={settings.units} onChange={onUnits} />
         {!guided && material && active ? (
@@ -340,7 +356,6 @@ export function CutStep({
       ) : null}
       {active ? (
         <p className="text-sm text-mute">
-          {active.sheetCount} sheet{active.sheetCount === 1 ? "" : "s"}, {active.result.cutCount} cuts,{" "}
           {displaySize(active.result.cutLengthIn, settings.units)} of cutting.
           {!guided && (
             <span className="print:hidden">
@@ -364,31 +379,68 @@ export function CutStep({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-lg font-semibold">
-                {view === "all" ? "Sheet layouts" : view === "parts" ? "Parts list" : `Sheet ${sheet.index} of ${sheets.length}`}
+                {view === "all" ? "Sheet layouts" : view === "guide" ? "Cut guide" : view === "parts" ? "Parts list" : `Sheet ${sheet.index} of ${sheets.length}`}
               </h3>
               <p className="m-0 text-sm text-mute">
                 {active.label} · {displaySize(sheet.lengthIn, settings.units)} ×{" "}
                 {displaySize(sheet.widthIn, settings.units)} · Kerf {displaySize(settings.stock.kerfIn, settings.units)}
                 {size.trimIn ? ` · Trim ${displaySize(size.trimIn, settings.units)}` : ""}
-                {gallery && done ? ` · ${checked} of ${active.result.cutCount} cuts done` : ""}
+                {guide && view !== "all" ? ` · ${guide.work.done.size} of ${guide.work.total} cuts done` : ""}
               </p>
             </div>
-            {views.length > 1 ? (
-              <div className="flex rounded-full border border-edge bg-panel p-1 print:hidden" role="group" aria-label="Sheet view">
-                {views.map(({ id, label }) => (
-                  <button
-                    key={id}
-                    type="button"
-                    className={`min-h-11 rounded-full px-4 ${id === view ? "bg-saw text-white" : ""}`}
-                    aria-pressed={id === view}
-                    onClick={() => setView(id)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            ) : null}
+            {views.length > 1 ? <GuideTabs views={views} view={view} onView={show} /> : null}
           </div>
+          {ordered && !active.unplaced.length ? (
+            <div role="group" aria-label="Files" className="flex flex-wrap items-center gap-2 print:hidden">
+              {guideSnapshot ? <GuideFiles snapshot={guideSnapshot} /> : null}
+              <button
+                type="button"
+                className={btnFile}
+                onClick={() => downloadText("cut-list.csv", layoutCsv(ordered), "text/csv")}
+              >
+                <Download aria-hidden="true" />
+                CSV
+              </button>
+              <button
+                type="button"
+                className={btnFile}
+                aria-label="Cut steps CSV"
+                onClick={() =>
+                  downloadText("cut-steps.csv", cutQueueCsv(ordered as ExportSheet[], size?.trimIn), "text/csv")
+                }
+              >
+                <Download aria-hidden="true" />
+                Cut steps
+              </button>
+              <button
+                type="button"
+                className={btnFile}
+                aria-label="Download DXF"
+                onClick={() =>
+                  downloadText(
+                    "cut-layout.dxf",
+                    layoutDxf(ordered as ExportSheet[], {
+                      metric,
+                      trimIn: size?.trimIn ?? 0,
+                      cuts: active.result.mode !== "subcontract",
+                    }),
+                    "image/vnd.dxf",
+                  )
+                }
+              >
+                <Download aria-hidden="true" />
+                DXF
+              </button>
+              <button
+                type="button"
+                className={btnFile}
+                onClick={() => window.print()}
+              >
+                <Printer aria-hidden="true" />
+                {gallery ? "Print all sheets / PDF" : view === "parts" ? "Print parts list / PDF" : "Print this sheet / PDF"}
+              </button>
+            </div>
+          ) : null}
           {view === "one" ? (
             <div className="flex flex-wrap items-center justify-between gap-3">
               {sheets.length > 1 ? (
@@ -454,33 +506,9 @@ export function CutStep({
               </span>
             </div>
           ) : null}
-          {guideSnapshot && canShare && (
-            <div className="flex flex-wrap gap-2">
-              <PublishButton
-                pid={projectId}
-                label="Share cut guide"
-                title={"Cut guide · " + active.label}
-                prepare={() => ({
-                  kind: "cut",
-                  sourceGuide: workbook ? details.savedGuide?.id : undefined,
-                  snapshot: guideSnapshot,
-                })}
-              />
-            </div>
-          )}
-          {guideSnapshot && (view !== "one" || picked) ? (
-            <div className={view === "all" ? "print:hidden" : undefined}>
-              <GuideSheets
-                projectId={projectId}
-                snapshot={guideSnapshot}
-                saved={workbook ? details.savedGuide : undefined}
-                view={view === "parts" ? "parts" : "sheets"}
-                hidden={view === "one"}
-              />
-            </div>
-          ) : null}
+          {guide ? <GuideBody guide={guide} view={view} onView={setView} screenOnly /> : null}
           {/* On paper the sheets print two across, without buttons. */}
-          <div ref={player} className={guideSnapshot && gallery ? "hidden print:block" : "scroll-mt-20"}>
+          <div ref={player} className={guide && gallery ? "hidden print:block" : "scroll-mt-20"}>
             {gallery ? (
               <SheetGallery
                 sheets={ordered ?? sheets}
@@ -516,92 +544,25 @@ export function CutStep({
         </div>
       ) : null}
       {active?.result.estimateOnly ? <p>Someone else cuts this job. No sheet drawing.</p> : null}
-      {active && sheet && ordered && !active.unplaced.length ? (
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            className="min-h-11 rounded-full border border-edge px-4"
-            onClick={() => downloadText("cut-list.csv", layoutCsv(ordered), "text/csv")}
-          >
-            CSV
-          </button>
-          <button
-            type="button"
-            className="min-h-11 rounded-full border border-edge px-4"
-            aria-label="Cut steps CSV"
-            onClick={() =>
-              downloadText("cut-steps.csv", cutQueueCsv(ordered as ExportSheet[], size?.trimIn), "text/csv")
-            }
-          >
-            Cut steps
-          </button>
-          <button
-            type="button"
-            className="min-h-11 rounded-full border border-edge px-4"
-            aria-label="Download DXF"
-            onClick={() =>
-              downloadText(
-                "cut-layout.dxf",
-                layoutDxf(ordered as ExportSheet[], {
-                  metric,
-                  trimIn: size?.trimIn ?? 0,
-                  cuts: active.result.mode !== "subcontract",
-                }),
-                "image/vnd.dxf",
-              )
-            }
-          >
-            DXF
-          </button>
-          <button
-            type="button"
-            className="min-h-11 rounded-full border border-edge px-4"
-            onClick={() => window.print()}
-          >
-            {gallery ? "Print all sheets / PDF" : view === "parts" ? "Print parts list / PDF" : "Print this sheet / PDF"}
-          </button>
-        </div>
-      ) : null}
     </div>
   );
 }
 
-/** Checked cuts per sheet, kept current while the guide is open here or in another tab. */
-function useDone(projectId: string, snapshot: Snapshot | null, saved: SavedGuide | undefined): number[] | undefined {
-  const [done, setDone] = useState<number[]>();
-  useEffect(() => {
-    setDone(undefined);
-    if (!snapshot) return;
-    let id = "";
-    let gone = false;
-    const read = () => {
-      if (!id) return;
-      try {
-        setDone(doneBySheet(id, saved, snapshot.sheets.length, localStorage));
-      } catch {
-        // Storage is optional on shared devices.
-      }
-    };
-    void (saved ? Promise.resolve(saved.id) : planId(projectId, snapshot)).then((found) => {
-      if (gone) return;
-      id = found;
-      read();
-    });
-    window.addEventListener("storage", read);
-    return () => {
-      gone = true;
-      window.removeEventListener("storage", read);
-    };
-  }, [projectId, snapshot?.sheets, snapshot?.kerf, snapshot?.trim, saved?.id]);
-  return done;
-}
+const bigAction =
+  "inline-flex min-h-14 items-center justify-center gap-2 rounded-full bg-saw px-8 text-lg font-semibold text-on-saw hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saw-ink";
+
+const PlayIcon = () => (
+  <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="currentColor">
+    <path d="M7 4.5v15l12-7.5z" />
+  </svg>
+);
 
 function Kpi({ label, value, note }: { label: string; value: string; note?: string }) {
   return (
-    <div className="flex flex-col gap-0.5 rounded-card border border-edge bg-panel px-3 py-2">
-      <dt className="text-[13px] font-medium text-mute">{label}</dt>
-      <dd className="m-0 text-xl font-semibold leading-tight">{value}</dd>
-      {note ? <dd className="m-0 text-[13px] text-mute">{note}</dd> : null}
+    <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 rounded-2xl border border-edge bg-panel px-4 py-3">
+      <dt className="w-full text-xs font-medium text-mute">{label}</dt>
+      <dd className="m-0 font-[family-name:var(--display)] text-[22px] font-semibold leading-tight">{value}</dd>
+      {note ? <dd className="m-0 font-[family-name:var(--numbers)] text-xs text-mute">{note}</dd> : null}
     </div>
   );
 }
